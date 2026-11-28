@@ -75,7 +75,6 @@ void Beekapoo::updateSectionAddButtons(Vec mouse) {
 }
 Beekapoo::SectionCandidates Beekapoo::sectionCandidates(bool allParameters) {
   SectionCandidates choices;
-  const auto& specs = beekapoo_patch::library();
   for (const auto& member : members) {
     auto* w = find(member.id);
     if (!w || randomLocked(member.id, -1)) continue;
@@ -87,11 +86,10 @@ Beekapoo::SectionCandidates Beekapoo::sectionCandidates(bool allParameters) {
       auto* p = w->getOutput(id);
       return p && (exposed(p) || !homeRack->getCompleteCablesOnPort(p).empty());
     };
-    const beekapoo_patch::Spec* spec = nullptr;
-    for (const auto& candidate : specs)
-      if (w->model->plugin->slug == "Fundamental" &&
-          w->model->slug == candidate.slug)
-        spec = &candidate;
+    const beekapoo_patch::Spec* spec =
+        generated::knownRules(w->model)
+            ? &generated::specFor(w->model, w->module)
+            : nullptr;
     for (auto* p : w->getParams()) {
       auto* q = p->getParamQuantity();
       auto* button = dynamic_cast<app::Switch*>(p);

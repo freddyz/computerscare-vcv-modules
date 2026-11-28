@@ -2,7 +2,7 @@
 #include <dlfcn.h>
 // Compact comparison of the real child widgets/cables and their front panel.
 // Borrow engine cables only for drawing; no routing or live Rack is changed.
-inline void renderGeneratedBeekRow(beekapoo::Beekapoo* owner,const std::string& path,float scale,bool packed = false) {
+inline void renderGeneratedBeekRow(beekapoo::Beekapoo* owner,const std::string& path,float scale,bool packed = false, float cableTension = .7f, float cableOpacity = .85f, bool showPanel = true, const std::vector<app::ModuleWidget*>& external = {}) {
   owner->step();
   // The collapsed panel relocates its native endpoints. Draw the originals
   // at their real panel positions, and restore those endpoints afterwards.
@@ -14,7 +14,7 @@ inline void renderGeneratedBeekRow(beekapoo::Beekapoo* owner,const std::string& 
     float divider=0;
     void draw(const DrawArgs& args) override {
       nvgBeginPath(args.vg);nvgRect(args.vg,0,0,box.size.x,box.size.y);nvgFillColor(args.vg,nvgRGB(29,34,31));nvgFill(args.vg);
-      nvgBeginPath(args.vg);nvgMoveTo(args.vg,divider,8);nvgLineTo(args.vg,divider,box.size.y-8);nvgStrokeColor(args.vg,nvgRGB(120,133,125));nvgStrokeWidth(args.vg,1);nvgStroke(args.vg);
+      if(divider>0) { nvgBeginPath(args.vg);nvgMoveTo(args.vg,divider,8);nvgLineTo(args.vg,divider,box.size.y-8);nvgStrokeColor(args.vg,nvgRGB(120,133,125));nvgStrokeWidth(args.vg,1);nvgStroke(args.vg); }
       widget::Widget::draw(args);
     }
   } row;
@@ -23,33 +23,36 @@ inline void renderGeneratedBeekRow(beekapoo::Beekapoo* owner,const std::string& 
   std::vector<GroupCableWidget*> cables;
   // Collect native endpoints before temporarily lifting the original widgets.
   for(auto* source:owner->homeRack->getCompleteCables())
-    if(owner->contains(source->cable->inputModule)&&owner->contains(source->cable->outputModule)) {
+    if(owner->contains(source->cable->outputModule) && (owner->contains(source->cable->inputModule) || std::any_of(external.begin(),external.end(),[&](app::ModuleWidget* w){return w->module==source->cable->inputModule;}))) {
       auto* wire=new GroupCableWidget;
       wire->cable=source->cable;
-      wire->inputPort=owner->find(source->cable->inputModule->id)->getInput(source->cable->inputId);
+      wire->inputPort=owner->homeRack->getModule(source->cable->inputModule->id)->getInput(source->cable->inputId);
       wire->outputPort=owner->find(source->cable->outputModule->id)->getOutput(source->cable->outputId);
       wire->color=source->color;cables.push_back(wire);
     }
   auto move=[&](widget::Widget* w,Vec position) {
     saved.push_back({w,w->parent,w->box,w->visible});w->parent->removeChild(w);w->box.pos=position;w->visible=true;row.addChild(w);
   };
-  move(owner,Vec(8,8));
-  row.divider=owner->box.size.x+22;
-  float x=owner->box.size.x+36;
+  if(showPanel) { move(owner,Vec(8,8)); row.divider=owner->box.size.x+22; }
+  float x=showPanel?owner->box.size.x+36:8;
+  float startX=x;
   Vec origin(INFINITY,INFINITY),end(x,388);
   for(const auto& member:owner->members){origin.x=std::min(origin.x,member.position.x);origin.y=std::min(origin.y,member.position.y);}
   for(const auto& member:owner->members) {
-    auto* w=owner->find(member.id);move(w,packed?Vec(owner->box.size.x+36,8)+member.position-origin:Vec(x,8));w->step();x+=w->box.size.x;
+    auto* w=owner->find(member.id);move(w,packed?Vec(startX,8)+member.position-origin:Vec(x,8));w->step();x+=w->box.size.x;
     end.x=std::max(end.x,w->box.getRight());end.y=std::max(end.y,w->box.getBottom());
   }
+  for(auto* w:external) {
+    move(w,Vec(end.x+18,8));w->step();end.x=w->box.getRight();end.y=std::max(end.y,w->box.getBottom());
+  }
   row.box.size=end+Vec(8,8);
-  auto tension=settings::cableTension;settings::cableTension=.7f;
+  auto tension=settings::cableTension;settings::cableTension=cableTension;
   for(auto* wire:cables) {
     auto a=wire->getInputPos(),b=wire->getOutputPos();
     row.box.size.y=std::max(row.box.size.y,std::max(a.y,b.y)+.5f*(1-settings::cableTension)*(150+(a-b).norm())+24);
     wire->box.size=row.box.size;row.addChild(wire);row.addChild(wire->outputPlug);row.addChild(wire->inputPlug);wire->step();
   }
-  auto opacity=settings::cableOpacity;settings::cableOpacity=.85f;
+  auto opacity=settings::cableOpacity;settings::cableOpacity=cableOpacity;
   capture(&row,path,scale,false);
   settings::cableOpacity=opacity;settings::cableTension=tension;
   for(auto* wire:cables) {
@@ -62,6 +65,7 @@ inline void renderGeneratedBeekRow(beekapoo::Beekapoo* owner,const std::string& 
   for(const auto& p:portPositions)p.first->box.pos=p.second;
 }
 
+#include "beekapoo-definition-examples.hpp"
 #include "beekapoo-placement.hpp"
 #include "beekapoo-eject-gains.hpp"
 #include "beekapoo-controls-spectrum.hpp"
@@ -101,6 +105,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     plugin::Plugin* plugin;void* library;
     ~Cleanup(){APP->scene->rack->clear();APP->history->clear();plugin::plugins.erase(std::find(plugin::plugins.begin(),plugin::plugins.end(),plugin));delete plugin;dlclose(library);}
   } cleanup{fundamental,library};
+  if(std::getenv("BEEKAPOO_DEFINITION_EXAMPLES")){renderBeekDefinitionExamples(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_SEQUENCE_PATCH")){testBeekSavedSequence(output,scale,require);return;}
   if(std::getenv("BEEKAPOO_LABELS")){renderBeekLabels(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_EXPOSURE_PATCH")){testBeekSavedExposure(output,scale,add,require);return;}

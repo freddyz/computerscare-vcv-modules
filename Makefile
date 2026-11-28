@@ -2,7 +2,7 @@
 RACK_DIR ?= ../..
 
 # FLAGS will be passed to both the C and C++ compiler
-FLAGS +=
+FLAGS += -Isrc
 CFLAGS +=
 CXXFLAGS +=
 
@@ -12,6 +12,7 @@ LDFLAGS +=
 
 # Add .cpp and .c files to the build
 SOURCES += $(filter-out src/test.cpp, $(wildcard src/*.cpp))
+SOURCES += $(wildcard src/Beekapoo/*.cpp src/Beekapoo/*/*.cpp)
 SOURCES += $(wildcard src/Portaloof/*.cpp)
 SOURCES += $(wildcard src/Blunch/*.cpp)
 SOURCES += $(wildcard src/BlunchLanguage/*.cpp)
@@ -52,9 +53,3 @@ include $(RACK_DIR)/plugin.mk
 ifdef ARCH_WIN
 LDFLAGS += -lopengl32
 endif
-
-# JSON is the source of truth; keep the standalone table current for every build.
-src/BeekapooPortRules.inc: scripts/generate-beekapoo-port-rules.py $(wildcard res/Beekapoo/patch-rules/*.json)
-	python3 scripts/generate-beekapoo-port-rules.py
-
-build/src/ComputerscareBeekapoo.cpp.o: src/BeekapooPortRules.inc

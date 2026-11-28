@@ -1,7 +1,7 @@
 #define modelComputerscareBeekapoo modelBeekapooPreview
 #define modelComputerscareBeekapooLegacy modelBeekapooLegacyPreview
 #define modelComputerscarePeekabooLegacy modelPeekabooOldNamePreview
-#include "../../src/ComputerscareBeekapoo.cpp"
+#include "../../src/Beekapoo/ComputerscareBeekapoo.cpp"
 #undef modelComputerscarePeekabooLegacy
 #undef modelComputerscareBeekapoo
 #undef modelComputerscareBeekapooLegacy

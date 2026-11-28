@@ -1,19 +1,23 @@
 # Beekapoo
 
-Turn a patch into a module.
+**Patch modulizer**
 
-## Create
+Turn a section of a patch into a module. Modulize a working patch by selecting its modules and choosing **Create Beek-A-Poo** from the selection menu. Expose the parameters, inputs, and outputs you want on the Beekapoo panel.
 
-- From selected modules
-- Random subpatch from the module browser
-- Combine Beeks and other modules
+The original modules keep running inside the Beek, with their settings and connections intact.
+
+## Modulize a patch
+
+- Select the modules to include
+- Choose which parameters, inputs, and outputs to expose
+- Add more modules or combine existing Beeks
 
 ## Edit
 
 - Edit the original modules and cables
 - Expose parameters, inputs, and outputs
 - Add or remove modules
-- Eject versus delete
+- Eject returns the inner modules to the rack and removes the Beek. Deleting a Beek deletes its inner modules too.
 
 ## Panel
 
@@ -24,13 +28,13 @@ The visual look is completely determined by the manufacturers, modules, and inte
 - Light and dark themes
 - Patching, polyphony, and MIDI mapping
 
-## Randomization
+## Randomization and patch generation
 
 - Wiggle and Randomize: exposed versus all
 - Generate new subpatch
 - Grow subpatch
-- **Module sets** in Edit: choose a set, then click a module preview on either side to include or remove it. The selected modules fit automatically on the right. Undo/Redo works with the buttons or Mod+Z / Mod+Shift+Z; Done or Esc closes the editor. Sets save automatically and are shared across Beeks. **Use this set** selects it for this Beek; **Default for new Beeks** applies to new instances. The built-in **Default** set is read-only; duplicate it to customize the standard selection.
-- Lock parameters or whole modules. Hover the front panel and press **L**, then click exposed parameters to lock or unlock them. **L** or **Esc** leaves Lock mode.
+- Module sets choose which modules generation and Grow can use. Sets are shared; each Beek chooses its own set.
+- Lock parameters or whole modules to exclude them from randomization and parameter-step recall.
 
 ## Parameter steps
 
@@ -38,8 +42,8 @@ Save parameter snapshots and recall them manually or with a clock. Steps change 
 
 - **Capture New** adds a snapshot. **Update** replaces the current snapshot. **Recall** restores it.
 - Edits affect the live patch without overwriting a snapshot. Changing steps replaces unsaved edits.
-- **Delete** removes the current step. **Remove all steps** keeps the current sound as a single step.
-- **Clock** enables external clock and scan. Manual advance and reset work independently. Scan is off by default; choose continuous or clocked operation.
+- Delete steps or keep only the current sound.
+- Recall steps manually, by clock, or by scan CV. Scan is off by default.
 - Steps include all inner parameters except momentary buttons. Locked and MIDI-mapped parameters are left unchanged during recall, randomize and wiggle.
 - Saving the Rack patch preserves both the live parameter values and the snapshots.
 

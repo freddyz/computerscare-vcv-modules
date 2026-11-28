@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cmath>
 #include <functional>
 #include <map>
 #include <set>
@@ -7,7 +8,7 @@
 #include <vector>
 
 // Rack-independent generation data. Port dependencies come from the
-// per-manufacturer JSON tables; parameter policy remains separate.
+// per-manufacturer JSON, including parameter eligibility and initial values.
 namespace beekapoo_patch {
 struct Requirement {
   // All groups must be satisfied. Within a group, any one input is enough.
@@ -17,8 +18,13 @@ struct Output {
   int port;
   std::vector<Requirement> requirements;
   int priority;
-  Output(int port, std::vector<Requirement> requirements, int priority = 0)
-      : port(port), requirements(requirements), priority(priority) {}
+  std::vector<int> exposeParameters;
+  Output(int port, std::vector<Requirement> requirements, int priority = 0,
+         std::vector<int> exposeParameters = {})
+      : port(port),
+        requirements(requirements),
+        priority(priority),
+        exposeParameters(std::move(exposeParameters)) {}
 };
 struct Range {
   int param;
@@ -27,8 +33,19 @@ struct Range {
   Range(int param, float low, float high, bool randomPolarity = false)
       : param(param), low(low), high(high), randomPolarity(randomPolarity) {}
   static Range modulation(int param) { return {param, .6f, 1.f, true}; }
-  // Modulation uses two separate bands, avoiding near-zero CV depth.
+  std::vector<std::pair<float, float>> ranges;
+  std::vector<float> choices;
+  std::vector<Requirement> requiresInputs, requiresOutputs;
+  // A single random draw chooses an equally weighted band and a value in it.
   float sample(float uniform) const {
+    uniform = std::max(0.f, std::min(.99999994f, uniform));
+    if (!choices.empty()) return choices[size_t(uniform * choices.size())];
+    if (!ranges.empty()) {
+      float position = uniform * ranges.size();
+      size_t index = size_t(position);
+      return ranges[index].first +
+             (position - index) * (ranges[index].second - ranges[index].first);
+    }
     bool negative = randomPolarity && uniform < .5f;
     if (randomPolarity) uniform = 2.f * uniform - (negative ? 0.f : 1.f);
     float value = low + uniform * (high - low);
@@ -62,6 +79,13 @@ inline bool controlUseful(const Control& control, InputConnected inputConnected,
   }
   return true;
 }
+struct Channel {
+  std::vector<int> inputs, outputs, parameters;
+};
+struct DataMask {
+  std::string key;
+  int size, minEnabled, maxEnabled;
+};
 struct Spec {
   std::string slug;
   std::vector<Control> modulationInputs;
@@ -69,6 +93,19 @@ struct Spec {
   std::vector<Control> parameters;
   std::vector<Range> initial;
   std::vector<Control> inputRules;
+  std::string initialData;
+  bool explicitParameters = false;
+  std::vector<Channel> channels;
+  std::vector<DataMask> initialMasks;
+  Spec(std::string slug = {}, std::vector<Control> inputs = {},
+       std::vector<Output> outputs = {}, std::vector<Control> parameters = {},
+       std::vector<Range> initial = {}, std::vector<Control> inputRules = {})
+      : slug(std::move(slug)),
+        modulationInputs(std::move(inputs)),
+        outputs(std::move(outputs)),
+        parameters(std::move(parameters)),
+        initial(std::move(initial)),
+        inputRules(std::move(inputRules)) {}
 };
 
 // Input rules inherit the requirements of the outputs they affect. This is
@@ -156,72 +193,5 @@ inline bool requiredInputs(const Spec& spec, const Output& output, Pick pick,
     return valid;
   };
   return satisfy(output.requirements);
-}
-#include "BeekapooPortRules.inc"
-// Parameter choices and initialization are generation policy, not port rules.
-// Keep their established ranges and candidate inputs when migrating topology.
-inline const std::vector<Spec>& library() {
-  static const std::vector<Spec> specs = [] {
-    std::vector<Spec> result;
-    auto add = [&](const char* slug, std::vector<int> inputs,
-                   std::vector<Control> parameters,
-                   std::vector<Range> initial) {
-      Spec s = portLibrary().at({"Fundamental", slug});
-      s.modulationInputs.erase(
-          std::remove_if(s.modulationInputs.begin(), s.modulationInputs.end(),
-                         [&](const Control& c) {
-                           return std::find(inputs.begin(), inputs.end(),
-                                            c.id) == inputs.end();
-                         }),
-          s.modulationInputs.end());
-      s.parameters = std::move(parameters);
-      s.initial = std::move(initial);
-      result.push_back(std::move(s));
-    };
-    add("VCO", {0, 1, 3}, {2, {5, {}, {{{3}}}}},
-        {{2, -24, 12},
-         Range::modulation(4),
-         {5, .25f, .75f},
-         Range::modulation(6)});
-    add("LFO", {0, 2, 3, 4}, {2, {5, {}, {{{3}}}}},
-        {{2, -3, 2},
-         Range::modulation(3),
-         {5, .3f, .7f},
-         Range::modulation(6)});
-    add("Noise", {}, {}, {});
-    add("VCF", {0, 1}, {0, 2},
-        {{0, .45f, .8f},
-         {2, .05f, .4f},
-         Range::modulation(3),
-         Range::modulation(5),
-         Range::modulation(6)});
-    add("VCA-1", {0}, {0}, {{0, .5f, .85f}});
-    add("Delay", {0, 2}, {0, 1, 3},
-        {{0, .45f, .75f},
-         {1, .1f, .45f},
-         {3, .2f, .55f},
-         Range::modulation(4),
-         Range::modulation(5),
-         Range::modulation(6),
-         Range::modulation(7)});
-    add("ADSR", {0, 1, 2, 3}, {0, 1, 2, 3},
-        {{0, .15f, .45f},
-         {1, .2f, .5f},
-         {2, .3f, .8f},
-         {3, .2f, .6f},
-         Range::modulation(4),
-         Range::modulation(5),
-         Range::modulation(6),
-         Range::modulation(7)});
-    add("VCMixer", {0, 5, 6, 7, 8},
-        {{0, {}, {{{0}}}},
-         {1, {{{1}}}, {{{0, 1}}}},
-         {2, {{{2}}}, {{{0, 2}}}},
-         {3, {{{3}}}, {{{0, 3}}}},
-         {4, {{{4}}}, {{{0, 4}}}}},
-        {{0, .6f, 1}, {1, .7f, 1}, {2, .7f, 1}, {3, .7f, 1}, {4, .7f, 1}});
-    return result;
-  }();
-  return specs;
 }
 }  // namespace beekapoo_patch

@@ -1,5 +1,5 @@
 #pragma once
-#include "BeekapooKnob.hpp"
+#include "Beekapoo/panel/BeekapooKnob.hpp"
 
 namespace beekapoo {
 // Related controls share a four-sided family. Patch identity chooses its

@@ -3,7 +3,7 @@
 #include <array>
 #include <vector>
 
-#include "BeekapooIdentity.hpp"
+#include "Beekapoo/panel/BeekapooIdentity.hpp"
 #include "Computerscare.hpp"
 
 namespace beekapoo {

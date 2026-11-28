@@ -43,7 +43,7 @@ void disconnectBeekapooSelection() {
 struct GroupDisconnectMenuItem : ui::MenuItem {
   void onAction(const ActionEvent&) override { disconnectBeekapooSelection(); }
 };
-#include "BeekapooCreateSelection.hpp"
+#include "Beekapoo/patch/BeekapooCreateSelection.hpp"
 struct CreateBeekapooMenuItem : ui::MenuItem {
   CreateBeekapooMenuItem() {
     text = "Create Beek-A-Poo";

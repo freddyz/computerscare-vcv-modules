@@ -333,7 +333,7 @@ struct SourcePortLayout {
     for (auto& p : moved) p.first->box.pos = p.second;
   }
 };
-#include "BeekapooNativeRack.hpp"
+#include "Beekapoo/editing/BeekapooNativeRack.hpp"
 struct SubpatchModuleFace : app::ModuleWidget {
   SubpatchView* view;
   WeakPtr<app::ModuleWidget> source;

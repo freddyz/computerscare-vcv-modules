@@ -183,7 +183,7 @@
     {
       "slug": "computerscare-beekapoo",
       "name": "Beekapoo",
-      "description": "Group modules and expose their controls",
+      "description": "Turn a section of a patch into a module",
       "tags": ["Utility"],
       "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/beekapoo.md"
     },

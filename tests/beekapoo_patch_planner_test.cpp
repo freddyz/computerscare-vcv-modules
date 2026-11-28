@@ -1,15 +1,72 @@
-#include "BeekapooPatchPlanner.hpp"
-#include "BeekapooMemberLayout.hpp"
-#include "BeekapooLabels.hpp"
-#include "BeekapooExposurePlan.hpp"
-#include "BeekapooParamLayout.hpp"
-#include "BeekapooPortLayout.hpp"
-#include "BeekapooCompactLayout.hpp"
+#include "Beekapoo/generation/BeekapooPatchPlanner.hpp"
+#include "Beekapoo/editing/BeekapooMemberLayout.hpp"
+#include "Beekapoo/panel/BeekapooLabels.hpp"
+#include "Beekapoo/patch/BeekapooExposurePlan.hpp"
+#include "Beekapoo/panel/BeekapooParamLayout.hpp"
+#include "Beekapoo/panel/BeekapooPortLayout.hpp"
+#include "Beekapoo/panel/BeekapooCompactLayout.hpp"
 #include <cassert>
 #include <iostream>
 #include <set>
 using namespace beekapoo_patch;
+#include "BeekapooDefinitionFixture.inc"
+const std::vector<Spec>& library() {
+  static const auto specs = [] {
+    std::vector<Spec> result;
+    for (auto slug : {"VCO","LFO","Noise","VCF","VCA-1","Delay","ADSR","VCMixer"})
+      result.push_back(portLibrary().at({"Fundamental",slug}));
+    return result;
+  }(); return specs;
+}
+struct TestPlanner : beekapoo_patch::Planner {
+  explicit TestPlanner(uint32_t seed) : beekapoo_patch::Planner(seed,library()) {}
+  TestPlanner(uint32_t seed, const std::vector<Spec>& specs) : beekapoo_patch::Planner(seed,specs) {}
+};
 int main() {
+  {
+    // Every shipped definition can participate alongside ordinary sources.
+    // This also exercises channel matching on processors outside Default.
+    for (const auto& entry : portLibrary()) {
+      std::vector<Spec> choices{library()[0], library()[3], entry.second};
+      bool seen=false;
+      for (unsigned seed=0; seed<120; ++seed) {
+        TestPlanner planner(seed,choices);
+        auto graph=planner.make(4);
+        assert(!graph.modules.empty() && planner.validate(graph).empty());
+        seen |= std::find(graph.modules.begin(),graph.modules.end(),2)!=graph.modules.end();
+        for (auto e : graph.parameters) if (choices[graph.modules[e.node]].slug=="Pulses") {
+          bool rowUsed=false;
+          for (auto o : graph.outputs) rowUsed |= o.node==e.node && (o.port==e.port || o.port==e.port+10);
+          for (auto c : graph.cables) rowUsed |= c.from.node==e.node && (c.from.port==e.port || c.from.port==e.port+10);
+          assert(rowUsed);
+        }
+      }
+      assert(seen);
+    }
+    auto& vco=portLibrary().at({"Fundamental","VCO"});
+    for (const auto& r : vco.initial) if(r.param==4 || r.param==6)
+      for(int i=0;i<=1000;++i) assert(std::abs(r.sample(i/1000.f))>=.59999f);
+  }
+
+  {
+    // JSON port candidates must reach the planner without another allowlist.
+    auto groups = [](const std::vector<Requirement>& values) {
+      std::vector<std::vector<int>> result;
+      for (const auto& value : values) result.push_back(value.anyOf);
+      return result;
+    };
+    for (const auto& spec : library()) {
+      const auto& rules = portLibrary().at({"Fundamental", spec.slug});
+      assert(spec.modulationInputs.size() == rules.modulationInputs.size());
+      for (size_t i = 0; i < rules.modulationInputs.size(); ++i) {
+        const auto& actual = spec.modulationInputs[i];
+        const auto& expected = rules.modulationInputs[i];
+        assert(actual.id == expected.id);
+        assert(groups(actual.prerequisites) == groups(expected.prerequisites));
+        assert(groups(actual.affectedOutputs) == groups(expected.affectedOutputs));
+      }
+    }
+  }
   {
     // Required groups are AND; alternatives are OR. Resolve input-to-input
     // dependencies, without requiring a special signal type at the source.
@@ -20,7 +77,7 @@ int main() {
     assert(requiredInputs(processor, processor.outputs[0], [](int){return 0;}, needed));
     assert((needed==std::vector<int>{0,3,1}));
     std::vector<Spec> specs{source,processor};
-    Planner test(1,specs);
+    TestPlanner test(1,specs);
     Plan graph;graph.modules={0,1};graph.outputs={{1,0}};
     graph.cables={{{0,0},{1,0}},{{0,0},{1,1}},{{0,0},{1,3}}};
     assert(test.validate(graph).empty());
@@ -32,7 +89,7 @@ int main() {
     std::vector<Spec> untyped{library()[0],library()[6]};
     Plan envelope;envelope.modules={0,1};envelope.outputs={{1,0}};
     envelope.cables={{{0,0},{1,4}}};
-    assert(Planner(1,untyped).validate(envelope).empty());
+    assert(TestPlanner(1,untyped).validate(envelope).empty());
     // Omitted Delay CV prerequisites inherit the selected output's input rule.
     const auto& delay=library()[5];
     assert(!portUseful(delay,delay.modulationInputs[0],[](int){return false;},[](int i){return i==0;}));
@@ -46,7 +103,7 @@ int main() {
     std::vector<Spec> choices{preferred, library()[3]};
     std::set<int> selected;
     for(unsigned seed=0;seed<100;++seed) {
-      auto plan=Planner(seed,choices).make(3);
+      auto plan=TestPlanner(seed,choices).make(3);
       for(auto cable:plan.cables)if(plan.modules[cable.from.node]==0) {
         assert(cable.from.port!=2);selected.insert(cable.from.port);
       }
@@ -83,9 +140,9 @@ int main() {
   {
     std::vector<Spec> sourcesOnly{library()[0], library()[1]};
     std::vector<Spec> empty;
-    assert(Planner(1, empty).make().modules.empty());
+    assert(TestPlanner(1, empty).make().modules.empty());
     for(unsigned seed=0;seed<50;++seed) {
-      Planner planner(seed,sourcesOnly);
+      TestPlanner planner(seed,sourcesOnly);
       auto p=planner.make(4);
       assert(p.modules.size()==4 && planner.validate(p).empty());
       for(int type:p.modules) assert(type==0 || type==1);
@@ -278,7 +335,7 @@ int main() {
   std::set<std::string> destinations;
   std::set<int> counts, mixerOutputs, mixerChannels;
   for(unsigned seed=0;seed<10000;++seed) {
-    Planner planner(seed);
+    TestPlanner planner(seed);
     auto p=planner.make();
     assert(planner.validate(p).empty());
     assert(p.modules.size()>=3 && p.modules.size()<=11);
@@ -315,17 +372,45 @@ int main() {
       if(required) { auto broken=p;broken.cables.erase(broken.cables.begin()+i);assert(!planner.validate(broken).empty()); }
     }
   }
-  assert(counts.size()==9 && destinations.size()>15 && mixerOutputs==std::set<int>{0} && mixerChannels.size()==4);
-  Planner planner(1);
+  assert(counts.size()==9 && destinations.size()>15 && mixerOutputs==std::set<int>{0} && mixerChannels==std::set<int>{1});
+  // Formerly filtered inputs must be reachable in generated patches too.
+  for (const auto* port : {"VCO:2", "VCF:2", "Delay:1", "Delay:3", "Delay:5", "ADSR:5"})
+    assert(destinations.count(port));
+  TestPlanner planner(1);
   Plan mixer; mixer.modules={0,7};mixer.outputs={{1,2}};mixer.cables={{{0,0},{1,5}}};
   assert(!planner.validate(mixer).empty()); // CV is not a signal input.
   mixer.cables={{{0,0},{1,1}}};assert(!planner.validate(mixer).empty()); // Wrong direct channel.
-  mixer.cables={{{0,0},{1,2}}};assert(planner.validate(mixer).empty());
-  mixer.outputs={{1,0}};assert(planner.validate(mixer).empty()); // Any signal channel feeds the sum.
-  mixer.parameters={{1,1}};assert(!planner.validate(mixer).empty());
-  mixer.parameters={{1,2}};assert(planner.validate(mixer).empty());
-  mixer.inputs={{1,5}};assert(!planner.validate(mixer).empty());
-  mixer.inputs={{1,6}};assert(planner.validate(mixer).empty());
+  mixer.cables={{{0,0},{1,2}}};assert(!planner.validate(mixer).empty()); // Skip-first-channel rejected.
+  planner.orderChannels(mixer);assert(planner.validate(mixer).empty());
+  assert(mixer.outputs[0].port==1&&mixer.cables[0].to.port==1);
+  mixer.outputs={{1,0}};assert(planner.validate(mixer).empty());
+  mixer.parameters={{1,2}};assert(!planner.validate(mixer).empty());
+  mixer.parameters={{1,1}};assert(planner.validate(mixer).empty());
+  mixer.inputs={{1,6}};assert(!planner.validate(mixer).empty());
+  mixer.inputs={{1,5}};assert(planner.validate(mixer).empty());
+  for(const char* slug:{"8vert","Mutes","Pulses","SHASR","Mixer","VCMixer"}) {
+    std::vector<Spec> specs{library()[0],portLibrary().at({"Fundamental",slug})};
+    TestPlanner ordered(1,specs);
+    const auto& rows=specs[1].channels;
+    Plan p;p.modules={0,1};
+    auto last=rows.back();
+    if(!last.inputs.empty())p.cables.push_back({{0,0},{1,last.inputs[0]}});
+    if(!last.outputs.empty())p.outputs.push_back({1,last.outputs[0]});
+    if(!last.parameters.empty())p.parameters.push_back({1,last.parameters[0]});
+    ordered.orderChannels(p);
+    if(!last.inputs.empty())assert(p.cables[0].to.port==rows[0].inputs[0]);
+    if(!last.outputs.empty())assert(p.outputs[0].port==rows[0].outputs[0]);
+    if(!last.parameters.empty())assert(p.parameters[0].port==rows[0].parameters[0]);
+  }
+  {
+    std::vector<Spec> specs{portLibrary().at({"Fundamental","Pulses"}),library()[3]};
+    TestPlanner manual(1,specs);
+    auto p=manual.make(3);assert(!p.modules.empty()&&manual.validate(p).empty());
+    assert(!manual.requiredParameters(p).empty());
+    auto required=manual.requiredParameters(p).front();
+    p.parameters.erase(std::remove(p.parameters.begin(),p.parameters.end(),required),p.parameters.end());
+    assert(!manual.validate(p).empty());
+  }
   // PWM input/parameter are both conditional on the square output.
   for(int type:{0,1}) {
     Plan oscillator;oscillator.modules={type};oscillator.outputs={{0,0}};
@@ -337,7 +422,7 @@ int main() {
   }
   for (ExposureCounts counts : {ExposureCounts{0,0,0}, {1,1,1}, {3,1,4}, {5,4,10}, {16,8,32}, {3,0,5}})
     for (unsigned seed=1;seed<=60;++seed) {
-      Planner exact(seed);
+      TestPlanner exact(seed);
       auto p=exact.make(0, &counts);
       assert(!p.modules.empty() && exact.validate(p).empty());
       assert(int(p.inputs.size())==counts.inputs && int(p.outputs.size())==counts.outputs && int(p.parameters.size())==counts.parameters);

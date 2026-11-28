@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "BeekapooLabels.hpp"
+#include "Beekapoo/panel/BeekapooLabels.hpp"
 
 namespace beekapoo {
 struct ParamLayoutItem {
@@ -341,4 +341,4 @@ inline std::vector<ParamCell> rowParams(
 }
 }  // namespace beekapoo
 
-#include "BeekapooParamBlocks.hpp"
+#include "Beekapoo/panel/BeekapooParamBlocks.hpp"

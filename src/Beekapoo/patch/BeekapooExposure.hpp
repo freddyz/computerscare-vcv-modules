@@ -1,5 +1,5 @@
 #pragma once
-#include "BeekapooNames.hpp"
+#include "Beekapoo/generation/BeekapooNames.hpp"
 // Run only when creating a group from a selection, never during restore or
 // layout. These are normal editable mappings, saved in the same transaction.
 void Beekapoo::exposeSelectionDefaults() {

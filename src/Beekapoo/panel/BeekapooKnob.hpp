@@ -2,8 +2,8 @@
 #include <array>
 #include <cstdint>
 
-#include "BeekapooIdentity.hpp"
-#include "BeekapooParamLayout.hpp"
+#include "Beekapoo/panel/BeekapooIdentity.hpp"
+#include "Beekapoo/panel/BeekapooParamLayout.hpp"
 #include "Computerscare.hpp"
 #include "ComputerscareTypeface.hpp"
 
@@ -125,6 +125,12 @@ inline NVGcolor patchCableColor(const PatchIdentity& patch, size_t cable) {
   return panelGray(nvgHSL(style.hue + (cable % 3 - 1.f) * .008f,
                           std::min(.65f, style.saturation + .12f),
                           clamp(lightness + shades[cable % 4], .28f, .74f)));
+}
+inline NVGcolor generatedCableColor(const PatchIdentity& patch, size_t cable) {
+  const NVGcolor colors[] = {nvgRGB(231, 76, 91), nvgRGB(240, 181, 55),
+                             nvgRGB(40, 158, 224), nvgRGB(49, 185, 139),
+                             nvgRGB(164, 106, 223)};
+  return colors[(cable + patch.types % 5) % 5];
 }
 // Native Rack interaction and parameter identity, with a cached procedural
 // face. No SVG rotation, parameter proxy, new DSP work or per-frame geometry.

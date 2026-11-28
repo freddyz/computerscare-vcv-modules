@@ -3,7 +3,7 @@
 // Clang, but as hard compile errors under GCC (Linux and Windows builds).
 // Do not disable PRIVATE checks in the rest of the plugin or mirror Module's
 // internal memory layout. Recheck these three getters with Rack SDK updates.
-#include "BeekapooCpuMeter.hpp"
+#include "Beekapoo/panel/BeekapooCpuMeter.hpp"
 
 #include <algorithm>
 #include <cmath>

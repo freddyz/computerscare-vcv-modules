@@ -1,9 +1,42 @@
 #pragma once
+#include "beekapoo-definitions.hpp"
 template<class Add, class Require>
 void testBeekModuleSets(const std::string& output, float scale, Add add, Require require) {
   using namespace beekapoo;
+  testBeekDefinitions(require);
   auto* rack=APP->scene->rack;
   rack->clear();APP->history->clear();
+  {
+    plugin::Model candidate;
+    candidate.plugin=pluginInstance;candidate.slug="selected-test-model";
+    candidate.hidden=false;
+    for (const auto* name : {"MIDI", "External", "Blank"}) {
+      candidate.tagIds={tag::findId(name)};
+      require(candidate.tagIds.front()>=0,"Eligibility regression must use a real Rack tag");
+      require(generated::unavailableReason(&candidate).empty(),"A selected MIDI, External or Blank model must not be rejected by metadata");
+    }
+    candidate.hidden=true;require(!generated::unavailableReason(&candidate).empty(),"Hidden modules must not be generated even when saved in a set");candidate.hidden=false;
+    candidate.tagIds={tag::findId("Expander")};
+    require(!generated::unavailableReason(&candidate).empty(),"Expander handling stays unchanged for this pass");
+    require(!generated::unavailableReason(modelBeekapooPreview).empty()&&!generated::unavailableReason(nullptr).empty(),"Recursive Beek generation and missing models stay excluded");
+
+    engine::Module fixture;
+    fixture.config(1,2,2,0);
+    fixture.configInput(0,"Signal");fixture.configInput(1,"Gate");
+    fixture.configOutput(0,"Mix");fixture.configOutput(1,"Aux");
+    fixture.configParam(0,0.f,1.f,.5f,"Level");
+    candidate.tagIds={tag::findId("Envelope generator")};
+    beekapoo_patch::Spec explicitRules;
+    explicitRules.outputs={{1,{{{0}}},1}};
+    explicitRules.modulationInputs={{1}};
+    explicitRules.inputRules={{0},{1}};
+    auto explicitSpec=generated::describeModel(&candidate,&fixture,&explicitRules);
+    require(explicitSpec.outputs.size()==1&&explicitSpec.outputs[0].port==1&&explicitSpec.outputs[0].priority==1&&explicitSpec.outputs[0].requirements[0].anyOf==std::vector<int>{0},"Explicit output rules override misleading names and tags");
+    require(explicitSpec.modulationInputs.size()==1&&explicitSpec.modulationInputs[0].id==1&&explicitSpec.modulationInputs[0].prerequisites.empty(),"Explicit input candidates must not acquire guessed dependencies");
+    require(explicitSpec.parameters.size()==1&&explicitSpec.parameters[0].prerequisites.empty(),"Port-label guesses must not leak into parameter eligibility for a JSON-defined model");
+    auto fallback=generated::describeModel(&candidate,&fixture,nullptr);
+    require(fallback.outputs.size()==2&&fallback.outputs[0].priority==1&&fallback.outputs[0].requirements[0].anyOf==std::vector<int>{1},"Unspecified models retain the existing label/tag fallback");
+  }
   auto path=output+"/runtime/module-set-store-test.json";
   system::remove(path);
   ModuleSets saved(path);
@@ -31,6 +64,18 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   auto subset=sets.add(true,"fundamental");
   sets.find(subset)->name="A · VCO + VCF";
   sets.find(subset)->modules={{"Fundamental","VCO"},{"Fundamental","VCF"}};
+  {
+    auto* selected=plugin::getModel("Fundamental","VCO");
+    struct RestoreMetadata {
+      plugin::Model* model;bool hidden;std::list<int> tags;
+      ~RestoreMetadata(){model->hidden=hidden;model->tagIds=tags;}
+    } metadata{selected,selected->hidden,selected->tagIds};
+    selected->hidden=true;
+    selected->tagIds={tag::findId("MIDI"),tag::findId("External"),tag::findId("Blank")};
+    generated::Catalog allowed(subset);
+    require(std::find(allowed.models.begin(),allowed.models.end(),selected)==allowed.models.end(),"Hidden models must be excluded from the actual generation catalog");
+    selected->hidden=false;generated::Catalog visible(subset);require(std::find(visible.models.begin(),visible.models.end(),selected)!=visible.models.end(),"Visible MIDI/External/Blank metadata must not override the selected pool");
+  }
   auto other=sets.add(true,subset);sets.find(other)->name="B · wavetable";
   sets.find(other)->modules={{"Fundamental","VCO2"},{"Fundamental","VCF"}};
   auto empty=sets.add(false);sets.find(empty)->name="Empty";

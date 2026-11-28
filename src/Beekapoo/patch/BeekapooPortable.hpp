@@ -541,7 +541,7 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
     return false;
   }
 }
-#include "BeekapooCopy.hpp"
+#include "Beekapoo/patch/BeekapooCopy.hpp"
 void Beekapoo::duplicateAction(bool cables) {
   if (!module) return;
   ScopedGroupCopyPolicy scope({this}, cables);

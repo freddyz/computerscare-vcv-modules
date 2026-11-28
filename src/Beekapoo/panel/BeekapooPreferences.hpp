@@ -1,6 +1,6 @@
 #pragma once
 
-#include "BeekapooTheme.hpp"
+#include "Beekapoo/panel/BeekapooTheme.hpp"
 
 namespace beekapoo {
 // UI-only preferences belong to the Rack user, not a patch or module instance.

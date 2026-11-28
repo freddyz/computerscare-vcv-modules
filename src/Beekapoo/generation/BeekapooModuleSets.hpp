@@ -4,7 +4,7 @@
 #include <set>
 #include <tuple>
 
-#include "BeekapooPatchCatalog.hpp"
+#include "Beekapoo/generation/BeekapooPatchCatalog.hpp"
 #include "rack.hpp"
 
 namespace beekapoo {
@@ -17,6 +17,12 @@ struct ModuleKey {
     return plugin == b.plugin && model == b.model;
   }
 };
+// The default pool is a product choice, independent of available definitions.
+inline const std::vector<std::string>& defaultModuleSlugs() {
+  static const std::vector<std::string> names{
+      "VCO", "LFO", "Noise", "VCF", "VCA-1", "Delay", "ADSR", "VCMixer"};
+  return names;
+}
 struct ModuleSet {
   std::string id, name;
   std::set<ModuleKey> modules;
@@ -60,13 +66,13 @@ struct ModuleSets {
     }
     if (!find("fundamental")) {
       ModuleSet initial{"fundamental", "Fundamental", {}};
-      for (const auto& spec : beekapoo_patch::library())
-        initial.modules.insert({"Fundamental", spec.slug});
+      for (const auto& slug : defaultModuleSlugs())
+        initial.modules.insert({"Fundamental", slug});
       sets.insert(sets.begin(), std::move(initial));
     }
     ModuleSet standard{"default", "Default", {}};
-    for (const auto& spec : beekapoo_patch::library())
-      standard.modules.insert({"Fundamental", spec.slug});
+    for (const auto& slug : defaultModuleSlugs())
+      standard.modules.insert({"Fundamental", slug});
     sets.insert(sets.begin(), std::move(standard));
     auto* chosen = json_string_value(json_object_get(root, "default"));
     if (chosen && find(chosen)) defaultId = chosen;

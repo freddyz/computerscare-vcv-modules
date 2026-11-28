@@ -1,7 +1,6 @@
 #pragma once
-#include "BeekapooNames.hpp"
+#include "Beekapoo/generation/BeekapooNames.hpp"
 namespace generated {
-using beekapoo_patch::library;
 using beekapoo_patch::moduleCount;
 inline float moduleWidth(plugin::Model* model) {
   static std::map<std::string, float> cache;
@@ -44,10 +43,53 @@ inline json_t* plan(int requestedCount = 0,
     const auto& spec = specs[selected[i]];
     modules.emplace_back(catalog.models[selected[i]]->createModule());
     auto* m = modules.back().get();
+    if (!spec.initialData.empty() || !spec.initialMasks.empty()) {
+      auto* data = m->dataToJson();
+      if (!data) data = json_object();
+      if (!spec.initialData.empty()) {
+        auto* fixed = json_loads(spec.initialData.c_str(), 0, nullptr);
+        json_object_update(data, fixed);
+        json_decref(fixed);
+      }
+      for (const auto& mask : spec.initialMasks) {
+        std::vector<int> indices;
+        for (int n = 0; n < mask.size; ++n) indices.push_back(n);
+        for (int n = mask.size - 1; n > 0; --n)
+          std::swap(indices[n], indices[random::u32() % (n + 1)]);
+        int count = mask.minEnabled +
+                    random::u32() % (mask.maxEnabled - mask.minEnabled + 1);
+        auto* values = json_array();
+        for (int n = 0; n < mask.size; ++n)
+          json_array_append_new(values, json_false());
+        for (int n = 0; n < count; ++n)
+          json_array_set_new(values, indices[n], json_true());
+        json_object_set_new(data, mask.key.c_str(), values);
+      }
+      m->dataFromJson(data);
+      json_decref(data);
+    }
+    auto inputConnected = [&](int port) {
+      for (const auto& cable : graph.cables)
+        if (cable.to.node == i && cable.to.port == port) return true;
+      // Exposed CV must already be effective when the user first patches it.
+      for (const auto& input : graph.inputs)
+        if (input.node == i && input.port == port) return true;
+      return false;
+    };
+    auto outputUsed = [&](int port) {
+      for (const auto& cable : graph.cables)
+        if (cable.from.node == i && cable.from.port == port) return true;
+      for (const auto& output : graph.outputs)
+        if (output.node == i && output.port == port) return true;
+      return false;
+    };
     for (const auto& range : spec.initial)
-      if (auto* q = m->getParamQuantity(range.param))
-        q->setImmediateValue(clamp(range.sample(random::uniform()),
-                                   q->getMinValue(), q->getMaxValue()));
+      if (beekapoo_patch::controlUseful(
+              {range.param, range.requiresInputs, range.requiresOutputs},
+              inputConnected, outputUsed))
+        if (auto* q = m->getParamQuantity(range.param))
+          q->setImmediateValue(clamp(range.sample(random::uniform()),
+                                     q->getMinValue(), q->getMaxValue()));
     auto* node = m->toJson();
     json_object_set_new(node, "sourceId", json_integer(i + 1));
     json_array_append_new(nodes, node);
@@ -90,7 +132,8 @@ inline json_t* plan(int requestedCount = 0,
   for (size_t i = 0; i < json_array_size(cables); ++i)
     json_object_set_new(
         json_array_get(cables, i), "color",
-        json_string(color::toHexString(patchCableColor(identity, i)).c_str()));
+        json_string(
+            color::toHexString(generatedCableColor(identity, i)).c_str()));
   return root;
 }
 }  // namespace generated

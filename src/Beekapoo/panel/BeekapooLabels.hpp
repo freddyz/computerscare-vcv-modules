@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "BeekapooIdentity.hpp"
+#include "Beekapoo/panel/BeekapooIdentity.hpp"
 namespace beekapoo {
 struct LabelAlias {
   const char* full;

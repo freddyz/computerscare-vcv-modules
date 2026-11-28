@@ -64,8 +64,37 @@ class PortRulesTest(unittest.TestCase):
         self.data['modules']['VCMixer']['preferredOutputs'] = [50]
         with self.assertRaises(ValueError): rules.validate(self.data)
 
+    def test_parameter_recipes_and_rejections(self):
+        self.assertNotIn('Split', self.data['modules'])
+        self.assertEqual(len(self.data['modules']['Pulses']['parameters']), 10)
+        self.assertNotIn('initial', self.data['modules']['Pulses']['parameters']['0'])
+        for value in ({'ranges': [[1, -1]]}, {'choices': []}, {'value': True},
+                      {'value': 1, 'choices': [0]}, {'ranges': [[0, float('inf')]]},
+                      {'value': 0, 'requiresInputs': [[99]]}):
+            data=copy.deepcopy(self.data)
+            data['modules']['VCO']['parameters']['2']['initial']=value
+            with self.assertRaises(ValueError): rules.validate(data)
+        for value in ({'choices': [-12,0,12]}, {'ranges': [[-1,-.6],[.6,1]]},
+                      {'value': .75, 'requiresInputs': [[1]]}):
+            data=copy.deepcopy(self.data)
+            data['modules']['VCO']['parameters']['2']['initial']=value
+            rules.validate(data)
+
+    def test_ordered_channels_and_scale_masks(self):
+        self.assertNotIn('VCA',self.data['modules'])
+        self.assertEqual(self.data['modules']['Quantizer']['initialMasks']['enabledNotes'], {'size':12,'enabled':[3,9]})
+        for change in ('overlap','shape','unknown','mask','button'):
+            data=copy.deepcopy(self.data)
+            m=data['modules']['8vert']
+            if change=='overlap':m['channels'][1]['inputs']=[0]
+            if change=='shape':m['channels'][1]['outputs']=[]
+            if change=='unknown':m['channels'][1]['inputs']=[100]
+            if change=='mask':data['modules']['Quantizer']['initialMasks']['enabledNotes']['enabled']=[1,13]
+            if change=='button':data['modules']['Pulses']['outputs']['0']['exposeParameters']=[99]
+            with self.assertRaises(ValueError):rules.validate(data)
+
     def test_bad_version_and_unknown_fields(self):
-        self.data['version'] = 2
+        self.data['version'] = 99
         with self.assertRaises(ValueError): rules.validate(self.data)
 
 

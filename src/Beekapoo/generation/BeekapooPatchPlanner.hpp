@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-#include "BeekapooPatchCatalog.hpp"
+#include "Beekapoo/generation/BeekapooPatchCatalog.hpp"
 
 // Standalone graph planning. Port numbers belong only to the separate catalog;
 // no Rack modules, JSON, UI objects or engine state are needed here.
@@ -73,12 +73,91 @@ class Planner {
       }
       if (out.priority == priority) choices.push_back(i);
     }
+    // New modules start on the first participating channel. Multiple outputs
+    // within that row (such as Pulses trigger/gate) remain interchangeable.
+    for (const auto& row : spec.channels) {
+      std::vector<int> first;
+      for (int index : choices)
+        if (std::find(row.outputs.begin(), row.outputs.end(),
+                      spec.outputs[index].port) != row.outputs.end())
+          first.push_back(index);
+      if (!first.empty()) {
+        choices = std::move(first);
+        break;
+      }
+    }
     return choices.empty() ? -1 : choices[pick(int(choices.size()))];
   }
 
  public:
-  explicit Planner(uint32_t seed, const std::vector<Spec>& catalog = library())
+  explicit Planner(uint32_t seed, const std::vector<Spec>& catalog)
       : random(seed), specs(catalog) {}
+  // Pack equivalent channel rows in order only while creating a new graph.
+  // Inputs, outputs and parameters move together; existing patches never do.
+  void orderChannels(Plan& p) const {
+    for (int node = 0; node < int(p.modules.size()); ++node) {
+      const auto& rows = specs[p.modules[node]].channels;
+      if (rows.empty()) continue;
+      std::vector<int> order;
+      auto mark = [&](Endpoint e, int kind) {
+        if (e.node != node) return;
+        for (int r = 0; r < int(rows.size()); ++r) {
+          const auto& ports = kind == 0   ? rows[r].inputs
+                              : kind == 1 ? rows[r].outputs
+                                          : rows[r].parameters;
+          if (std::find(ports.begin(), ports.end(), e.port) != ports.end() &&
+              std::find(order.begin(), order.end(), r) == order.end())
+            order.push_back(r);
+        }
+      };
+      for (const auto& c : p.cables) {
+        mark(c.from, 1);
+        mark(c.to, 0);
+      }
+      for (auto e : p.outputs) mark(e, 1);
+      for (auto e : p.inputs) mark(e, 0);
+      for (auto e : p.parameters) mark(e, 2);
+      std::sort(order.begin(), order.end());
+      std::map<int, int> inputs, outputs, params;
+      auto map = [&](const std::vector<int>& from, const std::vector<int>& to,
+                     std::map<int, int>& out) {
+        for (size_t i = 0; i < from.size(); ++i) out[from[i]] = to[i];
+      };
+      for (size_t i = 0; i < order.size(); ++i) {
+        map(rows[order[i]].inputs, rows[i].inputs, inputs);
+        map(rows[order[i]].outputs, rows[i].outputs, outputs);
+        map(rows[order[i]].parameters, rows[i].parameters, params);
+      }
+      auto move = [&](Endpoint& e, const std::map<int, int>& mapping) {
+        if (e.node == node) {
+          auto found = mapping.find(e.port);
+          if (found != mapping.end()) e.port = found->second;
+        }
+      };
+      for (auto& c : p.cables) {
+        move(c.from, outputs);
+        move(c.to, inputs);
+      }
+      for (auto& e : p.outputs) move(e, outputs);
+      for (auto& e : p.inputs) move(e, inputs);
+      for (auto& e : p.parameters) move(e, params);
+    }
+  }
+  std::vector<Endpoint> requiredParameters(const Plan& p) const {
+    std::vector<Endpoint> result;
+    auto add = [&](Endpoint e) {
+      for (const auto& out : specs[p.modules[e.node]].outputs)
+        if (out.port == e.port)
+          for (int id : out.exposeParameters) {
+            Endpoint param{e.node, id};
+            if (std::find(result.begin(), result.end(), param) == result.end())
+              result.push_back(param);
+          }
+    };
+    for (const auto& c : p.cables) add(c.from);
+    for (auto e : p.outputs) add(e);
+    return result;
+  }
   Plan make(int count = 0, const ExposureCounts* exact = nullptr) {
     count = count ? std::max(3, std::min(11, count)) : moduleCount(random());
     if (exact) {
@@ -145,7 +224,10 @@ class Planner {
           const auto& chosen = specs[type].outputs[outputIndex];
           std::vector<int> needed;
           if (!requiredInputs(
-                  specs[type], chosen, [this](int n) { return pick(n); },
+                  specs[type], chosen,
+                  [this, &type](int n) {
+                    return specs[type].channels.empty() ? pick(n) : 0;
+                  },
                   needed))
             break;
           for (int input : needed) wire(main, {i, input});
@@ -190,15 +272,28 @@ class Planner {
       int inputCount =
           exact ? exact->inputs
                 : (attempt < 128 ? 3 : std::min(3, int(p.inputs.size())));
-      int paramCount =
-          exact ? exact->parameters : std::min(4, int(p.parameters.size()));
+      auto required = requiredParameters(p);
+      for (auto e : required)
+        if (std::find(p.parameters.begin(), p.parameters.end(), e) ==
+            p.parameters.end())
+          p.parameters.push_back(e);
+      int paramCount = exact ? exact->parameters
+                             : std::max(int(required.size()),
+                                        std::min(4, int(p.parameters.size())));
+      if (int(required.size()) > paramCount) continue;
       if (int(p.inputs.size()) < inputCount ||
           int(p.parameters.size()) < paramCount)
         continue;
       shuffle(p.inputs);
       p.inputs.resize(inputCount);
       shuffle(p.parameters);
-      p.parameters.resize(paramCount);
+      for (auto e : required)
+        p.parameters.erase(
+            std::remove(p.parameters.begin(), p.parameters.end(), e),
+            p.parameters.end());
+      p.parameters.resize(paramCount - required.size());
+      p.parameters.insert(p.parameters.end(), required.begin(), required.end());
+      orderChannels(p);
       if (!validate(p).empty()) continue;
       // A deliberately output-free panel still gets a connected inner patch.
       if (exact && exact->outputs == 0) p.outputs.clear();
@@ -267,6 +362,28 @@ class Planner {
             found |= output(c.from) != nullptr;
           }
         if (!found) return "Missing required input";
+      }
+    }
+    for (auto required : requiredParameters(p))
+      if (std::find(p.parameters.begin(), p.parameters.end(), required) ==
+          p.parameters.end())
+        return "Used output requires its exposed button";
+    for (int node = 0; node < int(p.modules.size()); ++node) {
+      const auto& rows = specs[p.modules[node]].channels;
+      bool gap = false;
+      for (const auto& row : rows) {
+        bool used = false;
+        auto match = [&](Endpoint e, const std::vector<int>& ids) {
+          return e.node == node &&
+                 std::find(ids.begin(), ids.end(), e.port) != ids.end();
+        };
+        for (const auto& c : p.cables)
+          used |= match(c.from, row.outputs) || match(c.to, row.inputs);
+        for (auto e : p.outputs) used |= match(e, row.outputs);
+        for (auto e : p.inputs) used |= match(e, row.inputs);
+        for (auto e : p.parameters) used |= match(e, row.parameters);
+        if (used && gap) return "Channel rows must fill from the first row";
+        if (!used) gap = true;
       }
     }
     std::set<int> live;

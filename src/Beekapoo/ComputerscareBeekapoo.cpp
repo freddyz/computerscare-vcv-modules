@@ -12,25 +12,27 @@
 #include <dispatch/dispatch.h>
 #endif
 
-#include "BeekapooAddCursor.hpp"
-#include "BeekapooButton.hpp"
-#include "BeekapooCompactLayout.hpp"
-#include "BeekapooCpuMeter.hpp"
-#include "BeekapooExposurePlan.hpp"
-#include "BeekapooKnob.hpp"
-#include "BeekapooLabels.hpp"
-#include "BeekapooLayout.hpp"
-#include "BeekapooMemberLayout.hpp"
-#include "BeekapooModuleLayout.hpp"
-#include "BeekapooModuleSets.hpp"
-#include "BeekapooParamLayout.hpp"
-#include "BeekapooPatchPlanner.hpp"
-#include "BeekapooPortLayout.hpp"
-#include "BeekapooPreferences.hpp"
-#include "BeekapooRandomLocks.hpp"
-#include "BeekapooSection.hpp"
-#include "BeekapooSequence.hpp"
-#include "BeekapooShortcuts.hpp"
+#include "Beekapoo/editing/BeekapooMemberLayout.hpp"
+#include "Beekapoo/editing/BeekapooRandomLocks.hpp"
+#include "Beekapoo/editing/BeekapooShortcuts.hpp"
+#include "Beekapoo/generation/BeekapooDefinitionJson.hpp"
+#include "Beekapoo/generation/BeekapooGrowthCatalog.hpp"
+#include "Beekapoo/generation/BeekapooModuleSets.hpp"
+#include "Beekapoo/generation/BeekapooPatchPlanner.hpp"
+#include "Beekapoo/panel/BeekapooAddCursor.hpp"
+#include "Beekapoo/panel/BeekapooButton.hpp"
+#include "Beekapoo/panel/BeekapooCompactLayout.hpp"
+#include "Beekapoo/panel/BeekapooCpuMeter.hpp"
+#include "Beekapoo/panel/BeekapooKnob.hpp"
+#include "Beekapoo/panel/BeekapooLabels.hpp"
+#include "Beekapoo/panel/BeekapooLayout.hpp"
+#include "Beekapoo/panel/BeekapooModuleLayout.hpp"
+#include "Beekapoo/panel/BeekapooParamLayout.hpp"
+#include "Beekapoo/panel/BeekapooPortLayout.hpp"
+#include "Beekapoo/panel/BeekapooPreferences.hpp"
+#include "Beekapoo/panel/BeekapooSection.hpp"
+#include "Beekapoo/patch/BeekapooExposurePlan.hpp"
+#include "Beekapoo/sequence/BeekapooSequence.hpp"
 #include "Blunch/BlunchRandomProgram.hpp"
 #include "Computerscare.hpp"
 #include "ComputerscareResizableHandle.hpp"
@@ -1628,7 +1630,7 @@ struct PortFace : widget::OpaqueWidget {
 struct ActionJack : JackSmallPointingDown {
   ActionJack() { setSvg(monochromeJack("jack-small-pointing-down")); }
 };
-#include "BeekapooActionsTooltip.hpp"
+#include "Beekapoo/panel/BeekapooActionsTooltip.hpp"
 struct Beekapoo : app::ModuleWidget {
   struct Member {
     int64_t id;
@@ -1740,9 +1742,9 @@ struct Beekapoo : app::ModuleWidget {
     app::ParamWidget* knob;
   };
   std::vector<Parameter> parameters;
-#include "BeekapooFrontLocks.hpp"
-#include "BeekapooKeyboard.hpp"
-#include "BeekapooSequenceUi.hpp"
+#include "Beekapoo/editing/BeekapooFrontLocks.hpp"
+#include "Beekapoo/editing/BeekapooKeyboard.hpp"
+#include "Beekapoo/sequence/BeekapooSequenceUi.hpp"
   int layoutTier =
       0;  // derived responsive tier; retained only for old patch migration
   float requestedWidth = 180, lastLayoutWidth = -1;
@@ -3216,7 +3218,7 @@ struct Beekapoo : app::ModuleWidget {
     if (changed && !ejecting && parent == homeRack->getModuleContainer())
       homeRack->setModulePosForce(this, box.pos);
   }
-#include "BeekapooPanelGroups.hpp"
+#include "Beekapoo/panel/BeekapooPanelGroups.hpp"
   void layoutControls() {
     for (auto* block : memberFrames) block->visible = false;
     for (auto& regions : groupedSections) regions.clear();
@@ -4921,7 +4923,7 @@ Vec closestEjectPosition(Beekapoo* group, Vec size) {
   }
   return best;
 }
-#include "BeekapooEjectGains.hpp"
+#include "Beekapoo/patch/BeekapooEjectGains.hpp"
 void Beekapoo::ejectAction(history::ComplexAction* parentAction,
                            bool preserveGains) {
   if (!module) return;
@@ -5014,21 +5016,25 @@ void TopologyHistory::resetName() {
   if (auto* group = dynamic_cast<Beekapoo*>(APP->scene->rack->getModule(owner)))
     group->resetNameTopology();
 }
-#include "BeekapooCablePresentation.hpp"
-#include "BeekapooExposure.hpp"
-#include "BeekapooGenerationCatalog.hpp"
-#include "BeekapooGenerator.hpp"
-#include "BeekapooGrowth.hpp"
-#include "BeekapooImportDialog.hpp"
-#include "BeekapooInputRoutes.hpp"
-#include "BeekapooModuleSetEditor.hpp"
-#include "BeekapooNameEditor.hpp"
-#include "BeekapooPatchFile.hpp"
-#include "BeekapooPortable.hpp"
-#include "BeekapooRackEdit.hpp"
-#include "BeekapooRackHooks.hpp"
-#include "BeekapooSectionAdd.hpp"
-#include "BeekapooSubview.hpp"
+// These implementation fragments depend on the definitions above and on
+// preceding fragments; keep their dependency order when formatting.
+// clang-format off
+#include "Beekapoo/patch/BeekapooCablePresentation.hpp"
+#include "Beekapoo/patch/BeekapooExposure.hpp"
+#include "Beekapoo/generation/BeekapooGenerationCatalog.hpp"
+#include "Beekapoo/generation/BeekapooGenerator.hpp"
+#include "Beekapoo/generation/BeekapooGrowth.hpp"
+#include "Beekapoo/patch/BeekapooImportDialog.hpp"
+#include "Beekapoo/patch/BeekapooInputRoutes.hpp"
+#include "Beekapoo/editing/BeekapooModuleSetEditor.hpp"
+#include "Beekapoo/editing/BeekapooNameEditor.hpp"
+#include "Beekapoo/patch/BeekapooPatchFile.hpp"
+#include "Beekapoo/patch/BeekapooPortable.hpp"
+#include "Beekapoo/editing/BeekapooRackEdit.hpp"
+#include "Beekapoo/editing/BeekapooRackHooks.hpp"
+#include "Beekapoo/patch/BeekapooSectionAdd.hpp"
+#include "Beekapoo/editing/BeekapooSubview.hpp"
+// clang-format on
 }  // namespace beekapoo
 void installBeekapooRackHooks() { beekapoo::installRackHooks(); }
 Model* modelComputerscareBeekapoo =

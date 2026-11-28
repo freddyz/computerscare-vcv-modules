@@ -10,7 +10,7 @@ This covers `configInput`, `configOutput`, `configParam`, `configSwitch` and
 `configButton`; generated runtime names and panel-only SVG lettering are not
 included in that count.
 
-Edit the phrase table and shortening stages in `src/BeekapooLabels.hpp`.
+Edit the phrase table and shortening stages in `src/Beekapoo/panel/BeekapooLabels.hpp`.
 Longest matching phrases win. Replacements match whole words and ignore case.
 The same alternatives serve input, output and parameter captions.
 

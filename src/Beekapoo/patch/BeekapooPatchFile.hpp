@@ -108,8 +108,8 @@ struct BeekPatchFile {
   BeekPatchFile& operator=(const BeekPatchFile&) = delete;
 };
 
-#include "BeekapooAudioImport.hpp"
-#include "BeekapooWholePatch.hpp"
+#include "Beekapoo/patch/BeekapooAudioImport.hpp"
+#include "Beekapoo/patch/BeekapooWholePatch.hpp"
 
 inline BeekImportDialog* makeBeekImportDialog(
     const BeekPatchFile& file, const std::string& path,

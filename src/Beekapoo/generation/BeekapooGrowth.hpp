@@ -16,7 +16,7 @@ bool Beekapoo::growPatch(history::ComplexAction* parent) {
     if (randomLocked(member.id, -1)) continue;
     auto* w = find(member.id);
     if (!w) continue;
-    const auto& spec = generated::specFor(w->model, w->module);
+    const auto& spec = generated::specFor(w->model, w->module, true);
     {
       auto inputConnected = [&](int id) {
         auto* p = w->getInput(id);
@@ -64,7 +64,7 @@ bool Beekapoo::growPatch(history::ComplexAction* parent) {
   for (auto* from : sources)
     for (const auto& to : free)
       if (from->module != to.module->module) candidates.push_back({from, to});
-  generated::Catalog catalog(getModule<Module>()->getGenerationSet());
+  generated::Catalog catalog(getModule<Module>()->getGenerationSet(), true);
   struct Addition {
     int type;
     beekapoo_patch::Output output;
