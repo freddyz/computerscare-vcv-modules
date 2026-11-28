@@ -118,7 +118,7 @@ For example, the first two 8vert rows are:
 
 ### Source organization
 
-Beekapoo source is under `src/Beekapoo/`. The main module is `ComputerscareBeekapoo.cpp`; subdirectories separate `generation`, `panel`, `editing`, `patch`, and `sequence`. Headers retain the existing `beekapoo` C++ namespace; the standalone planner remains Rack-independent. Build and preview include paths use the source root.
+Beekapoo source is under `src/Beekapoo/`. The main module is `ComputerscareBeekapoo.cpp`; subdirectories separate `generation`, `panel`, `drawing`, `editing`, `patch`, and `sequence`. `drawing` contains stateless action-icon, header-artwork, and highlight renderers; button interaction stays with the widgets. Headers retain the existing `beekapoo` C++ namespace; the standalone planner remains Rack-independent. Build and preview include paths use the source root.
 
 ### Fundamental definitions
 

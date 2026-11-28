@@ -12,6 +12,9 @@
 #include <dispatch/dispatch.h>
 #endif
 
+#include "Beekapoo/drawing/BeekapooActionIcons.hpp"
+#include "Beekapoo/drawing/BeekapooHeaderArt.hpp"
+#include "Beekapoo/drawing/BeekapooHighlights.hpp"
 #include "Beekapoo/editing/BeekapooMemberLayout.hpp"
 #include "Beekapoo/editing/BeekapooRandomLocks.hpp"
 #include "Beekapoo/editing/BeekapooShortcuts.hpp"
@@ -723,296 +726,10 @@ struct ActionButton : LetteredFace {
     if (iconAndText) textInset = iconTextInset;
     phlooper::WarpedDropdown::draw(args);
     if (icon < 0) return;
-    Vec c = box.size * .5f + (isPressed() ? Vec(2, 1) : Vec(-1, -1));
-    if (iconAndText) c.x = 8 + (isPressed() ? 2 : -1);
-    nvgSave(args.vg);
-    nvgTranslate(args.vg, c.x, c.y);
-    float iconScale =
-        (icon == 6 || icon == 10)
-            ? .75f * std::min({1.f, (box.size.x - 4) / 12.f,
-                               (box.size.y - 4) / 12.f})
-            : std::min(1.f, std::max(.4f, (box.size.x - 6) / 16.f));
-    if (iconAndText) iconScale = .7f * std::min(1.f, (box.size.y - 4) / 16.f);
-    nvgScale(args.vg, iconScale, iconScale);
-    nvgStrokeColor(args.vg, foregroundColor());
-    nvgFillColor(args.vg, foregroundColor());
-    nvgStrokeWidth(args.vg, 1.3f);
-    if (icon == 1) {
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -6, -6);
-      nvgLineTo(args.vg, 6, -5);
-      nvgLineTo(args.vg, 5, 6);
-      nvgLineTo(args.vg, -5, 5);
-      nvgClosePath(args.vg);
-      nvgStroke(args.vg);
-      for (Vec p :
-           {Vec(-3, -3), Vec(3, -2), Vec(0, 0), Vec(-2, 3), Vec(3, 3)}) {
-        nvgBeginPath(args.vg);
-        nvgCircle(args.vg, p.x, p.y, .8f);
-        nvgFill(args.vg);
-      }
-    } else if (icon == 0) {
-      for (int j = 0; j < 2; ++j) {
-        nvgBeginPath(args.vg);
-        nvgMoveTo(args.vg, -7, -2 + j * 4);
-        nvgBezierTo(args.vg, -2, -9 + j * 4, 2, 5 + j * 4, 7, -2 + j * 4);
-        nvgStroke(args.vg);
-      }
-    } else if (icon == 3) {
-      float skew = (int(shapeSeed % 101) - 50) * .012f;
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -7, .6f + skew);
-      nvgBezierTo(args.vg, -3.8f, -6.5f, 2.3f, -5.3f + skew, 7, -.6f);
-      nvgBezierTo(args.vg, 3.8f, 6.3f, -2.4f, 5.1f, -7, .6f + skew);
-      nvgClosePath(args.vg);
-      nvgStroke(args.vg);
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -1.7f + skew, -1.8f);
-      nvgLineTo(args.vg, 1.4f + skew, -2.2f);
-      nvgLineTo(args.vg, 2.1f + skew, .8f);
-      nvgLineTo(args.vg, -.2f + skew, 2.2f);
-      nvgLineTo(args.vg, -2 + skew, 1.2f);
-      nvgClosePath(args.vg);
-      nvgFill(args.vg);
-    } else if (icon == 4) {
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -7, -2);
-      nvgLineTo(args.vg, 0, -6);
-      nvgLineTo(args.vg, 7, -2);
-      nvgLineTo(args.vg, 0, 2);
-      nvgClosePath(args.vg);
-      nvgStroke(args.vg);
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -7, 2);
-      nvgLineTo(args.vg, 0, 6);
-      nvgLineTo(args.vg, 7, 2);
-      nvgStroke(args.vg);
-    } else if (icon == 7) {
-      // An uneven eject triangle above a separate tray.
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -6, 1);
-      nvgLineTo(args.vg, .5f, -6);
-      nvgLineTo(args.vg, 6, 1.5f);
-      nvgClosePath(args.vg);
-      nvgFill(args.vg);
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -6, 4);
-      nvgLineTo(args.vg, 6, 4.5f);
-      nvgLineTo(args.vg, 5.5f, 7);
-      nvgLineTo(args.vg, -5.5f, 6.5f);
-      nvgClosePath(args.vg);
-      nvgFill(args.vg);
-    } else if (icon == 13) {
-      // Clock: an uneven dial and two deliberately off-axis hands.
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -5, -5);
-      nvgLineTo(args.vg, 2, -7);
-      nvgLineTo(args.vg, 7, -1);
-      nvgLineTo(args.vg, 5, 5);
-      nvgLineTo(args.vg, -2, 7);
-      nvgLineTo(args.vg, -7, 1);
-      nvgClosePath(args.vg);
-      nvgStroke(args.vg);
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -1, -4);
-      nvgLineTo(args.vg, 0, 1);
-      nvgLineTo(args.vg, 4, 2);
-      nvgStroke(args.vg);
-    } else if (icon == 14) {
-      // Reset: a skewed return-to-start marker.
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -6, -6);
-      nvgLineTo(args.vg, -7, 6);
-      nvgStroke(args.vg);
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, 5, -6);
-      nvgLineTo(args.vg, -3, 0);
-      nvgLineTo(args.vg, 6, 5);
-      nvgClosePath(args.vg);
-      nvgFill(args.vg);
-    } else if (icon == 15 || icon == 16) {
-      // Store into a tray; Store New adds a small raised plus.
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -7, 2);
-      nvgLineTo(args.vg, -6, 7);
-      nvgLineTo(args.vg, 6, 6);
-      nvgLineTo(args.vg, 7, 1);
-      nvgStroke(args.vg);
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -1, -7);
-      nvgLineTo(args.vg, 0, 3);
-      nvgMoveTo(args.vg, -4, 0);
-      nvgLineTo(args.vg, 0, 3);
-      nvgLineTo(args.vg, 3, -1);
-      nvgStroke(args.vg);
-      if (modified && modified()) {
-        nvgBeginPath(args.vg);
-        nvgCircle(args.vg, -3.8f, 3.8f, 1.4f);
-        nvgFill(args.vg);
-      }
-      if (icon == 16) {
-        nvgBeginPath(args.vg);
-        nvgMoveTo(args.vg, 3, -5);
-        nvgLineTo(args.vg, 8, -6);
-        nvgMoveTo(args.vg, 5, -8);
-        nvgLineTo(args.vg, 6, -3);
-        nvgStroke(args.vg);
-      }
-    } else if (icon == 17) {
-      // Viewed-step chooser: a crooked stack with a selected row.
-      for (int row = 0; row < 3; ++row) {
-        float y = -5 + row * 5;
-        nvgBeginPath(args.vg);
-        nvgMoveTo(args.vg, -2, y);
-        nvgLineTo(args.vg, 7, y + (row == 1 ? -.6f : .6f));
-        nvgStroke(args.vg);
-      }
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -7, -2);
-      nvgLineTo(args.vg, -3, 0);
-      nvgLineTo(args.vg, -6, 3);
-      nvgClosePath(args.vg);
-      nvgFill(args.vg);
-    } else if (icon == 21) {
-      // Recall: an uneven return arrow, separate from reset-to-first.
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -6, -3);
-      nvgBezierTo(args.vg, 4, -10, 10, 2, 3, 6);
-      nvgLineTo(args.vg, -2, 5);
-      nvgStroke(args.vg);
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -6, -7);
-      nvgLineTo(args.vg, -7, -2);
-      nvgLineTo(args.vg, -2, -1);
-      nvgStroke(args.vg);
-    } else if (icon == 20) {
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -5, -6);
-      nvgLineTo(args.vg, 3, 0);
-      nvgLineTo(args.vg, -4, 6);
-      nvgClosePath(args.vg);
-      nvgFill(args.vg);
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, 6, -6);
-      nvgLineTo(args.vg, 5, 6);
-      nvgStroke(args.vg);
-    } else if (icon == 18) {
-      // Delete one step: a tilted bin with an interrupted lid.
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -5, -3);
-      nvgLineTo(args.vg, -4, 7);
-      nvgLineTo(args.vg, 5, 6);
-      nvgLineTo(args.vg, 6, -3);
-      nvgStroke(args.vg);
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -7, -5);
-      nvgLineTo(args.vg, 7, -4);
-      nvgMoveTo(args.vg, -2, -5);
-      nvgLineTo(args.vg, -1, -7);
-      nvgLineTo(args.vg, 3, -7);
-      nvgLineTo(args.vg, 4, -4);
-      nvgMoveTo(args.vg, -1, -1);
-      nvgLineTo(args.vg, 0, 4);
-      nvgMoveTo(args.vg, 3, -1);
-      nvgLineTo(args.vg, 2, 4);
-      nvgStroke(args.vg);
-    } else if (icon == 12) {
-      // Small skewed disk, using the same line weight as the other actions.
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -6, -6);
-      nvgLineTo(args.vg, 4, -5.5f);
-      nvgLineTo(args.vg, 6, -3);
-      nvgLineTo(args.vg, 5.5f, 6);
-      nvgLineTo(args.vg, -6, 5.5f);
-      nvgClosePath(args.vg);
-      nvgStroke(args.vg);
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -3, -5.5f);
-      nvgLineTo(args.vg, -3, -1);
-      nvgLineTo(args.vg, 3, -.5f);
-      nvgLineTo(args.vg, 3, -5.5f);
-      nvgStroke(args.vg);
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -3.5f, 5.5f);
-      nvgLineTo(args.vg, -3, 2);
-      nvgLineTo(args.vg, 3, 2.5f);
-      nvgLineTo(args.vg, 3.5f, 6);
-      nvgStroke(args.vg);
-    } else if (icon == 11) {
-      for (int i = 0; i < 3; ++i) {
-        float x = (i - 1) * 5.f;
-        float y = (int((shapeSeed >> (i * 5)) & 15) - 7) * .09f;
-        nvgBeginPath(args.vg);
-        nvgMoveTo(args.vg, x - 1.4f, y - .8f);
-        nvgLineTo(args.vg, x + .7f, y - 1.5f);
-        nvgLineTo(args.vg, x + 1.5f, y + .6f);
-        nvgLineTo(args.vg, x - .2f, y + 1.4f);
-        nvgLineTo(args.vg, x - 1.3f, y + .8f);
-        nvgClosePath(args.vg);
-        nvgFill(args.vg);
-      }
-    } else if (icon == 9) {
-      // An angular branching plus, distinct from the section add buttons.
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -7, 1.5f);
-      nvgLineTo(args.vg, 0, .5f);
-      nvgLineTo(args.vg, 6, -1);
-      nvgMoveTo(args.vg, -.5f, 7);
-      nvgLineTo(args.vg, 0, .5f);
-      nvgLineTo(args.vg, 1, -6);
-      nvgMoveTo(args.vg, 0, .5f);
-      nvgLineTo(args.vg, 5, 5);
-      nvgStroke(args.vg);
-      for (Vec p : {Vec(-7, 1.5f), Vec(6, -1), Vec(1, -6), Vec(5, 5)}) {
-        nvgBeginPath(args.vg);
-        nvgRect(args.vg, p.x - 1, p.y - 1, 2, 2);
-        nvgFill(args.vg);
-      }
-    } else if (icon == 8) {
-      for (Vec offset : {Vec(-2, -2), Vec(2, 2)}) {
-        nvgBeginPath(args.vg);
-        nvgMoveTo(args.vg, offset.x - 4, offset.y - 4);
-        nvgLineTo(args.vg, offset.x + 4, offset.y - 3);
-        nvgLineTo(args.vg, offset.x + 3, offset.y + 4);
-        nvgLineTo(args.vg, offset.x - 4, offset.y + 3);
-        nvgClosePath(args.vg);
-        nvgStroke(args.vg);
-        for (Vec dot : {Vec(-1.5f, -1.5f), Vec(1.5f, 1.5f)}) {
-          nvgBeginPath(args.vg);
-          nvgCircle(args.vg, offset.x + dot.x, offset.y + dot.y, .75f);
-          nvgFill(args.vg);
-        }
-      }
-    } else if (icon == 6 || icon == 10) {
-      nvgStrokeWidth(args.vg, 1.8f);
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -6, .4f);
-      nvgLineTo(args.vg, 6, -.3f);
-      if (icon == 6) {
-        nvgMoveTo(args.vg, .3f, -6);
-        nvgLineTo(args.vg, -.2f, 6);
-      }
-      nvgStroke(args.vg);
-    } else if (icon == 5) {
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, -5, -5);
-      nvgLineTo(args.vg, 5, 5);
-      nvgMoveTo(args.vg, 5, -5);
-      nvgLineTo(args.vg, -5, 5);
-      nvgStroke(args.vg);
-    } else {
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, 5, -4);
-      nvgBezierTo(args.vg, -5, -10, -10, 5, 0, 6);
-      nvgLineTo(args.vg, 5, 5);
-      nvgStroke(args.vg);
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, 1, 2);
-      nvgLineTo(args.vg, 6, 5);
-      nvgLineTo(args.vg, 2, 8);
-      nvgStroke(args.vg);
-    }
-    nvgRestore(args.vg);
+    drawing::drawActionIcon(
+        args.vg, icon, box.size, isPressed(), iconAndText, shapeSeed,
+        foregroundColor(),
+        (icon == 15 || icon == 16) && modified && modified());
   }
   std::string text;
   std::function<std::string()> caption;
@@ -1089,23 +806,7 @@ struct SelectionLogo : ActionButton {
   }
   void drawHover(NVGcontext* vg, Rect area, bool dark) const {
     if (!visible || !hovered) return;
-    nvgSave(vg);
-    nvgTranslate(vg, area.pos.x, area.pos.y);
-    float w = area.size.x, h = area.size.y;
-    nvgBeginPath(vg);
-    nvgMoveTo(vg, -1, h * .06f);
-    nvgLineTo(vg, w * .97f, -1);
-    nvgLineTo(vg, w + 1, h * .94f);
-    nvgLineTo(vg, 0, h + 1);
-    nvgClosePath(vg);
-    nvgFillColor(vg,
-                 dark ? nvgRGBA(235, 235, 235, 44) : nvgRGBA(25, 25, 25, 34));
-    nvgFill(vg);
-    nvgStrokeColor(
-        vg, dark ? nvgRGBA(220, 220, 220, 180) : nvgRGBA(45, 45, 45, 160));
-    nvgStrokeWidth(vg, 1.1f);
-    nvgStroke(vg);
-    nvgRestore(vg);
+    drawing::drawLogoHover(vg, area, dark);
   }
   void draw(const DrawArgs&) override {}  // The panel draws the logo last.
 };
@@ -4489,61 +4190,10 @@ struct Beekapoo : app::ModuleWidget {
       name = titleText.get(name, appearance.modules);
       Rect logoArea = logoTarget();
       auto drawHeaderArt = [&](widget::SvgWidget& svg, Rect target) {
-        if (!svg.svg || target.size.x <= 0 || target.size.y <= 0) return;
-        Rect ink = &svg == &titleArtwork ? titleInk : Rect(Vec(), svg.box.size);
-        // Size every logo from its visible artwork, not transparent SVG
-        // margins.
-        if (&svg != &titleArtwork && svg.svg->handle->shapes) {
-          Vec minimum(INFINITY, INFINITY), maximum(-INFINITY, -INFINITY);
-          for (auto* shape = svg.svg->handle->shapes; shape;
-               shape = shape->next) {
-            minimum.x = std::min(minimum.x, shape->bounds[0]);
-            minimum.y = std::min(minimum.y, shape->bounds[1]);
-            maximum.x = std::max(maximum.x, shape->bounds[2]);
-            maximum.y = std::max(maximum.y, shape->bounds[3]);
-          }
-          ink = Rect(minimum, maximum - minimum);
-        }
-        float scale =
-            std::min(target.size.x / ink.size.x, target.size.y / ink.size.y);
-        nvgSave(args.vg);
-        if (&svg == &titleArtwork) {
-          nvgTranslate(args.vg, target.getCenter().x - ink.size.x * scale * .5f,
-                       target.getCenter().y - ink.size.y * scale * .5f);
-          nvgScale(args.vg, scale, scale);
-        } else {
-          uint64_t seed = appearance.types ^ appearance.manufacturers;
-          float tilt = (int(seed & 31) - 15) * .002f;
-          float shear = (int((seed >> 5) & 31) - 15) * .003f;
-          float sx = scale * .82f;
-          float sy = std::min(target.size.y / ink.size.y * .83f,
-                              sx * (1.12f + ((seed >> 10) & 15) * .01f));
-          // Center stacked artwork; otherwise right-align the visible ink.
-          // Include the hash distortion when fitting it inside the margin.
-          float hx = ink.size.x * sx * .5f, hy = ink.size.y * sy * .5f;
-          float extentX =
-              std::abs(std::cos(tilt)) * hx +
-              std::abs(std::cos(tilt) * shear - std::sin(tilt)) * hy;
-          float extentY =
-              std::abs(std::sin(tilt)) * hx +
-              std::abs(std::sin(tilt) * shear + std::cos(tilt)) * hy;
-          float fit = std::min(1.f, std::min(target.size.x / (2 * extentX),
-                                             target.size.y / (2 * extentY)));
-          sx *= fit;
-          sy *= fit;
-          bool stacked = area.pos.y > target.getBottom();
-          nvgTranslate(args.vg,
-                       stacked ? target.getCenter().x
-                               : target.getRight() - extentX * fit,
-                       target.getCenter().y);
-          nvgRotate(args.vg, tilt);
-          nvgTransform(args.vg, 1, 0, shear, 1, 0, 0);
-          nvgScale(args.vg, sx, sy);
-          nvgTranslate(args.vg, -ink.size.x * .5f, -ink.size.y * .5f);
-        }
-        nvgTranslate(args.vg, -ink.pos.x, -ink.pos.y);
-        svg.draw(args);
-        nvgRestore(args.vg);
+        drawing::drawHeaderArt(args, svg, target, &svg == &titleArtwork,
+                               titleInk,
+                               appearance.types ^ appearance.manufacturers,
+                               area.pos.y > target.getBottom());
       };
       if (!name.empty() && font) {
         Rect textArea = area;
@@ -4672,23 +4322,8 @@ struct Beekapoo : app::ModuleWidget {
       nvgRestore(args.vg);
     }
     if (returnHighlight > 0 && !editSession) {
-      float fade = returnHighlight / .8f;
-      fade = fade * fade * (3 - 2 * fade);
-      nvgSave(args.vg);
-      nvgBeginPath(args.vg);
-      nvgMoveTo(args.vg, 2, 3);
-      nvgLineTo(args.vg, box.size.x - 2, 1);
-      nvgLineTo(args.vg, box.size.x - 1, box.size.y - 3);
-      nvgLineTo(args.vg, 3, box.size.y - 1);
-      nvgClosePath(args.vg);
-      nvgFillColor(args.vg,
-                   nvgTransRGBAf(COLOR_COMPUTERSCARE_GREEN, .55f * fade));
-      nvgFill(args.vg);
-      nvgStrokeColor(args.vg,
-                     nvgTransRGBAf(COLOR_COMPUTERSCARE_GREEN, .95f * fade));
-      nvgStrokeWidth(args.vg, 2);
-      nvgStroke(args.vg);
-      nvgRestore(args.vg);
+      drawing::drawReturnHighlight(args.vg, box.size, returnHighlight,
+                                   COLOR_COMPUTERSCARE_GREEN);
     }
     if (module && settings::cpuMeter) drawSubpatchCpu(args, font->handle);
   }

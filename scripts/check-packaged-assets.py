@@ -174,10 +174,10 @@ def validate_one(target, refs):
     missing = []
 
     for asset, locations in refs.items():
-        # Dynamically selected assets can quote a directory prefix, e.g.
-        # "res/components/" + name + ".svg". Archives need not contain
-        # explicit directory entries, so check the files under that prefix.
-        present = any(path.startswith(asset) for path in files) if asset.endswith("/") else asset in files
+        # Directory references may omit the trailing slash. Check descendants
+        # at a path boundary, without accepting similarly named files/folders.
+        prefix = asset.rstrip("/") + "/"
+        present = asset in files or any(path.startswith(prefix) for path in files)
         if not present:
             missing.append((asset, locations))
 

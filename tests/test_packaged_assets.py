@@ -21,12 +21,16 @@ class PackagedAssetsTest(unittest.TestCase):
             target = {"root": root, "label": "fixture"}
             with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
                 self.assertEqual(assets.validate_one(target, {"res/components/": ["fixture.cpp"]}), 0)
+                self.assertEqual(assets.validate_one(target, {"res/components": ["fixture.cpp"]}), 0)
                 self.assertEqual(assets.validate_one(target, {"res/components/jack.svg": ["fixture.cpp"]}), 0)
                 self.assertEqual(assets.validate_one(target, {"res/missing/": ["fixture.cpp"]}), 1)
                 self.assertEqual(assets.validate_one(target, {"res/component/": ["fixture.cpp"]}), 1)
+                self.assertEqual(assets.validate_one(target, {"res/component": ["fixture.cpp"]}), 1)
+                self.assertEqual(assets.validate_one(target, {"res/components/jack": ["fixture.cpp"]}), 1)
                 self.assertEqual(assets.validate_one(target, {"res/components/missing.svg": ["fixture.cpp"]}), 1)
                 (root / "res/empty").mkdir()
                 self.assertEqual(assets.validate_one(target, {"res/empty/": ["fixture.cpp"]}), 1)
+                self.assertEqual(assets.validate_one(target, {"res/empty": ["fixture.cpp"]}), 1)
 
 
 if __name__ == "__main__":
