@@ -168,6 +168,9 @@ class Planner {
           count, std::max((exact->parameters + 3) / 4,
                           std::max((exact->inputs + 1) / 2, exact->outputs)));
     }
+    // Draw once per new patch, independently of graph construction retries.
+    int requestedInputs = exact ? exact->inputs : 1 + pick(3);
+    int requestedOutputs = exact ? exact->outputs : 1 + pick(3);
     std::vector<int> sources, processors;
     for (int i = 0; i < int(specs.size()); ++i) {
       bool free = false, required = false;
@@ -236,7 +239,7 @@ class Planner {
         }
       }
       if (int(p.modules.size()) != count) continue;
-      if (exact && exact->outputs > 1) {
+      if (requestedOutputs > 1) {
         std::vector<Endpoint> additional;
         for (int i = 0; i < count; ++i)
           for (const auto& out : specs[p.modules[i]].outputs) {
@@ -252,9 +255,9 @@ class Planner {
             if (ready) additional.push_back(e);
           }
         shuffle(additional);
-        if (int(additional.size()) < exact->outputs - 1) continue;
+        if (int(additional.size()) < requestedOutputs - 1) continue;
         p.outputs.insert(p.outputs.end(), additional.begin(),
-                         additional.begin() + exact->outputs - 1);
+                         additional.begin() + requestedOutputs - 1);
       }
       if (exact && exact->outputs == 0) p.outputs.clear();
       for (int i = 0; i < count; ++i) {
@@ -269,9 +272,7 @@ class Planner {
         } else if (!eligible.empty())
           p.parameters.push_back({i, eligible[pick(int(eligible.size()))]});
       }
-      int inputCount =
-          exact ? exact->inputs
-                : (attempt < 128 ? 3 : std::min(3, int(p.inputs.size())));
+      int inputCount = requestedInputs;
       auto required = requiredParameters(p);
       for (auto e : required)
         if (std::find(p.parameters.begin(), p.parameters.end(), e) ==

@@ -168,8 +168,10 @@ void layoutGroupedControls(
       if (label != names.end() && fit.label.h > 0)
         controlLabels.push_back(
             {cell.pos + Vec(fit.label.x + fit.label.w * .5f, fit.label.y),
-             fit.label.w, (output ? "Out " : "In ") + label->second.first,
-             false, NVG_ALIGN_CENTER, fit.fontSize, fit.label.h, true});
+             fit.label.w,
+             (output ? "Out " : "In ") + portCaption(face, label->second.first),
+             false, NVG_ALIGN_CENTER, fit.fontSize, fit.label.h, true,
+             hasCustomPortLabel(face)});
     }
   }
   if (changed && !ejecting && parent == homeRack->getModuleContainer())

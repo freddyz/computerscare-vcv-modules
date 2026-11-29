@@ -6,7 +6,7 @@ Run from the repository checkout:
 scripts/preview-module.sh phlooper
 ```
 
-This builds the plugin and, when needed, a small development runner, then renders the **real module widget** with Rack's OpenGL/NanoVG framebuffer renderer. It does not start the Rack application, open an audio device, load a patch, or change your Rack settings. It creates a hidden graphics window; macOS graphics access is required. Its preview-only window initialization also works when no physical monitor is active. This is an offscreen renderer, not a display-server-free renderer.
+This builds the plugin and, when needed, a small development runner, then renders the **real module widget** with Rack's OpenGL/NanoVG framebuffer renderer. It does not start the Rack application, open an audio device, load a patch, or change your Rack settings. By default it uses a windowless macOS CGL context, including Apple’s software renderer when GPU access is unavailable. Rack does not need to be running, and no desktop window or display-server connection is required. Use `--renderer glfw` to select the previous hidden-window backend for graphics comparisons.
 
 The default output is `build/previews/phlooper/`, already excluded from Git by the repository's `build` rule. Seven PNGs show the empty module, four-loop playback, sixteen-loop playback, a zoomed region, overdubbing, muted playback with per-channel controls hidden, and a mute/solo background comparison. Audio is generated and recorded through the module's real processing code. The runner uses isolated scratch storage under the output directory.
 
@@ -50,7 +50,7 @@ python3 scripts/preview/generate-browser-waveform.py /tmp/browser-speech.wav
 
 Only the small extrema table is included in the plugin. Audio files and preview images remain local.
 
-The window helper derives a preview-only constructor from the matching Rack source tree. It keeps Rack’s private layout intact while omitting monitor lookup and interactive window setup. It writes generated code only under ignored `build/previews/`, and never edits the Rack checkout.
+The window helper derives preview-only window construction and teardown from the matching Rack source tree. It keeps Rack’s private layout and NanoVG/font loading intact, creates an offscreen CGL context by default, and services deferred UI callbacks through the Core Foundation run loop. The optional GLFW backend retains a hidden native window. It writes generated code only under ignored `build/previews/`, and never edits the Rack checkout.
 
 Regenerate screenshots whenever requested; do not serve older captures. The compiled runner remains cached for fast renders.
 

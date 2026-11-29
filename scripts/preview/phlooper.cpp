@@ -38,6 +38,8 @@
 #include <system.hpp>
 #include <ui/common.hpp>
 
+namespace rack { namespace window { bool previewHeadless(); void previewPollEvents(); } }
+
 using namespace rack;
 #include "blunch-layers-checks.hpp"
 #include "blunch-thread-checks.hpp"
@@ -49,6 +51,8 @@ using namespace rack;
 #include "../../src/Portaloof/PortaloofModule.hpp"
 
 namespace {
+void previewPollEvents() { window::previewPollEvents(); }
+
 struct PreviewContainer : widget::Widget {
   void draw(const DrawArgs& args) override {
     Widget::draw(args);
@@ -833,6 +837,7 @@ void renderBlunchControls(plugin::Plugin& plugin, const std::string& output,
 }  // namespace
 
 int main(int argc, char** argv) {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
   if (argc < 5 || argc > 7) {
     std::fprintf(stderr,
                  "Usage: phlooper-preview REPO RACK_ASSETS OUTPUT_DIR SCALE "
@@ -851,7 +856,9 @@ int main(int argc, char** argv) {
     random::init();
     string::init();
     ui::init();
-    window::init();
+    if (!window::previewHeadless()) window::init();
+    std::fprintf(stderr, "Preview: initializing %s renderer\n",
+                 window::previewHeadless() ? "offscreen CGL" : "hidden GLFW");
     Context context;
     contextSet(&context);
     context.engine = new engine::Engine;
@@ -861,7 +868,8 @@ int main(int argc, char** argv) {
     context.patch = new patch::Manager;
     context.patch->autosavePath = asset::user("preview-patch");
     context.window = new window::Window;
-    glfwHideWindow(context.window->win);
+    if (context.window->win) glfwHideWindow(context.window->win);
+    std::fprintf(stderr, "Preview: OpenGL renderer: %s\n", glGetString(GL_RENDERER));
     settings::showTipsOnLaunch = false;
     context.scene = new app::Scene;
     plugin::Plugin plugin;

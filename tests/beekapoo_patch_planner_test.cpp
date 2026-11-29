@@ -264,9 +264,9 @@ int main() {
     assert(empty.inputs==0&&empty.parameters==0&&empty.outputs==0);
     for(int n=1;n<=100;++n) {
       auto c=beekapoo::defaultExposureCounts(n,rng);
-      assert(c.inputs>=2&&c.inputs<=std::min(8,2+(n+1)/2));
+      assert(c.inputs>=1&&c.inputs<=3);
       assert(c.parameters>=3&&c.parameters<=std::min(16,3+n));
-      assert(c.outputs>=1&&c.outputs<=std::min(6,(n+1)/2));
+      assert(c.outputs>=1&&c.outputs<=3);
     }
   }
   assert(beekapoo::abbreviatedLabel("Cutoff frequency")=="Cutoff Freq");
@@ -334,12 +334,14 @@ int main() {
 
   std::set<std::string> destinations;
   std::set<int> counts, mixerOutputs, mixerChannels;
+  std::set<std::pair<int,int>> exposedCounts;
   for(unsigned seed=0;seed<10000;++seed) {
     TestPlanner planner(seed);
     auto p=planner.make();
     assert(planner.validate(p).empty());
     assert(p.modules.size()>=3 && p.modules.size()<=11);
-    assert(p.inputs.size()==3 && p.outputs.size()==1);
+    assert(p.inputs.size()>=1 && p.inputs.size()<=3 && p.outputs.size()>=1 && p.outputs.size()<=3);
+    exposedCounts.insert({int(p.inputs.size()),int(p.outputs.size())});
     counts.insert(int(p.modules.size()));
     for(auto e:p.inputs) destinations.insert(std::string(library()[p.modules[e.node]].slug)+":"+std::to_string(e.port));
     for(auto c:p.cables) {
@@ -372,6 +374,7 @@ int main() {
       if(required) { auto broken=p;broken.cables.erase(broken.cables.begin()+i);assert(!planner.validate(broken).empty()); }
     }
   }
+  assert(exposedCounts.size()==9);
   assert(counts.size()==9 && destinations.size()>15 && mixerOutputs==std::set<int>{0} && mixerChannels==std::set<int>{1});
   // Formerly filtered inputs must be reachable in generated patches too.
   for (const auto* port : {"VCO:2", "VCF:2", "Delay:1", "Delay:3", "Delay:5", "ADSR:5"})

@@ -23,7 +23,7 @@ void testBeekMenuStartup(Require require) {
   // Reproduce plugin init before Rack creates its Context. Only native UI
   // events may complete installation: no module widget or manual retry.
   for (int i = 0; i < 100 && !findBeekRackHooks(); ++i) {
-    glfwPollEvents();
+    previewPollEvents();
     system::sleep(.005);
   }
   require(findBeekRackHooks(),

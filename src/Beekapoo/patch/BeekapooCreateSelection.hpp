@@ -13,10 +13,12 @@ struct MergedControls {
     float gain;
     Beekapoo::SharedInput shared;
   };
+  CustomLabels labels;
   std::vector<Mapping> mappings;
   std::set<std::pair<int64_t, int>> parameters, locks;
   std::set<int64_t> panels, attenuated;
   void collect(Beekapoo* owner) {
+    labels.insert(owner->customLabels.begin(), owner->customLabels.end());
     for (const auto& p : owner->parameters)
       parameters.insert({p.id, p.paramId});
     locks.insert(owner->randomLocks.begin(), owner->randomLocks.end());
@@ -39,6 +41,7 @@ struct MergedControls {
     }
   }
   void apply(Beekapoo* owner) const {
+    owner->customLabels.insert(labels.begin(), labels.end());
     owner->randomLocks.insert(locks.begin(), locks.end());
     owner->panelCableIds.insert(panels.begin(), panels.end());
     owner->attenuatedCableIds.insert(attenuated.begin(), attenuated.end());

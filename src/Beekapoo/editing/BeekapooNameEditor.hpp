@@ -31,15 +31,18 @@ struct BeekNameEditor : ui::MenuOverlay {
                    editor->dark ? nvgRGB(235, 235, 235) : nvgRGB(32, 32, 32));
       nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
       nvgFontSize(args.vg, 19);
-      nvgText(args.vg, 16, 12, "Name", nullptr);
+      nvgTextBox(args.vg, 16, 12, box.size.x - 32, editor->heading.c_str(),
+                 nullptr);
     }
   };
+  std::string heading = "Beekapoo Module Name:";
+  std::function<void(const std::string&)> saveText;
   WeakPtr<Beekapoo> owner;
   WeakPtr<widget::Widget> previousFocus;
   Panel* panel;
   widget::ZoomWidget* zoom;
   Field* field;
-  ActionButton *saveButton, *cancelButton;
+  ActionButton *saveButton, *cancelButton, *fingerprintButton;
   bool dark = false, closed = false, focused = false;
   Vec anchor;
 
@@ -78,6 +81,14 @@ struct BeekNameEditor : ui::MenuOverlay {
     };
     saveButton = button("Save", true);
     cancelButton = button("Cancel", false);
+    fingerprintButton = button("Use Fingerprint name", false);
+    fingerprintButton->help = [] {
+      return "Restore the generated name for this patch fingerprint";
+    };
+    fingerprintButton->action = [this] {
+      if (owner) owner->useFingerprintName();
+      close(false);
+    };
   }
   void restoreFocus() {
     if (!focused || !APP || !APP->event) return;
@@ -92,7 +103,12 @@ struct BeekNameEditor : ui::MenuOverlay {
   void close(bool save) {
     if (closed) return;
     closed = true;
-    if (save && owner) owner->rename(field->text);
+    if (save && owner) {
+      if (saveText)
+        saveText(field->text);
+      else
+        owner->rename(field->text);
+    }
     if (owner) owner->nameEditor = nullptr;
     restoreFocus();
     hide();
@@ -106,7 +122,17 @@ struct BeekNameEditor : ui::MenuOverlay {
     }
     box = parent->box.zeroPos();
     float width = std::min(560.f, std::max(160.f, box.size.x - 24));
-    Vec size(width, 146);
+    fingerprintButton->visible = !saveText;
+    auto* vg = APP->window->vg;
+    nvgSave(vg);
+    nvgFontFaceId(vg, computerscare::type::handle());
+    nvgFontSize(vg, 19);
+    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+    float bounds[4];
+    nvgTextBoxBounds(vg, 0, 0, width - 32, heading.c_str(), nullptr, bounds);
+    nvgRestore(vg);
+    float fieldTop = std::max(43.f, bounds[3] - bounds[1] + 24.f);
+    Vec size(width, fieldTop + 103.f);
     Vec position = anchor - Vec(width * .5f, 18);
     position.x =
         clamp(position.x, 12.f, std::max(12.f, box.size.x - width - 12));
@@ -114,12 +140,17 @@ struct BeekNameEditor : ui::MenuOverlay {
         clamp(position.y, 12.f, std::max(12.f, box.size.y - size.y - 12));
     panel->box = Rect(position, size);
     panel->frame->box = Rect(Vec(), size);
-    zoom->box = Rect(Vec(16, 43), Vec(width - 36, 47));
+    zoom->box = Rect(Vec(16, fieldTop), Vec(width - 36, 47));
     field->box = Rect(Vec(), zoom->box.size / zoom->getZoom());
-    float buttonWidth = std::min(96.f, (width - 44) * .5f);
+    float buttonWidth = fingerprintButton->visible
+                            ? std::min(96.f, (width - 53) * 96.f / 422.f)
+                            : std::min(96.f, (width - 44) * .5f);
     saveButton->box.size.x = cancelButton->box.size.x = buttonWidth;
-    saveButton->box.pos = Vec(width - buttonWidth - 21, 104);
-    cancelButton->box.pos = Vec(width - buttonWidth * 2 - 29, 104);
+    saveButton->box.pos = Vec(width - buttonWidth - 21, fieldTop + 61);
+    cancelButton->box.pos = Vec(width - buttonWidth * 2 - 29, fieldTop + 61);
+    fingerprintButton->box =
+        Rect(Vec(16, fieldTop + 61),
+             Vec(std::min(230.f, width - 53 - 2 * buttonWidth), 29));
     if (!focused) {
       APP->event->setSelectedWidget(field);
       APP->event->setHoveredWidget(nullptr);

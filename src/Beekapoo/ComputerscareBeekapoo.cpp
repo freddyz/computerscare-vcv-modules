@@ -26,6 +26,7 @@
 #include "Beekapoo/panel/BeekapooButton.hpp"
 #include "Beekapoo/panel/BeekapooCompactLayout.hpp"
 #include "Beekapoo/panel/BeekapooCpuMeter.hpp"
+#include "Beekapoo/panel/BeekapooCustomLabels.hpp"
 #include "Beekapoo/panel/BeekapooKnob.hpp"
 #include "Beekapoo/panel/BeekapooLabels.hpp"
 #include "Beekapoo/panel/BeekapooLayout.hpp"
@@ -538,12 +539,13 @@ struct Module : engine::Module {
 struct RenameHistory : history::Action {
   int64_t owner;
   std::string before, after;
-  bool wasCustom;
-  RenameHistory(Module* m, const std::string& next)
+  bool wasCustom, isCustom;
+  RenameHistory(Module* m, const std::string& next, bool custom = true)
       : owner(m->id),
         before(m->getPatchName()),
         after(next),
-        wasCustom(m->hasCustomPatchName()) {
+        wasCustom(m->hasCustomPatchName()),
+        isCustom(custom) {
     name = "rename Beekapoo";
   }
   void apply(const std::string& text, bool custom) {
@@ -551,7 +553,7 @@ struct RenameHistory : history::Action {
       m->restorePatchName(text, custom);
   }
   void undo() override { apply(before, wasCustom); }
-  void redo() override { apply(after, true); }
+  void redo() override { apply(after, isCustom); }
 };
 // Registered as the original engine module, but with no rack footprint while
 // collapsed. The real widget keeps its dimensions, ownership, and UI stepping.
@@ -813,6 +815,7 @@ struct SelectionLogo : ActionButton {
 // Keep the source widget's switch semantics, including custom callbacks.
 struct ExposedSwitch : app::Switch {
   ToggleWords words;
+  std::function<std::string()> customCaption;
   ControlStyle skin = controlStyle("Parameter", "Module");
   WeakPtr<app::ParamWidget> source;
   struct Face : LetteredFace {
@@ -824,7 +827,9 @@ struct ExposedSwitch : app::Switch {
     std::string label() override {
       auto* q = control->getParamQuantity();
       if (!q) return "";
-      if (control->momentary) return q->getLabel();
+      if (control->momentary)
+        return control->customCaption ? control->customCaption()
+                                      : q->getLabel();
       auto display = q->getDisplayValueString();
       bool binary = q->getMaxValue() - q->getMinValue() <= 1.f;
       // Standard SwitchQuantity returns an empty string for unnamed states.
@@ -965,6 +970,11 @@ template <class Base>
 struct MappedParam : Base, ParamVisual {
   Vec naturalSize;
   float visualScale = 1;
+  std::function<void(ui::Menu*)> extendMenu;
+  void appendContextMenu(ui::Menu* menu) override {
+    Base::appendContextMenu(menu);
+    if (extendMenu) extendMenu(menu);
+  }
   MappedParam() : naturalSize(this->box.size) {}
   // This is another view of an existing parameter, not its defining widget.
   // Rack's Knob/Switch initializers change the source quantity's behavior.
@@ -1122,6 +1132,7 @@ inline std::shared_ptr<Svg> monochromeJack(const std::string& name) {
   return svg;
 }
 struct PortFace : widget::OpaqueWidget {
+  std::function<void(ui::Menu*)> extendMenu;
   bool compact = true, input = true;
   JackSmallPointingDown tinyDown;
   JackSmallPointingUp tinyUp;
@@ -1281,6 +1292,11 @@ struct PortFace : widget::OpaqueWidget {
                   menu->removeChild(item);
                   delete item;
                 }
+      if (extendMenu)
+        for (auto* child : APP->scene->children)
+          if (!before.count(child))
+            for (auto* sub : child->children)
+              if (auto* menu = dynamic_cast<ui::Menu*>(sub)) extendMenu(menu);
       return;
     }
     if (e.button != GLFW_MOUSE_BUTTON_LEFT || e.action != GLFW_PRESS) {
@@ -1443,6 +1459,36 @@ struct Beekapoo : app::ModuleWidget {
     app::ParamWidget* knob;
   };
   std::vector<Parameter> parameters;
+  CustomLabels customLabels;
+  std::string sourceLabel(LabelKey key);
+  std::string portCaption(PortFace* face, const std::string& fallback) const {
+    for (const auto& p : ports)
+      if (p.face == face)
+        return controlLabel({p.id, p.input ? 1 : 2, p.portId}, fallback);
+    return fallback;
+  }
+  std::string controlLabel(LabelKey key, const std::string& fallback) const {
+    auto it = customLabels.find(key);
+    return it == customLabels.end() ? fallback : it->second;
+  }
+  std::vector<LabelKey> labelTargets(LabelKey key, bool grouped);
+  void setControlLabels(const std::vector<LabelKey>& keys,
+                        const std::string& text);
+  void clearCustomLabels() {
+    if (customLabels.empty()) return;
+    std::vector<LabelKey> keys;
+    for (const auto& entry : customLabels) keys.push_back(entry.first);
+    setControlLabels(keys, "");
+  }
+  bool hasCustomPortLabel(PortFace* face) const {
+    for (const auto& p : ports)
+      if (p.face == face)
+        return customLabels.count({p.id, p.input ? 1 : 2, p.portId});
+    return false;
+  }
+  void appendLabelMenu(ui::Menu* menu, LabelKey key, bool grouped = false);
+  void editControlLabel(LabelKey key, bool grouped);
+
 #include "Beekapoo/editing/BeekapooFrontLocks.hpp"
 #include "Beekapoo/editing/BeekapooKeyboard.hpp"
 #include "Beekapoo/sequence/BeekapooSequenceUi.hpp"
@@ -1605,6 +1651,7 @@ struct Beekapoo : app::ModuleWidget {
     std::string text;
     bool output;
     bool required;
+    bool preserveCase;
     int align;
     float fontSize, maxHeight;
     mutable bool prepared = false, readable = false;
@@ -1612,12 +1659,13 @@ struct Beekapoo : app::ModuleWidget {
     mutable std::vector<std::string> lines;
     ControlLabel(Vec position, float available, std::string label, bool out,
                  int alignment, float size = 0, float height = 0,
-                 bool always = false)
+                 bool always = false, bool exactCase = false)
         : pos(position),
           width(available),
           text(std::move(label)),
           output(out),
           required(always),
+          preserveCase(exactCase),
           align(alignment),
           fontSize(size),
           maxHeight(height) {}
@@ -1695,12 +1743,13 @@ struct Beekapoo : app::ModuleWidget {
   WeakPtr<widget::Widget> nameEditor, moduleSetEditor;
   void editModuleSets();
   void editName();
-  void rename(const std::string& name) {
+  void useFingerprintName();
+  void rename(const std::string& name, bool custom = true) {
     if (!module) return;
     auto* m = getModule<Module>();
-    if (m->getPatchName() == name && m->hasCustomPatchName()) return;
-    auto* action = new RenameHistory(m, name);
-    m->setPatchName(name, true);
+    if (m->getPatchName() == name && m->hasCustomPatchName() == custom) return;
+    auto* action = new RenameHistory(m, name, custom);
+    m->restorePatchName(name, custom);
     APP->history->push(action);
   }
   void onHover(const HoverEvent& e) override {
@@ -1909,11 +1958,17 @@ struct Beekapoo : app::ModuleWidget {
         if (live) live->compactSubpatch();
       }));
       menu->addChild(createMenuItem(
-          "Unlock all", "",
+          "Unlock all params", "",
           [live] {
             if (live) live->unlockRandomization();
           },
           randomLocks.empty()));
+      menu->addChild(createMenuItem(
+          "Clear all custom labels", "",
+          [live] {
+            if (live) live->clearCustomLabels();
+          },
+          customLabels.empty()));
       menu->addChild(new ui::MenuSeparator);
       menu->addChild(createMenuItem("Save Beek", "", [live] {
         if (live) live->managementButtons[2]->action();
@@ -2143,6 +2198,14 @@ struct Beekapoo : app::ModuleWidget {
       return;
     }
     auto* root = json_object();
+    for (auto it = customLabels.begin(); it != customLabels.end();) {
+      auto* child = find(it->first.module);
+      if (!child || !contains(child->module))
+        it = customLabels.erase(it);
+      else
+        ++it;
+    }
+    json_object_set_new(root, "customLabels", customLabelsJson(customLabels));
     json_object_set_new(root, "owner", json_integer(m->id));
     if (auto* editing = editSessionState())
       json_object_set_new(root, "editing", editing);
@@ -2730,7 +2793,7 @@ struct Beekapoo : app::ModuleWidget {
       int count = 0;
     };
     std::map<std::string, Caption> captions;
-    auto captionKey = [&](const ParamCell& cell) {
+    auto sourceCaptionKey = [&](const ParamCell& cell) {
       if (cell.block >= 0)
         return std::string("block:") + std::to_string(cell.block);
       return (arrangeByModule
@@ -2738,6 +2801,42 @@ struct Beekapoo : app::ModuleWidget {
                   : "") +
              paramFamily(metadata[cell.index].label);
     };
+    // Split captions within the canonical layout; names never enter geometry
+    // planning or artwork identity. Different names share the existing space.
+    auto displayName = [&](const ParamCell& cell) {
+      auto* p = static_cast<app::ParamWidget*>(active[cell.index]);
+      auto it = customLabels.find({p->module->id, 0, p->paramId});
+      return it == customLabels.end() ? std::string() : it->second;
+    };
+    std::map<std::string, std::set<std::string>> variants;
+    for (const auto& cell : cells)
+      variants[sourceCaptionKey(cell)].insert(displayName(cell));
+    auto splitCaption = [&](const ParamCell& cell) {
+      return variants[sourceCaptionKey(cell)].size() > 1;
+    };
+    std::map<int, std::string> splitKeys;
+    std::string previousSource, previousName, runKey;
+    float previousRow = -1;
+    for (const auto& cell : cells) {
+      auto source = sourceCaptionKey(cell);
+      auto name = displayName(cell);
+      if (source != previousSource || name != previousName ||
+          cell.y != previousRow)
+        runKey = source + ":caption:" + std::to_string(cell.index);
+      splitKeys[cell.index] = runKey;
+      previousSource = source;
+      previousName = name;
+      previousRow = cell.y;
+    }
+    auto captionKey = [&](const ParamCell& cell) {
+      return splitCaption(cell) ? splitKeys.at(cell.index)
+                                : sourceCaptionKey(cell);
+    };
+    std::map<std::string, std::string> displayCaptions;
+    for (const auto& cell : cells) {
+      auto name = displayName(cell);
+      if (!name.empty()) displayCaptions[captionKey(cell)] = name;
+    }
     std::map<std::string, int> captionCounts;
     std::map<std::string, bool> captionNeeded, captionHasKnob;
     std::map<std::string, float> buttonCaptionBottom;
@@ -2770,8 +2869,21 @@ struct Beekapoo : app::ModuleWidget {
           }
       }
     }
-    for (const auto& cell : cells) {
+    for (auto cell : cells) {
       auto key = captionKey(cell);
+      bool split = splitCaption(cell);
+      if (split) {
+        cell.block = -1;
+        cell.labelWidth = cell.diameter + 4.f;
+        float space = bottom - (top + 5 + cell.y + cell.diameter * .5f);
+        for (const auto& other : cells)
+          if (other.y > cell.y && std::abs(other.x - cell.x) <
+                                      (other.diameter + cell.diameter) * .5f)
+            space = std::min(space, other.y - other.diameter * .5f - cell.y -
+                                        cell.diameter * .5f);
+        cell.labelHeight = std::max(8.f, space - 2.f);
+        cell.fixedCaption = false;
+      }
       if (!captionNeeded[key] || cell.labelWidth <= 0) continue;
       auto label = metadata[cell.index].label;
       Vec center(inset + cell.x, top + 5 + cell.y);
@@ -2780,8 +2892,11 @@ struct Beekapoo : app::ModuleWidget {
         controlLabels.push_back(
             {Vec(inset + cell.captionX, buttonsOnly ? buttonCaptionBottom[key]
                                                     : top + 5 + cell.captionY),
-             cell.labelWidth, cell.captionText, false, NVG_ALIGN_CENTER,
-             14 * cell.labelScale, cell.labelHeight});
+             cell.labelWidth,
+             displayCaptions.count(key) ? displayCaptions.at(key)
+                                        : cell.captionText,
+             false, NVG_ALIGN_CENTER, 14 * cell.labelScale, cell.labelHeight,
+             false, displayCaptions.count(key) != 0});
         continue;
       }
       auto& caption = captions[key];
@@ -2813,22 +2928,27 @@ struct Beekapoo : app::ModuleWidget {
       float half = cell.labelWidth * .5f;
       caption.left = std::min(caption.left, center.x - half);
       caption.right = std::max(caption.right, center.x + half);
-      caption.bottom =
-          std::max(caption.bottom, buttonsOnly ? buttonCaptionBottom[key]
-                                   : cell.fixedCaption
-                                       ? top + 5 + cell.captionY
-                                       : center.y + cell.diameter * .5f + 5);
-      caption.size =
-          std::max(caption.size,
-                   clamp(cell.diameter * .36f, 14.f, 18.f) * cell.labelScale);
+      caption.bottom = std::max(
+          caption.bottom, buttonsOnly         ? buttonCaptionBottom[key]
+                          : cell.fixedCaption ? top + 5 + cell.captionY
+                                              : center.y + cell.diameter * .5f +
+                                                    (split ? 1.f : 5.f));
+      caption.size = std::max(
+          caption.size,
+          (split && cell.labelHeight < 12
+               ? 8.f
+               : clamp(cell.diameter * .36f, 14.f, 18.f) * cell.labelScale));
       ++caption.count;
     }
     for (const auto& entry : captions) {
       const auto& caption = entry.second;
       controlLabels.push_back(
           {Vec((caption.left + caption.right) * .5f, caption.bottom),
-           caption.right - caption.left, caption.text, false, NVG_ALIGN_CENTER,
-           caption.size, caption.height});
+           caption.right - caption.left,
+           displayCaptions.count(entry.first) ? displayCaptions.at(entry.first)
+                                              : caption.text,
+           false, NVG_ALIGN_CENTER, caption.size, caption.height, false,
+           displayCaptions.count(entry.first) != 0});
     }
   }
   void layoutPortBlock(const std::vector<widget::Widget*>& items,
@@ -2865,8 +2985,9 @@ struct Beekapoo : app::ModuleWidget {
       if (found != names.end() && cell.label.h > 0)
         controlLabels.push_back(
             {origin + Vec(cell.label.x + cell.label.w * .5f, cell.label.y),
-             cell.label.w, found->second.first, output, NVG_ALIGN_CENTER,
-             cell.fontSize, cell.label.h, true});
+             cell.label.w, portCaption(face, found->second.first), output,
+             NVG_ALIGN_CENTER, cell.fontSize, cell.label.h, true,
+             hasCustomPortLabel(face)});
     }
   }
   void layoutOnlyJacks(
@@ -3084,10 +3205,20 @@ struct Beekapoo : app::ModuleWidget {
         text += "\nMIDI mapped: step recall skipped";
       return text;
     };
-    if (auto* mapped = dynamic_cast<MappedParam<ExposedSwitch>*>(knob))
+    auto menu = [this, id, index](ui::Menu* menu) {
+      appendLabelMenu(menu, {id, 0, index}, true);
+    };
+    if (auto* mapped = dynamic_cast<MappedParam<ExposedSwitch>*>(knob)) {
       mapped->caption = caption;
-    if (auto* mapped = dynamic_cast<MappedParam<ParametricKnob>*>(knob))
+      mapped->extendMenu = menu;
+      mapped->customCaption = [this, id, index] {
+        return controlLabel({id, 0, index}, sourceLabel({id, 0, index}));
+      };
+    }
+    if (auto* mapped = dynamic_cast<MappedParam<ParametricKnob>*>(knob)) {
       mapped->caption = caption;
+      mapped->extendMenu = menu;
+    }
     controls->addChild(knob);
     parameters.push_back({id, index, knob});
     layoutControls();
@@ -3139,6 +3270,7 @@ struct Beekapoo : app::ModuleWidget {
     }
     endAbstraction();
     sequence.steps.clear();
+    customLabels = readCustomLabels(json_object_get(root, "customLabels"));
     arrangeByModule = json_is_true(json_object_get(root, "arrangeByModule"));
     groupPortsByModule = arrangeByModule && json_is_true(json_object_get(
                                                 root, "groupPortsByModule"));
@@ -3380,6 +3512,7 @@ struct Beekapoo : app::ModuleWidget {
     ports.clear();
     members.clear();
     randomLocks.clear();
+    customLabels.clear();
     subpatchPositions.clear();
     panelCableIds.clear();
     attenuatedCableIds.clear();
@@ -3430,18 +3563,23 @@ struct Beekapoo : app::ModuleWidget {
     };
     face->box.size = face->artwork()->box.size;
     int64_t id = w->module->id;
-    face->caption = [this, face, id] {
+    LabelKey labelKey{id, face->input ? 1 : 2, source->portId};
+    face->extendMenu = [this, labelKey](ui::Menu* menu) {
+      appendLabelMenu(menu, labelKey);
+    };
+    face->caption = [this, face, id, labelKey] {
       for (const auto& p : ports)
         if (p.face == face && p.shared.key >= 0) {
           std::set<int64_t> seen{p.id};
           std::string names = memberName(p.id);
           for (const auto& to : p.shared.extra)
             if (seen.insert(to.id).second) names += ", " + memberName(to.id);
-          return names + "\n" + p.shared.label;
+          return names + "\n" + controlLabel(labelKey, p.shared.label);
         }
       auto* source = face->source.get();
       auto* info = source ? source->getPortInfo() : nullptr;
-      return memberName(id) + "\n" + (info ? info->getName() : "Port");
+      return memberName(id) + "\n" +
+             controlLabel(labelKey, info ? info->getName() : "Port");
     };
     controls->addChild(face);
     ports.push_back({w->module->id, source->portId,
@@ -4248,9 +4386,13 @@ struct Beekapoo : app::ModuleWidget {
       nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
       if (!label.prepared) {
         for (const auto& original :
-             labelAlternatives(label.text, label.required)) {
+             (label.preserveCase
+                  ? std::vector<std::string>{label.text}
+                  : labelAlternatives(label.text, label.required))) {
           auto text = computerscare::type::alternates(
-              labelCase(original, appearance.modules), appearance.modules);
+              label.preserveCase ? original
+                                 : labelCase(original, appearance.modules),
+              appearance.modules);
           // Port names get the same readable size range before and after
           // abbreviation. Never skip a full name because its minimum font
           // would exceed the cell's preferred size.
@@ -4258,7 +4400,7 @@ struct Beekapoo : app::ModuleWidget {
                         : original == label.text &&
                                 abbreviatedLabel(label.text) != label.text
                             ? std::max(20, preferred - 6)
-                            : (height < 12 && box.size.x < 90 ? 12 : 16);
+                            : (height < 12 ? 12 : 16);
           minimum = std::min(minimum, preferred);
           for (int halfPoints = preferred; halfPoints >= minimum;
                --halfPoints) {
@@ -4284,10 +4426,13 @@ struct Beekapoo : app::ModuleWidget {
           // Even unusual third-party labels retain a visible identifier.
           // Ordinary layouts reserve >=12 px for it; this is only a last
           // resort for pathological names or an exceptionally dense panel.
-          auto choices = labelAlternatives(label.text, true);
+          auto choices = label.preserveCase
+                             ? std::vector<std::string>{label.text}
+                             : labelAlternatives(label.text, true);
           auto text = choices.empty() ? std::string("Port") : choices.back();
           text = computerscare::type::alternates(
-              labelCase(text, appearance.modules), appearance.modules);
+              label.preserveCase ? text : labelCase(text, appearance.modules),
+              appearance.modules);
           nvgFontSize(args.vg, 8);
           float width =
               nvgTextBounds(args.vg, 0, 0, text.c_str(), nullptr, nullptr);
@@ -4658,11 +4803,13 @@ void TopologyHistory::resetName() {
 #include "Beekapoo/patch/BeekapooExposure.hpp"
 #include "Beekapoo/generation/BeekapooGenerationCatalog.hpp"
 #include "Beekapoo/generation/BeekapooGenerator.hpp"
+#include "Beekapoo/panel/BeekapooBrowserPreview.hpp"
 #include "Beekapoo/generation/BeekapooGrowth.hpp"
 #include "Beekapoo/patch/BeekapooImportDialog.hpp"
 #include "Beekapoo/patch/BeekapooInputRoutes.hpp"
 #include "Beekapoo/editing/BeekapooModuleSetEditor.hpp"
 #include "Beekapoo/editing/BeekapooNameEditor.hpp"
+#include "Beekapoo/editing/BeekapooLabelEditor.hpp"
 #include "Beekapoo/patch/BeekapooPatchFile.hpp"
 #include "Beekapoo/patch/BeekapooPortable.hpp"
 #include "Beekapoo/editing/BeekapooRackEdit.hpp"

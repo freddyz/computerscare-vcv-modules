@@ -222,89 +222,6 @@ bool Beekapoo::regeneratePatch() {
   refreshGeneratedName();
   return true;
 }
-void Beekapoo::initializeBrowserPreview() {
-  requestedWidth = 120;
-  auto* root = generated::plan();
-  std::vector<std::string> types;
-  std::vector<StyleCable> wires;
-  std::map<int64_t, size_t> ids;
-  if (root) {
-    auto* nodes = json_object_get(json_object_get(root, "contents"), "modules");
-    for (size_t i = 0; i < json_array_size(nodes); ++i) {
-      auto* node = json_array_get(nodes, i);
-      auto* model =
-          plugin::getModel(json_string_value(json_object_get(node, "plugin")),
-                           json_string_value(json_object_get(node, "model")));
-      if (!model) continue;
-      std::unique_ptr<engine::Module> m(model->createModule());
-      m->fromJson(node);
-      ids[json_integer_value(json_object_get(node, "sourceId"))] =
-          browserModules.size();
-      types.push_back(moduleStyleName(model));
-      browserModules.push_back(std::move(m));
-    }
-    auto* cables = json_object_get(json_object_get(root, "contents"), "cables");
-    for (size_t i = 0; i < json_array_size(cables); ++i) {
-      auto* c = json_array_get(cables, i);
-      auto a = ids.find(
-               json_integer_value(json_object_get(c, "outputModuleId"))),
-           b = ids.find(
-               json_integer_value(json_object_get(c, "inputModuleId")));
-      if (a != ids.end() && b != ids.end())
-        wires.emplace_back(
-            a->second, json_integer_value(json_object_get(c, "outputId")),
-            b->second, json_integer_value(json_object_get(c, "inputId")));
-    }
-  }
-  if (browserModules.empty()) {
-    std::unique_ptr<engine::Module> m(new engine::Module);
-    m->config(3, 0, 0, 0);
-    m->model = modelComputerscareBeekapoo;
-    m->configParam(0, 0, 1, .6f, "Frequency");
-    m->configParam(1, 0, 1, .4f, "Pulse width");
-    m->configParam(2, 0, 1, .8f, "Level");
-    types = {"VCV\x1fVCO", "VCV\x1fLFO", "VCV\x1fVCF"};
-    browserModules.push_back(std::move(m));
-  }
-  browserMemberCount = std::max(size_t(3), browserModules.size());
-  appearance = patchIdentity(types, wires);
-  browserName = "Beekapoo";
-  std::vector<widget::Widget*> knobs, ins, outs;
-  std::map<widget::Widget*, std::pair<std::string, std::string>> names;
-  auto addKnob = [&](engine::Module* m, int param) {
-    auto* q = m->getParamQuantity(param);
-    if (!q) return;
-    auto* knob = new MappedParam<ParametricKnob>;
-    knob->module = m;
-    knob->paramId = param;
-    knob->initParamQuantity();
-    knob->setIdentity(q->getLabel(), moduleStyleName(m->model), appearance);
-    controls->addChild(knob);
-    knobs.push_back(knob);
-    names[knob] = {q->getLabel(), ""};
-  };
-  if (root && !ids.empty()) {
-    auto* params = json_object_get(root, "parameters");
-    for (size_t i = 0; i < json_array_size(params); ++i) {
-      auto* p = json_array_get(params, i);
-      auto it = ids.find(json_integer_value(json_object_get(p, "module")));
-      if (it != ids.end())
-        addKnob(browserModules[it->second].get(),
-                json_integer_value(json_object_get(p, "param")));
-    }
-  } else
-    for (int i = 0; i < 3; ++i) addKnob(browserModules.front().get(), i);
-  for (int i = 0; i < 4; ++i) {
-    auto* port = new PortFace;
-    port->input = i < 3;
-    port->box.size = Vec(16, 16);
-    controls->addChild(port);
-    (port->input ? ins : outs).push_back(port);
-    names[port] = {port->input ? "Input" : "Output", ""};
-  }
-  layoutOnlyJacks(ins, outs, knobs, names);
-  if (root) json_decref(root);
-}
 void Beekapoo::generateOnBrowserAdd() {
   auto* m = getModule<Module>();
   if (!m || !m->freshDefault || homeRack->getModule(m->id) != this) return;
@@ -327,4 +244,10 @@ void Beekapoo::generateOnBrowserAdd() {
 }
 void Beekapoo::renameMenu(ui::Menu* menu) {
   menu->addChild(createMenuItem("Rename…", "", [this] { editName(); }));
+}
+
+void Beekapoo::useFingerprintName() {
+  if (!module) return;
+  refreshAppearance();
+  rename(generated::topologyName(appearance.wiring), false);
 }

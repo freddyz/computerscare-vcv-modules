@@ -233,7 +233,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     auto* scene=APP->scene;APP->scene=nullptr;installDevWatcherToolbar();APP->scene=scene;
     // Service native UI events only: no module step or manual installer call.
     // An empty patch must get its toolbar after deferred plugin startup too.
-    for(int i=0;i<100 && !findToolbar();++i){glfwPollEvents();system::sleep(.005);}
+    for(int i=0;i<100 && !findToolbar();++i){previewPollEvents();system::sleep(.005);}
     auto* bar=findToolbar();
     require(bar,"Toolbar must attach after UI startup without a computerscare module callback");
     for(int i=0;i<4;++i)installDevWatcherToolbar();
@@ -300,13 +300,17 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   if(std::getenv("BEEKAPOO_ACTIONS_TOOLTIP")){testBeekActionsTooltip(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_KEYBOARD")){testBeekKeyboard(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_SEQUENCE")){testBeekSequence(output,scale,add,require,gainModel);return;}
+  // Focused dialog/label captures need not render the full layout gallery.
+  if(std::getenv("BEEKAPOO_NAME_EDITOR")||std::getenv("BEEKAPOO_CUSTOM_LABELS")){
+    testBeekGenerator(output,scale,add,require);return;
+  }
   testBeekGroupShutdown(add,require);
   testBeekCompact(output,scale,add,require);
   testBeekPanelGroups(output,scale,add,require,gainModel);
   if(std::getenv("BEEKAPOO_COMPACT"))return;
   if(std::getenv("BEEKAPOO_CONTEXT_CHECKS"))return;
   if(std::getenv("BEEKAPOO_LABELS")){testBeekGenerator(output,scale,add,require);return;}
-  if(std::getenv("BEEKAPOO_DEFINITION_EXAMPLES")||std::getenv("BEEKAPOO_SEQUENCE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_STATE")||std::getenv("BEEKAPOO_SHARED_INPUTS")||std::getenv("BEEKAPOO_CABLE_STATE")||std::getenv("BEEKAPOO_MODULE_SETS")||std::getenv("BEEKAPOO_COPY_CABLES")||std::getenv("BEEKAPOO_SECTION_CONTROLS")||std::getenv("BEEKAPOO_INPUT_GAINS")||std::getenv("BEEKAPOO_REGENERATE")||std::getenv("BEEKAPOO_POLYPHONY")||std::getenv("BEEKAPOO_CHOMP")||std::getenv("BEEKAPOO_NAME_EDITOR")||std::getenv("BEEKAPOO_THEMES")||std::getenv("BEEKAPOO_TITLE_CASES")||std::getenv("BEEKAPOO_PARAM_BLOCKS")||std::getenv("BEEKAPOO_CONTROL_SPECTRUM")||std::getenv("BEEKAPOO_GENERATED_SPECTRUM")||std::getenv("BEEKAPOO_THREE_EXAMPLES")||std::getenv("BEEKAPOO_RECOVER_PATCH")){testBeekGenerator(output,scale,add,require);return;}
+  if(std::getenv("BEEKAPOO_CUSTOM_LABELS")||std::getenv("BEEKAPOO_DEFINITION_EXAMPLES")||std::getenv("BEEKAPOO_SEQUENCE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_STATE")||std::getenv("BEEKAPOO_SHARED_INPUTS")||std::getenv("BEEKAPOO_CABLE_STATE")||std::getenv("BEEKAPOO_MODULE_SETS")||std::getenv("BEEKAPOO_COPY_CABLES")||std::getenv("BEEKAPOO_SECTION_CONTROLS")||std::getenv("BEEKAPOO_INPUT_GAINS")||std::getenv("BEEKAPOO_REGENERATE")||std::getenv("BEEKAPOO_POLYPHONY")||std::getenv("BEEKAPOO_CHOMP")||std::getenv("BEEKAPOO_NAME_EDITOR")||std::getenv("BEEKAPOO_THEMES")||std::getenv("BEEKAPOO_TITLE_CASES")||std::getenv("BEEKAPOO_PARAM_BLOCKS")||std::getenv("BEEKAPOO_CONTROL_SPECTRUM")||std::getenv("BEEKAPOO_GENERATED_SPECTRUM")||std::getenv("BEEKAPOO_THREE_EXAMPLES")||std::getenv("BEEKAPOO_RECOVER_PATCH")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_PRINT_SPECTRUM")) {
     renderBeekapooPrintSpectrum(gainModel,output,scale);
     return;
@@ -1454,7 +1458,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     for(auto* child:APP->scene->children)if(auto* overlay=dynamic_cast<ui::MenuOverlay*>(child))
       for(auto* nested:overlay->children)if(auto* menu=dynamic_cast<ui::Menu*>(nested))
         for(auto* item:menu->children)if(auto* choice=dynamic_cast<ui::MenuItem*>(item))
-          {if(choice->text=="Unlock all"){unlockItem=choice;lockMenuOverlay=overlay;}}
+          {if(choice->text=="Unlock all params"){unlockItem=choice;lockMenuOverlay=overlay;}}
     require(unlockItem && !unlockItem->disabled,"Edit options must offer Unlock all while locks exist");
     widget::Widget::ActionEvent unlock;unlockItem->onAction(unlock);
     require(group->randomLocks.empty(),"Unlock all clears parameter and module locks");

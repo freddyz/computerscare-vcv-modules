@@ -13,8 +13,6 @@ inline ExposureCounts defaultExposureCounts(int modules, std::mt19937& rng) {
   auto between = [&](int low, int high) {
     return std::uniform_int_distribution<int>(low, high)(rng);
   };
-  return {between(2, std::min(8, 2 + (modules + 1) / 2)),
-          between(3, std::min(16, 3 + modules)),
-          between(1, std::min(6, (modules + 1) / 2))};
+  return {between(1, 3), between(3, std::min(16, 3 + modules)), between(1, 3)};
 }
 }  // namespace beekapoo

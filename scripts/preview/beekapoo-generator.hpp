@@ -81,6 +81,7 @@ inline void renderGeneratedBeekRow(beekapoo::Beekapoo* owner,const std::string& 
 #include "beekapoo-copy-cables.hpp"
 #include "beekapoo-section-controls.hpp"
 #include "beekapoo-module-sets.hpp"
+#include "beekapoo-custom-labels.hpp"
 #include "beekapoo-cable-state.hpp"
 #include "beekapoo-input-minus.hpp"
 #include "beekapoo-shared-inputs.hpp"
@@ -105,6 +106,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     plugin::Plugin* plugin;void* library;
     ~Cleanup(){APP->scene->rack->clear();APP->history->clear();plugin::plugins.erase(std::find(plugin::plugins.begin(),plugin::plugins.end(),plugin));delete plugin;dlclose(library);}
   } cleanup{fundamental,library};
+  if(std::getenv("BEEKAPOO_CUSTOM_LABELS")){testBeekCustomLabels(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_DEFINITION_EXAMPLES")){renderBeekDefinitionExamples(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_SEQUENCE_PATCH")){testBeekSavedSequence(output,scale,require);return;}
   if(std::getenv("BEEKAPOO_LABELS")){renderBeekLabels(output,scale,add,require);return;}
@@ -252,7 +254,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     require(int(involved.size())==count,"Every generated module must participate in patching");
     int inputs=0,outputs=0;auto* ports=json_object_get(plan,"ports");
     for(size_t i=0;i<json_array_size(ports);++i){auto* p=json_array_get(ports,i);bool input=json_is_true(json_object_get(p,"input"));if(input){++inputs;require(!occupied.count({int(json_integer_value(json_object_get(p,"module"))),int(json_integer_value(json_object_get(p,"port")))}),"Exposed input must be free of internal wiring");}else ++outputs;}
-    require(inputs==3&&outputs==1,"Generator must expose three inputs and one output");
+    require(inputs>=1&&inputs<=3&&outputs>=1&&outputs<=3,"Generator must expose one to three inputs and outputs");
     // Noise has no parameters; several Noise nodes can leave only one
     // controllable node. The planner exposes at most one control per node.
     auto parameterCount=json_array_size(json_object_get(plan,"parameters"));
@@ -277,7 +279,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
       ++inputs;
       require(p.route<0&&owner->findPort(p)==owner->originalPort(p),"Generated inputs must alias native jacks without attenuverters");
     }
-    require(inputs==3,"Generated patches need three inputs");
+    require(inputs>=1&&inputs<=3,"Generated patches need one to three inputs");
   }
 
   auto name=owner->getModule<beekapoo::Module>()->getPatchName();require(!name.empty(),"New random subpatch needs a name");
@@ -368,11 +370,12 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     auto wire=[&](app::PortWidget* from,app::PortWidget* to){auto* c=new engine::Cable;c->outputModule=from->module;c->outputId=from->portId;c->inputModule=to->module;c->inputId=to->portId;APP->engine->addCable(c);auto* cw=new app::CableWidget;cw->setCable(c);rack->addCable(cw);return c->id;};
     std::set<int64_t> boundaryIds{wire(source->getOutput(0),in),wire(out,sink->getInput(3))};
     owner->step();owner->refreshAppearance();require(owner->appearance==style,"Exterior cables must leave the drawing identity unchanged");
+    int expectedInputs=0,expectedOutputs=0;for(const auto& p:owner->ports)(p.input?expectedInputs:expectedOutputs)++;
     int beforeHistory=APP->history->actionIndex;owner->regenerateButton->action();
     require(APP->history->actionIndex==beforeHistory+1,"Generate button must form one undo transaction");
     require(!owner->getModule<beekapoo::Module>()->getPatchName().empty()&&owner->getModule<beekapoo::Module>()->getPatchName()!=oldName,"Generate must replace the name using the new-module naming recipes");
     int inputs=0,outputs=0;for(const auto& p:owner->ports)(p.input?inputs:outputs)++;
-    require(inputs==3&&outputs==1,"Regeneration must expose three inputs and one output");
+    require(inputs==expectedInputs&&outputs==expectedOutputs,"Regeneration must preserve exposed input and output counts");
     std::set<int64_t> nextIds;for(const auto& member:owner->members){nextIds.insert(member.id);require(!oldIds.count(member.id),"Regeneration must replace the old contents");}
     for(auto id:oldIds)require(!rack->getModule(id),"Regeneration must remove old modules");
     auto connected=[&]{int n=0;for(auto* cw:rack->getCompleteCables()){auto* c=cw->cable;bool routedInput=c->inputModule==owner->module&&c->inputId>=beekapoo::Module::inputBase;if((c->outputModule==source->module&&(owner->contains(c->inputModule)||routedInput))||(owner->contains(c->outputModule)&&c->inputModule==sink->module))++n;}return n;};

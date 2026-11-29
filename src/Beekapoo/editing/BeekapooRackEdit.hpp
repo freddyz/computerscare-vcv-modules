@@ -135,11 +135,17 @@ struct RackEditSession : widget::Widget {
       auto group = owner;
       auto* menu = createMenu();
       menu->addChild(createMenuItem(
-          "Unlock all", "",
+          "Unlock all params", "",
           [group] {
             if (group) group->unlockRandomization();
           },
           !group || group->randomLocks.empty()));
+      menu->addChild(createMenuItem(
+          "Clear all custom labels", "",
+          [group] {
+            if (group) group->clearCustomLabels();
+          },
+          !group || group->customLabels.empty()));
     });
     optionsButton->help = [] { return "Edit options"; };
     panelButton = addButton("Panel", 206, 80, [this] {

@@ -83,7 +83,7 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   require(overlay,"Main functions menu opens");
   auto* menu=dynamic_cast<ui::Menu*>(overlay->children.front());
   ui::MenuItem* unlock=nullptr;
-  for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child))if(item->text=="Unlock all")unlock=item;
+  for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child))if(item->text=="Unlock all params")unlock=item;
   require(unlock&&!unlock->disabled,"Main menu exposes Unlock all when locks exist");
   widget::Widget::ActionEvent action;unlock->onAction(action);
   require(owner->randomLocks.empty()&&owner->box.pos==unlockPosition,"Unlock all clears both parameter and module locks without moving the panel");

@@ -12,6 +12,7 @@ MODULE=phlooper
 SCALE=2
 BUILD_PLUGIN=1
 PREVIEW_MODE=scenarios
+RENDERER=cgl
 while (($#)); do
   case "$1" in
     groups) MODULE=groups; PREVIEW_MODE=browser; shift ;;
@@ -21,17 +22,22 @@ while (($#)); do
     beekapoo|mely-porge|voly-pector|laundry-soup) MODULE=$1; PREVIEW_MODE=browser; shift ;;
     --output) OUTPUT_DIR=$2; shift 2 ;;
     --scale) SCALE=$2; shift 2 ;;
+    --renderer) RENDERER=$2; shift 2 ;;
     --browser) PREVIEW_MODE=browser; shift ;;
     --controls) PREVIEW_MODE=controls; shift ;;
     --no-build) BUILD_PLUGIN=0; shift ;;
     -h|--help)
-      echo "Usage: scripts/preview-module.sh [groups|phlooper|blunch|beekapoo|mely-porge|voly-pector|laundry-soup] [--output DIR] [--scale 2] [--no-build] [--browser] [--controls]"
+      echo "Usage: scripts/preview-module.sh [groups|phlooper|blunch|beekapoo|mely-porge|voly-pector|laundry-soup] [--output DIR] [--scale 2] [--no-build] [--browser] [--controls] [--renderer cgl|glfw]"
       echo "RACK_DIR must contain a built Rack library and res/. No audio device or patch is opened."
       echo "Images and the preview executable default to ignored build/previews/."
       exit 0 ;;
     *) echo "Unknown option: $1" >&2; exit 2 ;;
   esac
 done
+case "$RENDERER" in
+  cgl|glfw) ;;
+  *) echo "Unknown renderer: $RENDERER (expected cgl or glfw)" >&2; exit 2 ;;
+esac
 if [[ ! -f "$RACK_PREVIEW_DIR/libRack.dylib" ]]; then
   echo "A built macOS Rack source tree is required. Set RACK_DIR (missing $RACK_PREVIEW_DIR/libRack.dylib)." >&2
   exit 1
@@ -75,12 +81,12 @@ if [[ $REBUILD_PREVIEW == 1 ]]; then
 c++ -std=c++11 -O2 -DARCH_MAC -Wno-deprecated-declarations -I"$RACK_PREVIEW_DIR/include" \
   -I"$RACK_PREVIEW_DIR/dep/include" -I"$REPO_DIR/src" \
   "$REPO_DIR/scripts/preview/phlooper.cpp" "$REPO_DIR/build/previews/render-window.cpp" "$REPO_DIR/plugin.dylib" \
-  -L"$RACK_PREVIEW_DIR" -lRack -framework OpenGL \
+  -L"$RACK_PREVIEW_DIR" -lRack -framework OpenGL -framework CoreFoundation \
   -Wl,-rpath,"$REPO_DIR" -Wl,-rpath,"$RACK_PREVIEW_DIR" \
   -o "$PREVIEW_BIN"
   printf '%s\n' "$RACK_PREVIEW_DIR" > "$RACK_STAMP"
 else
   echo "Using cached preview runner."
 fi
-DYLD_LIBRARY_PATH="$RACK_PREVIEW_DIR:$REPO_DIR${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
+RACK_PREVIEW_RENDERER="$RENDERER" DYLD_LIBRARY_PATH="$RACK_PREVIEW_DIR:$REPO_DIR${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
   "$REPO_DIR/build/previews/phlooper-preview" "$REPO_DIR" "$RACK_PREVIEW_DIR" "$OUTPUT_DIR" "$SCALE" "$PREVIEW_MODE" "$MODULE"
