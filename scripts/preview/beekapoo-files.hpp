@@ -18,6 +18,7 @@ void testBeekAudioImportDialog(const std::string& path,const std::string& output
   auto click=[&](Vec pos) {events->handleButton(pos,GLFW_MOUSE_BUTTON_LEFT,GLFW_PRESS,0);events->handleButton(pos,GLFW_MOUSE_BUTTON_LEFT,GLFW_RELEASE,0);};
   auto destroy=[&](beekapoo::BeekImportDialog* dialog){scene->removeChild(dialog);delete dialog;};
   auto* dialog=create();
+  require(dialog->title=="Import Patch"&&dialog->choices[0].description=="Remove the Audio Interface and expose its inputs/outputs","Audio import wording must use the patch heading and concise Expose description");
   require(events->getSelectedWidget()==dialog && dialog->selected==0,"Modal must own keyboard focus with Expose initially selected");
   require((dialog->panel->box.getCenter()-scene->box.size*.5f).norm()<.1f,"Import dialog must be centered in the Rack window");
   click(Vec(2,2));require(!dialog->closed && imports==0,"Clicking the dimmed backdrop must not dismiss or load");
@@ -38,6 +39,126 @@ void testBeekAudioImportDialog(const std::string& path,const std::string& output
   dialog=create();click(dialog->cancelButton->getAbsoluteOffset(dialog->cancelButton->box.size*.5f));require(dialog->closed && imports==1,"Cancel button must not import");destroy(dialog);
   events->setSelectedWidget(nullptr);events->rootWidget=previousRoot;scene->box.size=size;
   std::puts("Beek import modal: centering, focus, native mouse/keyboard routing, blocked backdrop/shortcuts, resize, confirm and cancel passed");
+}
+
+template <class Add, class Require>
+void testBeekImportReview(const std::string& output,float scale,Add add,Require require,plugin::Model* gainModel) {
+  auto* receiver=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(600,0)));
+  auto* source=add(gainModel,Vec(0,0));
+  auto* distant=add(gainModel,Vec(24000,24000));
+  json_int_t audioId=900001;while(audioId==source->module->id||audioId==distant->module->id||audioId==receiver->module->id)++audioId;
+  auto* root=json_object();auto* modules=json_array();auto* cables=json_array();
+  json_object_set_new(root,"version",json_string(APP_VERSION.c_str()));
+  json_object_set_new(root,"modules",modules);json_object_set_new(root,"cables",cables);
+  json_array_append_new(modules,source->toJson());json_array_append_new(modules,distant->toJson());
+  json_array_append_new(modules,json_pack("{s:I,s:s,s:s,s:[i,i]}","id",audioId,"plugin","Core","model","AudioInterface2","pos",80,0));
+  json_array_append_new(cables,json_pack("{s:I,s:I,s:i,s:I,s:i}","id",json_int_t(900002),"outputModuleId",json_int_t(source->module->id),"outputId",0,"inputModuleId",audioId,"inputId",0));
+  beekapoo::BeekTemporaryDirectory temporary;
+  json_dump_file(root,system::join(temporary.path,"patch.json").c_str(),JSON_INDENT(2));
+  auto path=output+"/import-review.vcv";system::archiveDirectory(path,temporary.path,1);
+  require(receiver->loadBeek(path,-1,true),"Focused import review must load the patch");
+  Vec minimum(INFINITY,INFINITY),maximum(-INFINITY,-INFINITY);
+  for(const auto& member:receiver->members){minimum.x=std::min(minimum.x,member.position.x);minimum.y=std::min(minimum.y,member.position.y);maximum.x=std::max(maximum.x,member.position.x+member.widget->box.size.x);maximum.y=std::max(maximum.y,member.position.y+member.widget->box.size.y);}
+  require(receiver->members.size()==2&&maximum.x-minimum.x<2000&&maximum.y-minimum.y<2000,"Import must compact distant modules into one edit block");
+  auto verifyDefaults = [&](int expectedInputs, int expectedOutputs) {
+    int inputs = 0, outputs = 0;
+    for (const auto& port : receiver->ports)
+      (port.input ? inputs : outputs)++;
+    auto validCount = [](int count, int expected) {
+      return expected < 0 ? count >= 1 && count <= 3 : count == expected;
+    };
+    require(validCount(inputs, expectedInputs) && validCount(outputs, expectedOutputs),
+            "Import must use interface mappings for wired directions and random defaults for unwired directions");
+    require(receiver->parameters.size() >= 3 &&
+            receiver->parameters.size() <= 3 + receiver->members.size(),
+            "Plain imports must pick a small set of parameters");
+    for (const auto& parameter : receiver->parameters)
+      require(parameter.paramId != 1, "Random defaults must skip momentary parameters");
+  };
+  auto renderPanel = [&](const char* filename) {
+    receiver->step();
+    auto* parent = receiver->parent;
+    auto position = receiver->box.pos;
+    parent->removeChild(receiver);
+    receiver->box.pos = Vec();
+    capture(receiver, output + "/" + filename, scale, false);
+    receiver->box.pos = position;
+    parent->addChild(receiver);
+  };
+  verifyDefaults(-1, 1);
+  renderPanel("import-playback-defaults.png");
+  auto* imported = receiver->toJson();
+  APP->history->undo();
+  APP->history->redo();
+  receiver->step();
+  auto* redone = receiver->toJson();
+  auto group = [](json_t* node) { return json_object_get(json_object_get(node, "data"), "group"); };
+  for (const char* key : {"parameters", "ports", "members"})
+    require(json_equal(json_object_get(group(imported), key),
+                       json_object_get(group(redone), key)),
+            "Redo must preserve the exact exposures and compact member positions");
+  json_decref(imported);
+  json_decref(redone);
+  testBeekAudioImportDialog(path,output,scale,require);
+
+  json_array_append_new(cables, json_pack(
+      "{s:I,s:I,s:i,s:I,s:i}", "id", json_int_t(900003),
+      "outputModuleId", audioId, "outputId", 0,
+      "inputModuleId", json_int_t(source->module->id), "inputId", 0));
+  auto loadAudio = [&](const char* name, int inputs, int outputs) {
+    json_dump_file(root, system::join(temporary.path, "patch.json").c_str(), 0);
+    auto file = output + "/" + name + ".vcv";
+    system::archiveDirectory(file, temporary.path, 1);
+    require(receiver->loadBeek(file, -1, true), "Import must load Audio Interface fixture");
+    verifyDefaults(inputs, outputs);
+  };
+  loadAudio("audio-both-directions", 1, 1);
+  json_array_remove(cables, 0);
+  loadAudio("audio-capture-only", 1, -1);
+  json_array_clear(cables);
+  loadAudio("audio-unwired", -1, -1);
+  json_array_remove(modules, 2);
+  json_dump_file(root, system::join(temporary.path, "patch.json").c_str(), 0);
+  auto plainPatch = output + "/ordinary-patch.vcv";
+  system::archiveDirectory(plainPatch, temporary.path, 1);
+  require(receiver->loadBeek(plainPatch), "Import must load a plain Rack patch");
+  verifyDefaults(-1, -1);
+  auto selection = output + "/ordinary-selection.vcvs";
+  json_dump_file(root, selection.c_str(), 0);
+  require(receiver->loadBeek(selection), "Import must load a native selection");
+  verifyDefaults(-1, -1);
+  json_decref(root);
+
+  auto preset = output + "/ordinary-module.vcvm";
+  source->save(preset);
+  require(receiver->loadBeek(preset) && receiver->members.size() == 1,
+          "Import must wrap a native single-module preset");
+  verifyDefaults(-1, -1);
+  renderPanel("import-module-defaults.png");
+  auto savedPath = output + "/standalone-beek.vcv";
+  receiver->saveBeek(savedPath);
+  beekapoo::BeekPatchFile saved(savedPath);
+  auto makeChoice = [&](const beekapoo::BeekPatchFile& file,
+                        const std::string& filename) {
+    return std::unique_ptr<beekapoo::BeekImportDialog>(
+        beekapoo::makeBeekImportDialog(file, filename, [](int64_t, bool) {}));
+  };
+  require(!makeChoice(saved, savedPath) && receiver->loadBeek(savedPath),
+          "A standalone Beek must load without asking which modules to import");
+  renderPanel("import-standalone-beek.png");
+  auto* loose = source->toJson();
+  int64_t looseId = 0;
+  while (saved.modules.count(looseId)) ++looseId;
+  json_object_set_new(loose, "id", json_integer(looseId));
+  json_array_append_new(json_object_get(saved.root, "modules"), loose);
+  auto mixedPath = output + "/beek-with-loose-module.vcvs";
+  json_dump_file(saved.root, mixedPath.c_str(), 0);
+  beekapoo::BeekPatchFile mixed(mixedPath);
+  auto choice = makeChoice(mixed, mixedPath);
+  require(choice && choice->choices.size() == 2 &&
+          choice->choices.back().owner == beekapoo::beekEntirePatch,
+          "A Beek with loose modules must still offer Entire patch");
+  std::puts("Import checks: defaults, audio directions, redo, standalone Beek and loose-module choice passed");
 }
 
 template <class Add, class Require>
@@ -228,7 +349,7 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
     APP->history->redo();receiver->step();verify();
     auto roundtrip=output+"/whole-patch-roundtrip.vcv";receiver->saveBeek(roundtrip);require(receiver->loadBeek(roundtrip),"Combined patch must save and reload");verify();
     beekapoo::BeekPatchFile single(roundtrip);std::unique_ptr<beekapoo::BeekImportDialog> singleDialog(beekapoo::makeBeekImportDialog(single,roundtrip,[](int64_t,bool){}));
-    require(singleDialog&&singleDialog->choices.size()==2&&singleDialog->choices.back().owner==beekapoo::beekEntirePatch,"Single-Beek files must also offer Entire patch");
+    require(!singleDialog,"A standalone Beek must skip the import choice");
     beekapoo::BeekPatchFile withAudio(whole);
     int64_t audioId=0;while(withAudio.modules.count(audioId))++audioId;
     json_array_append_new(json_object_get(withAudio.root,"modules"),json_pack("{s:I,s:s,s:s}","id",json_int_t(audioId),"plugin","Core","model","AudioInterface2"));
@@ -296,6 +417,8 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
     json_object_set_new(root,"version",json_string(APP_VERSION.c_str()));
     json_object_set_new(root,"modules",nodes);json_object_set_new(root,"cables",cables);
     json_array_append_new(nodes,secondChild->toJson());
+    auto* portal=add(modelComputerscarePortaloof,Vec(24000,24000));
+    json_array_append_new(nodes,portal->toJson());
     const json_int_t audioId=17;
     json_array_append_new(nodes,json_pack("{s:I,s:s,s:s}","id",audioId,"plugin","Core","model","AudioInterface2"));
     for(int channel=0;channel<2;++channel)
@@ -303,7 +426,10 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
     beekapoo::BeekTemporaryDirectory raw;
     json_dump_file(root,system::join(raw.path,"patch.json").c_str(),JSON_INDENT(2));
     auto stereo=output+"/ordinary-stereo.vcv";system::archiveDirectory(stereo,raw.path);
-    require(receiver->loadBeek(stereo,-1,true) && receiver->members.size()==1 && receiver->ports.size()==2,"Ordinary patches must support exposing stereo outputs without opening an audio device");
+    require(receiver->loadBeek(stereo,-1,true) && receiver->members.size()==2 && receiver->ports.size()>=3 && receiver->ports.size()<=5,"Ordinary patches must expose stereo outputs and preserve Portaloof without opening an audio device");
+    bool keptPortaloof=false;Vec minimum(INFINITY,INFINITY),maximum(-INFINITY,-INFINITY);
+    for(const auto& member:receiver->members){auto* child=APP->engine->getModule(member.id);keptPortaloof|=child&&child->model==modelComputerscarePortaloof;minimum.x=std::min(minimum.x,member.position.x);minimum.y=std::min(minimum.y,member.position.y);maximum.x=std::max(maximum.x,member.position.x+member.widget->box.size.x);maximum.y=std::max(maximum.y,member.position.y+member.widget->box.size.y);}
+    require(keptPortaloof&&maximum.x-minimum.x<2000&&maximum.y-minimum.y<2000,"Converted patch imports must retain Portaloof and compact distant modules into a visible edit block");
     require(receiver->ports[0].portId!=receiver->ports[1].portId && !receiver->ports[0].input && !receiver->ports[1].input,"Stereo conversion must expose the original left/right source ports");
     testBeekAudioImportDialog(stereo,output,scale,require);
     auto ids=APP->engine->getModuleIds();
@@ -312,9 +438,10 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
     bool refused=false;try{receiver->loadBeek(stereo,-1,true);}catch(const Exception&){refused=true;}
     require(refused && APP->engine->getModuleIds()==ids,"Multichannel Audio conversion must fail before touching the target");
     {beekapoo::BeekPatchFile invalid(stereo);std::unique_ptr<beekapoo::BeekImportDialog> choice(beekapoo::makeBeekImportDialog(invalid,stereo,[](int64_t,bool){}));require(choice && choice->choices[0].title=="Expose" && choice->choices[1].title=="Keep","Audio import must offer only Expose and Keep");}
-    json_array_remove(nodes,1);json_array_clear(cables);
+    while (json_array_size(nodes)>1) json_array_remove(nodes,1);
+    json_array_clear(cables);
     auto plain=output+"/ordinary-selection.vcvs";json_dump_file(root,plain.c_str(),JSON_INDENT(2));json_decref(root);
-    require(receiver->loadBeek(plain) && receiver->members.size()==1 && receiver->ports.size()==48,"Ordinary selections must wrap modules and expose unpatched ports");
+    require(receiver->loadBeek(plain) && receiver->members.size()==1 && receiver->ports.size()>=2 && receiver->ports.size()<=6 && !receiver->parameters.empty(),"Ordinary selections must wrap modules and pick default exposures");
   }
   auto* menu=createMenu();receiver->appendContextMenu(menu);menu->step();
   bool save=false,load=false;for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child)){save|=item->text=="Save Beek…";load|=item->text=="Load Beek…";}

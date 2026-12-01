@@ -1723,7 +1723,8 @@ struct Beekapoo : app::ModuleWidget {
   json_t* portableContents(bool external);
   bool importContents(json_t* root, const std::string& storageRoot = "",
                       int64_t sourceOwner = -1,
-                      history::ModuleChange* replacement = nullptr);
+                      history::ModuleChange* replacement = nullptr,
+                      const ExposureDefaults* importDefaults = nullptr);
   void saveBeek(const std::string& path);
   bool loadBeek(const std::string& path, int64_t sourceOwner = -1,
                 bool convertAudio = false);
@@ -3715,7 +3716,7 @@ struct Beekapoo : app::ModuleWidget {
     else
       APP->history->push(action);
   }
-  void exposeSelectionDefaults();
+  void exposeSelectionDefaults(const ExposureDefaults& defaults = {});
   void groupAction(bool collapsing, bool exposeDefaults = false,
                    history::ComplexAction* parent = nullptr) {
     if (!module || (!collapsing && (members.empty() || expanded)) ||

@@ -296,6 +296,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     auto* m=model->createModule();APP->engine->addModule(m);
     auto* w=model->createModuleWidget(m);w->box.pos=pos;rack->addModule(w);return w;
   };
+  if(std::getenv("BEEKAPOO_IMPORT_REVIEW")){testBeekImportReview(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_FILES")){testBeekPatchFiles(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_ACTIONS_TOOLTIP")){testBeekActionsTooltip(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_KEYBOARD")){testBeekKeyboard(output,scale,add,require,gainModel);return;}

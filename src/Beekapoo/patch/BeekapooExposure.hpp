@@ -1,12 +1,11 @@
 #pragma once
 #include "Beekapoo/generation/BeekapooNames.hpp"
-// Run only when creating a group from a selection, never during restore or
-// layout. These are normal editable mappings, saved in the same transaction.
-void Beekapoo::exposeSelectionDefaults() {
+// Choose editable mappings once when creating a group from a selection or
+// importing a plain patch. The caller records them in its history transaction.
+void Beekapoo::exposeSelectionDefaults(const ExposureDefaults& defaults) {
   if (!module || members.empty()) return;
   refreshGeneratedName();
   std::mt19937 rng(random::u32());
-  auto targets = defaultExposureCounts(int(members.size()), rng);
   struct Candidates {
     int64_t id;
     std::vector<app::PortWidget*> inputs, outputs;
@@ -16,6 +15,7 @@ void Beekapoo::exposeSelectionDefaults() {
   int inputCount = 0, outputCount = 0;
   for (const auto& port : ports) (port.input ? inputCount : outputCount)++;
   for (const auto& member : members) {
+    if (defaults.excludedModules.count(member.id)) continue;
     auto* w = find(member.id);
     if (!w || !w->module) continue;
     Candidates c;
@@ -38,6 +38,9 @@ void Beekapoo::exposeSelectionDefaults() {
     std::shuffle(c.parameters.begin(), c.parameters.end(), rng);
     candidates.push_back(std::move(c));
   }
+  auto targets = defaultExposureCounts(int(candidates.size()), rng);
+  if (!defaults.inputs) targets.inputs = 0;
+  if (!defaults.outputs) targets.outputs = 0;
   std::shuffle(candidates.begin(), candidates.end(), rng);
   // Take one of each kind per module per pass. A module with many controls
   // should not crowd out the smaller modules in the selection.

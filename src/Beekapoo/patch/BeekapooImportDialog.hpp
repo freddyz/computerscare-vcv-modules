@@ -50,11 +50,11 @@ struct BeekImportDialog : ui::MenuOverlay {
       }
       nvgFontFaceId(args.vg, computerscare::type::handle());
       nvgFillColor(args.vg, nvgRGB(24, 39, 31));
-      nvgFontSize(args.vg, 16);
+      nvgFontSize(args.vg, 18);
       nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
       nvgTextBox(args.vg, 35, 12, box.size.x - 48, choice.title.c_str(),
                  nullptr);
-      nvgFontSize(args.vg, 13);
+      nvgFontSize(args.vg, 15);
       nvgTextBox(args.vg, 35, box.size.x < 430 ? 53 : 39, box.size.x - 48,
                  choice.description.c_str(), nullptr);
       nvgRestore(args.vg);
@@ -76,11 +76,11 @@ struct BeekImportDialog : ui::MenuOverlay {
       nvgFontFaceId(args.vg, computerscare::type::handle());
       nvgFillColor(args.vg, nvgRGB(23, 39, 30));
       nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-      nvgFontSize(args.vg, 23);
+      nvgFontSize(args.vg, 25);
       nvgText(args.vg, 22, 17, dialog->title.c_str(), nullptr);
       nvgSave(args.vg);
       nvgIntersectScissor(args.vg, 22, 47, box.size.x - 44, 22);
-      nvgFontSize(args.vg, 14);
+      nvgFontSize(args.vg, 16);
       nvgText(args.vg, 22, 49, dialog->filename.c_str(), nullptr);
       nvgRestore(args.vg);
       nvgRestore(args.vg);

@@ -121,7 +121,8 @@ history::ModuleChange* incomingGroupPreset(int64_t owner, json_t* root) {
 }
 bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
                               int64_t sourceOwner,
-                              history::ModuleChange* replacement) {
+                              history::ModuleChange* replacement,
+                              const ExposureDefaults* importDefaults) {
   auto* contents = json_object_get(root, "contents");
   auto* list = json_object_get(contents, "modules");
   std::map<int64_t, int64_t> ids, cableIds;
@@ -440,7 +441,14 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
     json_object_set_new(remapped, "expanded", json_false());
     committing = true;
     restore(remapped);
-    if (json_is_true(json_object_get(remapped, "exposeUnpatched"))) {
+    if (importDefaults) {
+      ExposureDefaults defaults = *importDefaults;
+      defaults.excludedModules.clear();
+      for (auto id : importDefaults->excludedModules)
+        if (ids.count(id)) defaults.excludedModules.insert(ids.at(id));
+      compactMembers();
+      exposeSelectionDefaults(defaults);
+    } else if (json_is_true(json_object_get(remapped, "exposeUnpatched"))) {
       auto* subset = json_object_get(root, "exposeUnpatchedModules");
       std::set<int64_t> unwrapped;
       for (size_t i = 0; i < json_array_size(subset); ++i) {

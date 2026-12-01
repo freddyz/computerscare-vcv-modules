@@ -57,6 +57,16 @@ struct BeekPatchFile {
     }
     if (!root) throw Exception("Could not read Rack patch: %s", error.text);
     try {
+      // Native .vcvm files are a single module object with no Rack ID.
+      if (system::getExtension(path) == ".vcvm" &&
+          json_is_string(json_object_get(root, "plugin")) &&
+          json_is_string(json_object_get(root, "model"))) {
+        if (isBeekPatchModule(root))
+          throw Exception(
+              "Load Beekapoo module presets through Rack’s preset menu");
+        json_object_set_new(root, "id", json_integer(0));
+        root = json_pack("{s:[o]}", "modules", root);
+      }
       auto* list = json_object_get(root, "modules");
       if (!json_is_array(list) || !json_array_size(list))
         throw Exception("This file contains no modules");
@@ -126,6 +136,23 @@ struct BeekPatchFile {
   ~BeekPatchFile() { json_decref(root); }
   BeekPatchFile(const BeekPatchFile&) = delete;
   BeekPatchFile& operator=(const BeekPatchFile&) = delete;
+
+  bool isStandaloneBeek() const {
+    if (beeks.size() != 1) return false;
+    auto owner = beeks.front();
+    auto* group =
+        json_object_get(json_object_get(modules.at(owner), "data"), "group");
+    auto* members = json_object_get(group, "members");
+    std::set<int64_t> included{owner};
+    for (size_t i = 0; i < json_array_size(members); ++i) {
+      auto* id = json_object_get(json_array_get(members, i), "id");
+      if (json_is_integer(id)) included.insert(json_integer_value(id));
+    }
+    return std::all_of(modules.begin(), modules.end(),
+                       [&](const std::pair<const int64_t, json_t*>& entry) {
+                         return included.count(entry.first);
+                       });
+  }
 };
 
 #include "Beekapoo/patch/BeekapooAudioImport.hpp"
@@ -137,6 +164,7 @@ inline BeekImportDialog* makeBeekImportDialog(
   std::vector<BeekImportChoice> choices;
   std::string title;
   if (!file.beeks.empty() && !entirePatchAudio) {
+    if (file.isStandaloneBeek()) return nullptr;
     title = "Import Beek";
     for (size_t i = 0; i < file.beeks.size(); ++i) {
       auto id = file.beeks[i];
@@ -152,11 +180,10 @@ inline BeekImportDialog* makeBeekImportDialog(
     choices.emplace_back("Entire patch", "Combine all Beeks and other modules.",
                          beekEntirePatch);
   } else if (!file.audio.empty()) {
-    title = "Import patch audio";
-    choices.emplace_back("Expose",
-                         "Remove the Audio interfaces and expose all connected "
-                         "inputs and outputs.",
-                         entirePatchAudio ? beekEntirePatch : -1, true);
+    title = "Import Patch";
+    choices.emplace_back(
+        "Expose", "Remove the Audio Interface and expose its inputs/outputs",
+        entirePatchAudio ? beekEntirePatch : -1, true);
     choices.emplace_back("Keep",
                          "Keep the original Audio modules and their device "
                          "connections inside the Beekapoo subpatch.",
@@ -258,6 +285,7 @@ void Beekapoo::saveBeek(const std::string& path) {
 bool Beekapoo::loadBeek(const std::string& path, int64_t sourceOwner,
                         bool convertAudio) {
   BeekPatchFile file(path);
+  ExposureDefaults defaults;
   if (sourceOwner == beekEntirePatch && !file.beeks.empty()) {
     sourceOwner = combineBeekPatch(file, toJson(), convertAudio);
     convertAudio = false;
@@ -301,8 +329,20 @@ bool Beekapoo::loadBeek(const std::string& path, int64_t sourceOwner,
     json_object_set_new(group, "members", json_array());
     json_object_set_new(group, "ports", json_array());
     json_object_set_new(group, "parameters", json_array());
-    if (file.audio.empty())
-      json_object_set_new(group, "exposeUnpatched", json_true());
+    // A wired interface determines that direction's exposure. Use the regular
+    // picker independently for every direction without an interface cable.
+    std::set<int64_t> interfaces(file.audio.begin(), file.audio.end());
+    auto* cables = json_object_get(file.root, "cables");
+    for (size_t i = 0; i < json_array_size(cables); ++i) {
+      auto* cable = json_array_get(cables, i);
+      if (interfaces.count(
+              json_integer_value(json_object_get(cable, "outputModuleId"))))
+        defaults.inputs = false;
+      if (interfaces.count(
+              json_integer_value(json_object_get(cable, "inputModuleId"))))
+        defaults.outputs = false;
+    }
+    if (!convertAudio) defaults.excludedModules = std::move(interfaces);
   }
   if (convertAudio) {
     if (sourceOwner >= 0 || file.audio.empty())
@@ -374,7 +414,8 @@ bool Beekapoo::loadBeek(const std::string& path, int64_t sourceOwner,
   DEFER({ json_decref(pending); });
   if (!pending) throw Exception("Could not load Beek state");
   bool loaded = importContents(
-      pending, system::join(file.temporary.path, "modules"), sourceOwner);
+      pending, system::join(file.temporary.path, "modules"), sourceOwner,
+      nullptr, sourceOwner < 0 ? &defaults : nullptr);
   if (loaded) status = "Loaded Beek: " + system::getFilename(path);
   return loaded;
 }
@@ -446,7 +487,7 @@ void Beekapoo::saveBeekDialog() {
 }
 void Beekapoo::loadBeekDialog() {
   osdialog_filters* filters =
-      osdialog_filters_parse("Rack patch or selection:vcv,vcvs");
+      osdialog_filters_parse("Rack patches and presets:vcv,vcvs,vcvm");
   DEFER({ osdialog_filters_free(filters); });
   char* selected = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, filters);
   if (!selected) return;
@@ -457,11 +498,6 @@ void Beekapoo::loadBeekDialog() {
     WeakPtr<Beekapoo> safe = this;
     auto apply = [safe, path](int64_t id, bool audio) {
       if (!safe) return;
-      if (!safe->members.empty() &&
-          !osdialog_message(
-              OSDIALOG_WARNING, OSDIALOG_OK_CANCEL,
-              "Replace this Beek's contents? This can be undone."))
-        return;
       try {
         if (!safe->loadBeek(path, id, audio))
           osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, safe->status.c_str());

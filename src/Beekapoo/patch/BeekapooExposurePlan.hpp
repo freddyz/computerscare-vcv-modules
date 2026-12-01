@@ -1,8 +1,15 @@
 #pragma once
 #include <algorithm>
+#include <cstdint>
 #include <random>
+#include <set>
 
 namespace beekapoo {
+struct ExposureDefaults {
+  bool inputs = true;
+  bool outputs = true;
+  std::set<int64_t> excludedModules;
+};
 struct ExposureCounts {
   int inputs, parameters, outputs;
 };

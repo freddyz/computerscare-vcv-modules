@@ -34,11 +34,11 @@ void testBeekAllAudioInterfaces(const std::string& output,float scale,Add add,Re
     auto path=output+"/audio-family-"+std::to_string(family)+"-"+std::to_string(count)+".vcvs";json_dump_file(r,path.c_str(),0);json_decref(r);
     require(target->loadBeek(path,-1,false),"Keep must import each supported Audio model");
     bool kept=false;for(auto& member:target->members)if(auto* m=APP->engine->getModule(member.id))kept|=m->model->slug==model && m->model->plugin->slug==plugin;
-    require(kept && target->ports.empty(),"Keep must retain hardware modules without replacing/exposing them");
-    require(target->loadBeek(path,-1,true) && target->ports.size()==1,"Expose must support mono/stereo on Core 2/8/16 and stoermelder 64");
-    int outputIndex=0;for(auto& p:target->ports)wire(target->find(p.id),p.portId,sink,outputIndex++);
+    require(kept && std::all_of(target->ports.begin(), target->ports.end(), [](const beekapoo::Beekapoo::Port& port) { return port.input; }),"Keep must retain hardware modules without replacing/exposing them");
+    require(target->loadBeek(path,-1,true) && std::count_if(target->ports.begin(), target->ports.end(), [](const beekapoo::Beekapoo::Port& port) { return !port.input; })==1,"Expose must support mono/stereo on Core 2/8/16 and stoermelder 64");
+    int outputIndex=0;for(auto& p:target->ports)if(!p.input)wire(target->find(p.id),p.portId,sink,outputIndex++);
     APP->engine->stepBlock(64);
-    for(auto& port:target->ports){auto* m=APP->engine->getModule(port.id);require(!port.input && m->model==gainModel,"Imported outputs must expose the actual source, without any relay");require(m->outputs[port.portId].getChannels()==4 && std::abs(m->outputs[port.portId].getVoltage(3)-4.f)<.0001f,"Output conversion must preserve polyphonic audio");}
+    for(auto& port:target->ports){if(port.input)continue;auto* m=APP->engine->getModule(port.id);require(!port.input && m->model==gainModel,"Imported outputs must expose the actual source, without any relay");require(m->outputs[port.portId].getChannels()==4 && std::abs(m->outputs[port.portId].getVoltage(3)-4.f)<.0001f,"Output conversion must preserve polyphonic audio");}
     require(target->members.size()==1,"A simple mono/stereo import adds no helper modules; duplicate sources share one jack");
   }
   {
