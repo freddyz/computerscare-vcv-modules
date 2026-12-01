@@ -657,6 +657,7 @@ struct CableMutation {
 void reconcileBeekCables();
 struct GroupHistory : history::ModuleChange {
   RackLayoutSnapshot before, after;
+  int64_t revealOnRedo = -1;
   void undo() override;
   void redo() override;
 };
@@ -1813,7 +1814,7 @@ struct Beekapoo : app::ModuleWidget {
   void ejectAction(history::ComplexAction* parent = nullptr,
                    bool preserveGains = true);
   Vec editHomePosition() const;
-  void focusEditedMembers();
+  void focusEditedMembers(app::ModuleWidget* reveal = nullptr);
   void moveEditedMembers(bool near, bool recordHistory = true,
                          bool keepPosition = false);
   void closeEditSession();
@@ -3313,6 +3314,8 @@ struct Beekapoo : app::ModuleWidget {
       auto* item = json_array_get(list, i);
       auto* idJ = json_object_get(item, "id");
       int64_t id = json_integer_value(idJ);
+      // Earlier versions could admit the same grown module twice during Edit.
+      if (json_is_integer(idJ) && seen.count(id)) continue;
       auto* registered = homeRack->getModule(id);
       auto* holder = dynamic_cast<Holder*>(registered);
       auto* w = holder ? holder->original : registered;
@@ -3321,10 +3324,11 @@ struct Beekapoo : app::ModuleWidget {
       if (!json_is_integer(idJ) || !w || w == this ||
           dynamic_cast<Beekapoo*>(w) ||
           (!w->visible && (!holder || ownedElsewhere(w->module))) ||
-          !seen.insert(id).second || !std::isfinite(x) || !std::isfinite(y)) {
+          !std::isfinite(x) || !std::isfinite(y)) {
         complete = false;
         continue;
       }
+      seen.insert(id);
       members.push_back({id, Vec(x, y), w, holder});
     }
     if (!complete) {
@@ -4792,7 +4796,8 @@ void GroupHistory::redo() {
   if (auto* group =
           dynamic_cast<Beekapoo*>(APP->scene->rack->getModule(moduleId))) {
     group->resetNameTopology();
-    group->focusEditedMembers();
+    group->focusEditedMembers(revealOnRedo >= 0 ? group->find(revealOnRedo)
+                                                : nullptr);
   }
 }
 void TopologyHistory::resetName() {

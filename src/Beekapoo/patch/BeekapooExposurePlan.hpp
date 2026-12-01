@@ -8,6 +8,8 @@ namespace beekapoo {
 struct ExposureDefaults {
   bool inputs = true;
   bool outputs = true;
+  int minimumInputs = 0;
+  int minimumOutputs = 0;
   std::set<int64_t> excludedModules;
 };
 struct ExposureCounts {

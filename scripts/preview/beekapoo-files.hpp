@@ -175,6 +175,99 @@ void testBeekImportReview(const std::string& output,float scale,Add add,Require 
   json_decref(before);
   json_decref(after);
 
+  auto* boundaryPatch = json_deep_copy(saved.root);
+  auto* boundaryModules = json_object_get(boundaryPatch, "modules");
+  json_t* boundaryGroup = nullptr;
+  for (size_t i = 0; i < json_array_size(boundaryModules); ++i) {
+    auto* node = json_array_get(boundaryModules, i);
+    if (beekapoo::isBeekPatchModule(node))
+      boundaryGroup = group(node);
+  }
+  auto saveWithOutputs = [&](const char* name, int count) {
+    auto* exposure = json_array();
+    json_array_append_new(exposure, json_pack("{s:I,s:i,s:b}", "module",
+                                             childId, "port", 0, "input", 1));
+    for (int i = count - 1; i >= 0; --i)
+      json_array_append_new(exposure, json_pack("{s:I,s:i,s:b}", "module",
+                                               childId, "port", i, "input", 0));
+    json_object_set_new(boundaryGroup, "ports", exposure);
+    auto filename = output + "/" + name + ".vcvs";
+    json_dump_file(boundaryPatch, filename.c_str(), 0);
+    return filename;
+  };
+  auto fourOutputs = saveWithOutputs("four-output-beek", 4);
+  auto oneOutput = saveWithOutputs("one-output-beek", 1);
+  json_decref(boundaryPatch);
+  require(receiver->loadBeek(fourOutputs), "Load exact exposed slots");
+  auto slot = [&](bool input, int index) -> app::PortWidget* {
+    std::vector<const beekapoo::Beekapoo::Port*> faces;
+    for (const auto& port : receiver->ports)
+      if (port.input == input) faces.push_back(&port);
+    std::stable_sort(faces.begin(), faces.end(),
+                     [](const beekapoo::Beekapoo::Port* a,
+                        const beekapoo::Beekapoo::Port* b) {
+                       Vec x = a->face->box.getCenter();
+                       Vec y = b->face->box.getCenter();
+                       return x.y == y.y ? x.x < y.x : x.y < y.y;
+                     });
+    return size_t(index) < faces.size() ? receiver->findPort(*faces[index])
+                                       : nullptr;
+  };
+  auto wire = [&](app::PortWidget* from, app::PortWidget* to, NVGcolor color) {
+    auto* cable = new engine::Cable;
+    cable->outputModule = from->module;
+    cable->outputId = from->portId;
+    cable->inputModule = to->module;
+    cable->inputId = to->portId;
+    APP->engine->addCable(cable);
+    auto* widget = new app::CableWidget;
+    widget->setCable(cable);
+    widget->color = color;
+    rack->addCable(widget);
+  };
+  const auto red = nvgRGB(180, 40, 40), blue = nvgRGB(30, 70, 200);
+  wire(source->getOutput(0), slot(true, 0), red);
+  wire(source->getOutput(0), slot(true, 0), blue);
+  for (int i : {0, 1, 3}) wire(slot(false, i), distant->getInput(i), red);
+  wire(slot(false, 0), slot(true, 0), blue);
+  auto verifyWiring = [&](bool allOutputs) {
+    auto count = [&](app::PortWidget* from, app::PortWidget* to, NVGcolor color) {
+      int matches = 0;
+      for (auto* cable : rack->getCompleteCables())
+        if (cable->outputPort == from && cable->inputPort == to &&
+            color::toHexString(cable->color) == color::toHexString(color))
+          ++matches;
+      return matches;
+    };
+    for (auto color : {red, blue})
+      require(count(source->getOutput(0), slot(true, 0), color) == 1,
+              "Import must retain each stacked input cable with its color");
+    require(count(slot(false, 0), slot(true, 0), blue) == 1,
+            "Import must retain a self-patch between available slots");
+    for (int i : {0, 1, 3})
+      require(count(slot(false, i), distant->getInput(i), red) ==
+                  (allOutputs || i == 0 ? 1 : 0),
+              "Import must route each retained output to its original destination");
+    require(rack->getCompleteCables().size() == (allOutputs ? 6 : 4),
+            "Import must drop only cables whose slot is missing");
+  };
+  auto oldMember = receiver->members.front().id;
+  require(receiver->loadBeek(preset) &&
+              receiver->members.front().id != oldMember,
+          "Plain preset import must replace the internal module");
+  verifyWiring(true);
+  require(receiver->loadBeek(path, -1, true),
+          "Audio import must also retain patched slots where ports are available");
+  verifyWiring(true);
+  require(receiver->loadBeek(oneOutput), "Import with fewer exposed outputs");
+  verifyWiring(false);
+  APP->history->undo();
+  receiver->step();
+  verifyWiring(true);
+  APP->history->redo();
+  receiver->step();
+  verifyWiring(false);
+
   auto* loose = source->toJson();
   int64_t looseId = 0;
   while (saved.modules.count(looseId)) ++looseId;

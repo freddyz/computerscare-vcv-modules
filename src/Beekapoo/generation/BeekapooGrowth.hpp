@@ -114,6 +114,7 @@ bool Beekapoo::growPatch(history::ComplexAction* parent) {
     batch->push(action);
   };
   unsigned choice = random::u32() % 100;
+  app::ModuleWidget* addedWidget = nullptr;
   if (!candidates.empty() && (choice < 65 || !canAdd)) {
     const auto& c = candidates[random::u32() % candidates.size()];
     wire(c.first, c.second.module->getInput(c.second.input));
@@ -143,6 +144,7 @@ bool Beekapoo::growPatch(history::ComplexAction* parent) {
     if (vca) m->params[0].setValue(.25f + random::uniform() * .6f);
     APP->engine->addModule(m);
     auto* w = model->createModuleWidget(m);
+    addedWidget = w;
     w->box.pos = parkingPosition();
     homeRack->addModule(w);
     auto* add = new history::ModuleAdd;
@@ -154,7 +156,7 @@ bool Beekapoo::growPatch(history::ComplexAction* parent) {
         float right = member.position.x + other->box.size.x;
         if (right > pos.x) pos = Vec(right, member.position.y);
       }
-    if (expanded) {
+    if (expanded && !editSession) {
       homeRack->setModulePosNearest(w, pos);
       pos = w->box.pos;
     }
@@ -179,9 +181,13 @@ bool Beekapoo::growPatch(history::ComplexAction* parent) {
       wire(w->getOutput(addition.output.port), to.module->getInput(to.input));
     }
   }
-  compactMembers();
+  if (!editSession || addedWidget) compactMembers();
   if (!expanded) pack();
   layoutControls();
+  if (editSession && addedWidget) {
+    focusEditedMembers(addedWidget);
+    state->revealOnRedo = addedWidget->module->id;
+  }
   saveGroup();
   refreshGeneratedName();
   state->newModuleJ = toJson();

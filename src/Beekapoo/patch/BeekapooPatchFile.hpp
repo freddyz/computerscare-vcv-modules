@@ -407,6 +407,7 @@ bool Beekapoo::loadBeek(const std::string& path, int64_t sourceOwner,
   json_object_set_new(group, "expanded", json_false());
   // Use the native preset transaction; importContents joins its child module
   // and cable history to this one replacement action.
+  if (reconcileCablePresentation()) saveGroup();
   prepareContainedSave();
   if (!pasteJsonAction(snapshot))
     throw Exception("Could not load Beek settings");

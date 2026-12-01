@@ -149,26 +149,42 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
     BoundaryEnd input, output;
     NVGcolor color;
   };
+  auto orderedPanelPorts = [&] {
+    std::array<std::vector<const Port*>, 2> result;
+    for (const auto& p : ports) result[p.input].push_back(&p);
+    // Generated patches use the generator's slot order. File imports match
+    // jacks in panel reading order, which may differ from exposure order.
+    if (!replacement)
+      for (auto& direction : result)
+        std::stable_sort(direction.begin(), direction.end(),
+                         [](const Port* a, const Port* b) {
+                           Vec x = a->face->box.getCenter();
+                           Vec y = b->face->box.getCenter();
+                           return x.y == y.y ? x.x < y.x : x.y < y.y;
+                         });
+    return result;
+  };
   std::vector<Boundary> boundaries;
-  if (replacement) {
+  if (preset) {
     // Capture logical panel slots on both ends. A self-patch is external
     // panel wiring even though both native endpoints are contained modules.
-    // Also recognize a drag completed just before Generate, before a UI tick.
+    // Also recognize a drag completed just before replacement, before a UI
+    // tick.
     reconcileCablePresentation();
+    auto slots = orderedPanelPorts();
     auto endpoint = [&](engine::Module* target, int port, bool input) {
       BoundaryEnd result;
       result.moduleId = target->id;
       result.port = port;
       int ordinal = 0;
-      for (const auto& p : ports)
-        if (p.input == input) {
-          auto* native = findPort(p);
-          if (native && native->module == target && native->portId == port) {
-            result.ordinal = ordinal;
-            break;
-          }
-          ++ordinal;
+      for (auto* p : slots[input]) {
+        auto* native = findPort(*p);
+        if (native && native->module == target && native->portId == port) {
+          result.ordinal = ordinal;
+          break;
         }
+        ++ordinal;
+      }
       return result;
     };
     for (auto* cw : homeRack->getCompleteCables()) {
@@ -452,6 +468,12 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
       defaults.excludedModules.clear();
       for (auto id : importDefaults->excludedModules)
         if (ids.count(id)) defaults.excludedModules.insert(ids.at(id));
+      for (const auto& boundary : boundaries) {
+        defaults.minimumInputs =
+            std::max(defaults.minimumInputs, boundary.input.ordinal + 1);
+        defaults.minimumOutputs =
+            std::max(defaults.minimumOutputs, boundary.output.ordinal + 1);
+      }
       compactMembers();
       exposeSelectionDefaults(defaults);
     } else if (json_is_true(json_object_get(remapped, "exposeUnpatched"))) {
@@ -492,14 +514,14 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
           homeRack->removeModule(w);
           delete w;
         }
+      auto slots = orderedPanelPorts();
       auto resolveBoundary = [&](const BoundaryEnd& end,
                                  bool input) -> app::PortWidget* {
         if (end.ordinal >= 0) {
-          int ordinal = 0;
-          for (const auto& p : ports)
-            if (p.input == input && ordinal++ == end.ordinal)
-              return findPort(p);
-          return nullptr;
+          const auto& direction = slots[input];
+          return size_t(end.ordinal) < direction.size()
+                     ? findPort(*direction[end.ordinal])
+                     : nullptr;
         }
         auto* outside = homeRack->getModule(end.moduleId);
         return outside ? (input ? outside->getInput(end.port)

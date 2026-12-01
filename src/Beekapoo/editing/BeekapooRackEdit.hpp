@@ -206,11 +206,15 @@ struct RackEditSession : widget::Widget {
     if (APP->scene->browser->visible || APP->event->getDraggedWidget()) return;
     std::vector<app::ModuleWidget*> added;
     for (auto* w : owner->homeRack->getModules()) {
-      if (!w->module ||
-          (known.count(w->module->id) &&
-           (!admitted.count(w->module->id) || owner->contains(w->module))))
+      if (!w->module) continue;
+      auto id = w->module->id;
+      bool isNew = known.insert(id).second;
+      if (!isNew && !admitted.count(id)) continue;
+      // Grow has already registered its module as a member.
+      if (owner->contains(w->module)) {
+        admitted.insert(id);
         continue;
-      known.insert(w->module->id);
+      }
       if (w != owner.get() && !dynamic_cast<Beekapoo*>(w) &&
           !owner->ownedElsewhere(w->module) &&
           !w->module->leftExpander.producerMessage &&
@@ -759,7 +763,7 @@ Vec Beekapoo::editHomePosition() const {
   return box.pos;
 }
 
-void Beekapoo::focusEditedMembers() {
+void Beekapoo::focusEditedMembers(app::ModuleWidget* reveal) {
   if (!editSession) return;
   Vec origin(INFINITY, INFINITY);
   Vec end(-INFINITY, -INFINITY);
@@ -782,14 +786,22 @@ void Beekapoo::focusEditedMembers() {
     end = origin;
   }
   auto* scroll = APP->scene->rackScroll;
-  // Center below the editing toolbar, without changing the user's zoom.
   session->layoutToolbar(scroll->box.size.x);
   Vec viewportCenter(scroll->box.size.x * .5f,
                      (scroll->box.size.y + session->toolbarHeight) * .5f);
   Vec center = (origin + end) * .5f;
-  if (session->showPanel)
+  if (reveal) {
+    const Vec margin(24, 24);
+    Vec available = (scroll->box.size - Vec(0, session->toolbarHeight) - margin)
+                        .max(Vec(1, 1));
+    Vec size = (end - origin).max(Vec(1, 1));
+    float fit = std::min(available.x / size.x, available.y / size.y);
+    if (fit < scroll->getZoom()) scroll->setZoom(fit);
+    if (fit < scroll->getZoom()) center = reveal->box.getCenter();
+  } else if (session->showPanel) {
     center.x = std::min(
         center.x, box.pos.x + (viewportCenter.x - 12) / scroll->getZoom());
+  }
   scroll->setGridOffset(
       (center - viewportCenter / scroll->getZoom() - RACK_OFFSET) /
       RACK_GRID_SIZE);

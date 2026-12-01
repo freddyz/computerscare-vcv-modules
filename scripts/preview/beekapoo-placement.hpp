@@ -99,6 +99,46 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
   docked();
   positionViewport();
   capture(APP->scene, output + "/live-panel-edit.png", scale, false);
+  auto* scroll = APP->scene->rackScroll;
+  scroll->setZoom(2.f);
+  owner->focusEditedMembers();
+  auto memberIds = [&] {
+    std::set<int64_t> ids;
+    for (const auto& member : owner->members) ids.insert(member.id);
+    require(ids.size() == owner->members.size(), "Edit must register each grown module once");
+    return ids;
+  };
+  auto beforeGrow = memberIds();
+  auto afterGrow = beforeGrow;
+  for (int attempt = 0; attempt < 80 && afterGrow == beforeGrow; ++attempt) {
+    auto offset = scroll->getGridOffset();
+    require(owner->growPatch(), "Grow must work while the live panel is docked");
+    session()->step();
+    afterGrow = memberIds();
+    if (afterGrow == beforeGrow)
+      require(scroll->getGridOffset() == offset, "Cable-only Grow must leave the view in place");
+  }
+  require(afterGrow.size() == beforeGrow.size() + 1,
+          "Grow must add exactly one module without Edit readopting it");
+  auto verifyGrowView = [&] {
+    docked();
+    positionViewport();
+    Rect region = bounds(owner, true).expand(owner->box);
+    Vec topLeft = scroll->getGridOffset() * RACK_GRID_SIZE + RACK_OFFSET;
+    Vec first = (region.pos - topLeft) * scroll->getZoom();
+    Vec end = (region.getBottomRight() - topLeft) * scroll->getZoom();
+    require(first.x >= 0 && first.y >= session()->toolbarHeight &&
+                end.x <= scroll->box.size.x && end.y <= scroll->box.size.y,
+            "Grow must fit the docked panel and subpatch below the toolbar");
+  };
+  verifyGrowView();
+  APP->history->undo();
+  require(memberIds() == beforeGrow, "Undo Grow must remove the newly added module");
+  APP->history->redo();
+  session()->step();
+  require(memberIds() == afterGrow, "Redo Grow must restore the module only once");
+  verifyGrowView();
+  capture(APP->scene, output + "/grow-live-panel-edit.png", scale, false);
   events->rootWidget = oldRoot;
   session()->finish(true);
   require(owner->box.pos == home, "Done must restore the panel's original position");
@@ -140,7 +180,12 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
     require(added&&bounds(owner,editing).size.y==RACK_GRID_HEIGHT,"Grow must inherit the same absolute row, including while editing");
     if(editing){require(bool(owner->editSession),"Grow must not close Edit");owner->focusEditedMembers();centered(owner);static_cast<beekapoo::RackEditSession*>(owner->editSession.get())->finish(true);}
   }
-  auto previous=bounds(owner,false);owner->saveGroup();saved=owner->module->dataToJson();owner->module->dataFromJson(saved);json_decref(saved);owner->step();
+  auto previous=bounds(owner,false);owner->saveGroup();saved=owner->module->dataToJson();
+  auto* savedMembers = json_object_get(json_object_get(saved, "group"), "members");
+  auto expectedMembers = json_array_size(savedMembers);
+  json_array_append(savedMembers, json_array_get(savedMembers, 0));
+  owner->module->dataFromJson(saved);json_decref(saved);owner->step();
+  require(owner->members.size() == expectedMembers, "Reload must recover saved duplicate Grow entries");
   require(bounds(owner,false).pos==previous.pos&&bounds(owner,false).size==previous.size,"Good placement must stay stable on reload");
   owner->editSubpatch();centered(owner);static_cast<beekapoo::RackEditSession*>(owner->editSession.get())->finish(true);
   Vec position=owner->box.pos;auto first=owner->members.front().id;owner->ejectAction();

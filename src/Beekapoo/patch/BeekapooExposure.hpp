@@ -39,8 +39,10 @@ void Beekapoo::exposeSelectionDefaults(const ExposureDefaults& defaults) {
     candidates.push_back(std::move(c));
   }
   auto targets = defaultExposureCounts(int(candidates.size()), rng);
-  if (!defaults.inputs) targets.inputs = 0;
-  if (!defaults.outputs) targets.outputs = 0;
+  targets.inputs =
+      std::max(defaults.inputs ? targets.inputs : 0, defaults.minimumInputs);
+  targets.outputs =
+      std::max(defaults.outputs ? targets.outputs : 0, defaults.minimumOutputs);
   std::shuffle(candidates.begin(), candidates.end(), rng);
   // Take one of each kind per module per pass. A module with many controls
   // should not crowd out the smaller modules in the selection.
