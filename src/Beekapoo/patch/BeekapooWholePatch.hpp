@@ -15,7 +15,7 @@ inline int64_t combineBeekPatch(BeekPatchFile& file, json_t* snapshot,
   json_object_set_new(group, "owner", json_integer(owner));
   for (const char* key :
        {"members", "ports", "parameters", "randomLocks", "sequenceLocks",
-        "panelCables", "internalCables", "attenuatedCables"})
+        "panelCables", "internalCables", "attenuatedCables", "customLabels"})
     json_object_set_new(group, key, json_array());
   std::set<int64_t> wrappers(file.beeks.begin(), file.beeks.end()), children;
   std::map<std::pair<int64_t, int>, int> routes;
@@ -34,7 +34,7 @@ inline int64_t combineBeekPatch(BeekPatchFile& file, json_t* snapshot,
     }
     for (const char* key :
          {"ports", "parameters", "randomLocks", "sequenceLocks", "panelCables",
-          "internalCables", "attenuatedCables"}) {
+          "internalCables", "attenuatedCables", "customLabels"}) {
       auto* entries = json_object_get(saved, key);
       for (size_t i = 0; i < json_array_size(entries); ++i) {
         auto* entry = json_deep_copy(json_array_get(entries, i));
@@ -100,8 +100,8 @@ inline int64_t combineBeekPatch(BeekPatchFile& file, json_t* snapshot,
   for (auto id : wrappers) file.modules.erase(id);
   if (convertAudio) {
     std::set<int64_t> audio(file.audio.begin(), file.audio.end());
-    for (const char* key :
-         {"ports", "parameters", "randomLocks", "sequenceLocks"}) {
+    for (const char* key : {"ports", "parameters", "randomLocks",
+                            "sequenceLocks", "customLabels"}) {
       auto* entries = json_object_get(group, key);
       for (size_t i = json_array_size(entries); i-- > 0;)
         if (audio.count(json_integer_value(

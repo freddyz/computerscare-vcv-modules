@@ -7,17 +7,26 @@ void testBeekSectionControls(const std::string& output, float scale, Add add, Re
   auto* utility = plugin::getModel("Fundamental", "8vert");
   require(utility, "Section controls need Fundamental 8vert");
   rack->clear(); APP->history->clear();
-  auto* child = add(utility, Vec());
-  auto* other = add(utility, Vec(90, 0));
-  auto* locked = add(utility, Vec(180, 0));
-  auto* outside = add(utility, Vec(1600, 0));
+  // Test section actions independently of Fundamental's curated eligibility
+  // rules: unused 8vert channels no longer supply arbitrary reroll candidates.
+  auto* fixture = plugin::getModel("computerscare", "demo-gain");
+  require(fixture, "Section controls need the native gain fixture");
+  auto* child = add(fixture, Vec());
+  auto* other = add(fixture, Vec(90, 0));
+  auto* locked = add(fixture, Vec(180, 0));
+  auto* outside = add(fixture, Vec(1600, 0));
   auto* owner = static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview, Vec(400, 0)));
   auto ownerId = owner->module->id;
   rack->deselectAll();
   for (auto* w : {child, other, locked}) rack->select(w, true);
   owner->collapse();
+  std::map<Key, float> originalValues;
   for (auto* w : {child, other, locked})
-    for (int i = 0; i < 8; ++i) w->module->getParamQuantity(i)->setImmediateValue(-.7f + i * .19f);
+    for (int i = 0; i < 8; ++i) {
+      auto* q = w->module->getParamQuantity(i);
+      q->setImmediateValue(.2f + i * .19f);
+      originalValues[{w->module->id, i}] = q->getValue();
+    }
   owner->exposeParameter(child->module->id, 0);
   owner->exposeParameter(child->module->id, 1);
   owner->exposeParameter(locked->module->id, 0);
@@ -91,7 +100,7 @@ void testBeekSectionControls(const std::string& output, float scale, Add add, Re
     require(!mapped[0].count({other->module->id, 7}), "Hidden locked parameter cannot be picked");
     for (auto* w : {child, other, locked})
       for (int i = 0; i < 8; ++i)
-        require(std::abs(w->module->getParamQuantity(i)->getValue() - (-.7f + i * .19f)) < .00001f, "Re-rolling exposure must not randomize parameter values");
+        require(std::abs(w->module->getParamQuantity(i)->getValue() - originalValues.at({w->module->id, i})) < .00001f, "Re-rolling exposure must not randomize parameter values");
   };
   for (int kind = 0; kind < 3; ++kind) {
     auto before = sets();

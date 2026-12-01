@@ -161,6 +161,23 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
     int64_t firstGain=-1;
     auto* children=json_object_get(firstGroup,"members");
     for(size_t i=0;i<json_array_size(children);++i){auto id=json_integer_value(json_object_get(json_array_get(children,i),"id"));if(id!=sampleId)firstGain=id;}
+    auto labels=[&](json_t* group,int64_t child,const char* prefix) {
+      auto* names=json_array();
+      for(int kind=0;kind<3;++kind)
+        json_array_append_new(names,json_pack("{s:I,s:i,s:i,s:s}","module",json_int_t(child),"kind",kind,"index",0,"name",(std::string(prefix)+std::to_string(kind)).c_str()));
+      json_object_set_new(group,"customLabels",names);
+    };
+    labels(firstGroup,firstGain,"First ");labels(secondGroup,secondChildId,"Second ");
+    auto verifyLabels=[&] {
+      require(receiver->customLabels.size()==6,"Entire patch must preserve every parameter, input and output custom label");
+      std::set<std::string> names;
+      for(const auto& label:receiver->customLabels) {
+        names.insert(label.second);
+        require(receiver->contains(APP->engine->getModule(label.first.module))&&label.first.index==0,"Combined labels must reference their remapped child and exact control");
+        require(label.second=="First "+std::to_string(label.first.kind)||label.second=="Second "+std::to_string(label.first.kind),"Combining must preserve label kinds");
+      }
+      require(names.size()==6,"Labels on separate Beeks must not overwrite each other");
+    };
     auto port=[&](json_t* group,int64_t child,int input,float gain,bool shared) {
       auto* p=json_pack("{s:I,s:i,s:b,s:i,s:f}","module",json_int_t(child),"port",input,"input",true,"route",0,"gain",double(gain));
       if(shared){json_object_set_new(p,"shared",json_integer(731));json_object_set_new(p,"targets",json_pack("[{s:I,s:i,s:I}]","module",json_int_t(child),"port",1,"bridge",json_int_t(-1)));}
@@ -183,6 +200,7 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
       ++verification;
       for(int tick=0;tick<3;++tick)rack->step();
       require(receiver->members.size()==4,"Entire patch must import every child and loose module exactly once");checkAudio(loadedAudio(receiver));
+      verifyLabels();
       require(receiver->randomLocks.count({loadedAudio(receiver)->id,P::LENGTH}),"Whole-patch import must retain locks on exposed parameters");
       for(const auto& member:receiver->members)require(!dynamic_cast<beekapoo::Module*>(APP->engine->getModule(member.id)),"Whole patch must not create nested Beek wrappers");
       int routes=0;
@@ -223,6 +241,7 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
     std::unique_ptr<beekapoo::BeekImportDialog> audioDialog(beekapoo::makeBeekImportDialog(audioFile,audioPath,[](int64_t,bool){},true));
     require(audioDialog&&audioDialog->choices.size()==2&&audioDialog->choices[0].owner==beekapoo::beekEntirePatch&&audioDialog->choices[0].convertAudio&&!audioDialog->choices[1].convertAudio,"Entire patch must retain both audio choices without falling back to a single Beek");
     require(receiver->loadBeek(audioPath,beekapoo::beekEntirePatch,true)&&receiver->members.size()==4,"Whole-patch Audio conversion must retain all non-Audio modules");checkAudio(loadedAudio(receiver));
+    verifyLabels();
     std::set<int> audioRoutes;bool capture=false;
     for(const auto& p:receiver->ports)if(p.route>=0){require(audioRoutes.insert(p.route).second,"Converted Audio inputs must not reuse an existing merged route");capture|=p.shared.label.find("Audio 2")!=std::string::npos;}
     require(audioRoutes.size()==3&&capture,"Audio capture remains exposed alongside the original shared inputs");
@@ -232,6 +251,32 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
   auto selection=output+"/shared-beek.vcvs";rack->saveSelection(selection);
   require(receiver->loadBeek(selection) && receiver->members.size()==1,"Load Beek must accept native selections");
   require(receiver->loadBeek(selection,beekapoo::beekEntirePatch) && receiver->members.size()==1,"Entire patch must also load native selections with embedded Beek contents");
+  // Damage file endpoints independently. Failure must retain the destination,
+  // including its live state, and never silently succeed with fewer cables.
+  for(int failure=0;failure<7;++failure) {
+    beekapoo::BeekPatchFile valid(multiple);
+    auto* root=json_deep_copy(valid.root);
+    auto* cable=json_pack("{s:I,s:I,s:i,s:I,s:i}","id",json_int_t(880001),"inputModuleId",json_int_t(secondChildId),"inputId",0,"outputModuleId",json_int_t(secondChildId),"outputId",0);
+    if(failure==0)json_object_set_new(cable,"inputId",json_integer(999999));
+    if(failure==1)json_object_set_new(cable,"outputId",json_integer(999999));
+    if(failure==2)json_object_del(cable,"inputId");
+    if(failure==3)json_object_set_new(cable,"outputId",json_string("0"));
+    if(failure==4)json_object_set_new(cable,"inputModuleId",json_integer(-1));
+    if(failure==5)json_object_set_new(cable,"outputModuleId",json_integer(9007199254740991LL));
+    if(failure==6)json_object_set_new(cable,"inputId",json_integer(4294967296LL));
+    json_array_append_new(json_object_get(root,"cables"),cable);
+    auto broken=output+"/invalid-endpoint.vcvs";json_dump_file(root,broken.c_str(),JSON_INDENT(2));json_decref(root);
+    rack->updateExpanders();
+    auto before=receiver->toJson();auto ids=APP->engine->getModuleIds();auto wires=APP->engine->getCableIds();
+    bool failed=false;try{failed=!receiver->loadBeek(broken,secondId);}catch(const Exception&){failed=true;}
+    auto after=receiver->toJson();
+    if(!(failed&&json_equal(before,after)&&APP->engine->getModuleIds()==ids&&APP->engine->getCableIds()==wires)) {
+      json_dump_file(before,(output+"/failed-import-before.json").c_str(),JSON_INDENT(2));
+      json_dump_file(after,(output+"/failed-import-after.json").c_str(),JSON_INDENT(2));
+      throw std::runtime_error("Invalid cable rollback: case="+std::to_string(failure)+" rejected="+std::to_string(failed)+" state="+std::to_string(json_equal(before,after))+" modules="+std::to_string(APP->engine->getModuleIds()==ids)+" cables="+std::to_string(APP->engine->getCableIds()==wires));
+    }
+    json_decref(before);json_decref(after);
+  }
   {
     beekapoo::BeekPatchFile valid(multiple);
     auto* root=json_deep_copy(valid.root);auto* modules=json_object_get(root,"modules");

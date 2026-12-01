@@ -309,14 +309,14 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
       }
     }
     auto* cables = json_object_get(contents, "cables");
+    if (cables && !json_is_array(cables))
+      throw Exception("Invalid contained cable list");
     for (size_t i = 0; i < json_array_size(cables); ++i) {
       auto* item = json_array_get(cables, i);
+      validateBeekCableFields(item);
       auto oldIn = json_integer_value(json_object_get(item, "inputModuleId"));
       auto oldOut = json_integer_value(json_object_get(item, "outputModuleId"));
       auto* savedOwner = json_object_get(root, "owner");
-      if (json_is_integer(savedOwner) &&
-          oldOut == json_integer_value(savedOwner) && ids.count(oldIn))
-        continue;
       auto* input =
           ids.count(oldIn) ? APP->engine->getModule(ids.at(oldIn)) : nullptr;
       auto* output = APP->engine->getModule(ids.count(oldOut) ? ids.at(oldOut)
@@ -324,6 +324,33 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
                                                                   : -1);
       int in = json_integer_value(json_object_get(item, "inputId")),
           out = json_integer_value(json_object_get(item, "outputId"));
+      if (json_is_integer(savedOwner) &&
+          oldOut == json_integer_value(savedOwner)) {
+        // Only skip a real private bridge: restore() recreates it from its
+        // exposed-input mapping. A damaged endpoint must not disappear here.
+        bool bridge = false;
+        for (size_t j = 0; j < json_array_size(sharedPorts); ++j) {
+          auto* p = json_array_get(sharedPorts, j);
+          auto* route = json_object_get(p, "route");
+          if (!json_is_true(json_object_get(p, "input")) ||
+              !json_is_integer(route) || json_integer_value(route) != out ||
+              out >= Module::routeCapacity)
+            continue;
+          auto matches = [&](json_t* target) {
+            return input &&
+                   input->id ==
+                       json_integer_value(json_object_get(target, "module")) &&
+                   in == json_integer_value(json_object_get(target, "port"));
+          };
+          bridge |= matches(p);
+          auto* targets = json_object_get(p, "targets");
+          for (size_t k = 0; k < json_array_size(targets); ++k)
+            bridge |= matches(json_array_get(targets, k));
+        }
+        if (!bridge || !input || in >= int(input->inputs.size()))
+          throw Exception("Invalid contained input bridge endpoint");
+        continue;
+      }
       // Stage incoming wrapper routes at their new child destination. The
       // old group is still alive here; attaching to its owner would let
       // restore/endAbstraction rewire these new cables into the old children.
@@ -345,7 +372,8 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
       }
       if (!input || !output || in < 0 || out < 0 ||
           in >= int(input->inputs.size()) || out >= int(output->outputs.size()))
-        continue;
+        throw Exception("Invalid cable endpoint: input %lld:%d, output %lld:%d",
+                        (long long)oldIn, in, (long long)oldOut, out);
       auto* cable = new engine::Cable;
       cable->inputModule = input;
       cable->inputId = in;
@@ -533,6 +561,9 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
         endAbstraction();
       json_decref(saved);
     }
+    // Restoring a group briefly reveals its children. Discard the neighbor
+    // links computed for that temporary layout after they are hidden again.
+    homeRack->updateExpanders();
     status = "Could not restore contained modules: " + std::string(e.what());
     if (preset && !replacement) {
       json_decref(preset->newModuleJ);

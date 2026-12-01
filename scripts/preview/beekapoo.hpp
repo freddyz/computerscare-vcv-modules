@@ -344,7 +344,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     require(!groupName.empty(),"Create from selection must assign a generated name too");
     int defaultIns=0,defaultOuts=0;
     for(const auto& p:group->ports)(p.input?defaultIns:defaultOuts)++;
-    require(defaultIns>=2&&defaultIns<=3&&defaultOuts==1&&group->parameters.size()>=3&&group->parameters.size()<=5,"Create must expose a module-count-based set of inputs, outputs and parameters");
+    require(defaultIns>=1&&defaultIns<=3&&defaultOuts>=1&&defaultOuts<=3&&group->parameters.size()>=3&&group->parameters.size()<=5,"Create must expose 1–3 inputs/outputs and 3–5 parameters for two modules");
     std::set<std::pair<int64_t,int>> defaultParams;
     for(const auto& p:group->parameters){require(p.paramId!=1,"Momentary buttons should not be chosen by default");defaultParams.insert({p.id,p.paramId});}
     auto ownerId=group->module->id;
@@ -1751,13 +1751,24 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     APP->history->redo();presetTarget->step();
     require(!rack->getModule(oldChildId) && APP->engine->getModuleIds().size()==beforePreset+2,"Preset Redo must not leak the former group");
   }
-  for(int failure=0;failure<3;++failure) {
+  for(int failure=0;failure<9;++failure) {
     auto* broken=json_deep_copy(preset);
     auto* children=json_object_get(json_object_get(broken,"data"),"contents");
     auto* child=json_array_get(json_object_get(children,"modules"),1);
     if(failure==0)json_object_set_new(child,"model",json_string("__missing_audit_model__"));
     if(failure==1){auto* data=json_object();json_object_set_new(data,"failLoad",json_true());json_object_set_new(child,"data",data);}
     if(failure==2)json_object_set(child,"sourceId",json_object_get(json_array_get(json_object_get(children,"modules"),0),"sourceId"));
+    if(failure>=3) {
+      auto* wires=json_object_get(children,"cables");
+      require(json_array_size(wires)>0,"Broken-preset fixture must have an internal cable");
+      auto* cable=json_array_get(wires,0);
+      if(failure==3)json_object_set_new(cable,"inputId",json_integer(999999));
+      if(failure==4)json_object_set_new(cable,"outputId",json_integer(-1));
+      if(failure==5)json_object_del(cable,"outputId");
+      if(failure==6)json_object_set_new(cable,"inputId",json_real(.5));
+      if(failure==7)json_object_set_new(cable,"inputModuleId",json_integer(9007199254740991LL));
+      if(failure==8)json_object_set_new(children,"cables",json_string("broken"));
+    }
     auto beforeCount=APP->engine->getModuleIds().size();auto beforeWires=cableIds();
     std::set<int64_t> beforeChildren;for(auto& member:presetTarget->members)beforeChildren.insert(member.id);
     presetTarget->pasteJsonAction(broken);json_decref(broken);presetTarget->step();

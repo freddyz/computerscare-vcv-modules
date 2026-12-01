@@ -79,6 +79,14 @@ Blunch Help is generated from `doc/blunch.md` with `python3 scripts/generate-blu
 
 The Blunch interaction checks include repeat-argument sequences across line/page cycles and resets, plus complete Rack save/reload of per-channel started/stopped states with master Run on or off.
 
+Run the full Beekapoo native regression suite with
+`scripts/preview-module.sh beekapoo --renderer glfw`. Its full-scene tests need
+the hidden GLFW window. Use that backend for focused checks that exercise
+cursor or full-scene events too. The full suite includes file import/export, invalid-cable rollback,
+custom-label preservation during entire-patch import, and native undo/redo.
+These integration checks require a built Rack source checkout and are separate
+from `scripts/dev.sh check` and the SDK-only CI tests.
+
 For a sparse Beekapoo print spectrum, render 36 cases (mostly zero to five
 exposed controls, including mixed knobs/buttons and empty cases):
 

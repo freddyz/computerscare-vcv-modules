@@ -6,7 +6,11 @@ void testBeekInputGains(Add add,Require require) {
   require(utility,"Input-gain regression needs Fundamental 8vert");
   for(int scenario=0;scenario<5;++scenario) {
     rack->clear();APP->history->clear();
-    auto* child=add(utility,Vec());auto childId=child->module->id;
+    // The section-add case needs unrestricted unused controls. Its purpose is
+    // gain-slot persistence, not 8vert's conditional exposure rules.
+    auto* source=scenario==2?plugin::getModel("computerscare","demo-gain"):utility;
+    require(source,"Input-gain regression needs its source fixture");
+    auto* child=add(source,Vec());auto childId=child->module->id;
     auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(240,0)));
     auto ownerId=owner->module->id;
     rack->deselectAll();rack->select(child,true);owner->collapse();

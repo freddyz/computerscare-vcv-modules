@@ -204,7 +204,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   {
     auto before=APP->engine->getModuleIds();
     auto* preview=modelBeekapooPreview->createModuleWidget(nullptr);preview->step();capture(preview,output+"/browser-generated.png",scale,false);
-    auto* beek=static_cast<beekapoo::Beekapoo*>(preview);require(beek->browserMemberCount>=3&&beek->browserMemberCount<=11&&!beek->browserModules.empty(),"Browser preview must depict a real generated layout");delete preview;
+    auto* beek=static_cast<beekapoo::Beekapoo*>(preview);require(beek->browserMemberCount>=3&&beek->browserMemberCount<=6&&!beek->browserModules.empty(),"Browser preview must create its lightweight randomized layout");delete preview;
     require(APP->engine->getModuleIds()==before,"Browser preview must not register any DSP modules");
   }
   {
@@ -272,7 +272,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   auto* action=new history::ModuleAdd;action->setModule(owner);batch->push(action);APP->history->push(batch);
   owner->step();
   require(owner->members.size()>=3&&owner->members.size()<=11&&owner->box.size.x==90,"Browser add must generate at six HP");
-  require(owner->ports.size()==4&&!owner->parameters.empty(),"Browser add must expose controls and ports");
+  require(owner->ports.size()>=2&&owner->ports.size()<=6&&!owner->parameters.empty()&&owner->parameters.size()<=4,"Browser add must expose available parameters and one to three ports in each direction");
   {
     int inputs=0;
     for(const auto& p:owner->ports)if(p.input) {
@@ -280,6 +280,8 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
       require(p.route<0&&owner->findPort(p)==owner->originalPort(p),"Generated inputs must alias native jacks without attenuverters");
     }
     require(inputs>=1&&inputs<=3,"Generated patches need one to three inputs");
+    auto outputs=int(owner->ports.size())-inputs;
+    require(outputs>=1&&outputs<=3,"Generated patches need one to three outputs");
   }
 
   auto name=owner->getModule<beekapoo::Module>()->getPatchName();require(!name.empty(),"New random subpatch needs a name");
@@ -397,7 +399,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     for(auto* w:rack->getModules())if(auto* b=dynamic_cast<beekapoo::Beekapoo*>(w))owner=b;
     require(owner&&int(owner->members.size())==count,"Create from real modules must retain the complete selection");
     int ins=0,outs=0;for(const auto& p:owner->ports)(p.input?ins:outs)++;
-    require(ins>=2&&ins<=std::min(8,2+(count+1)/2)&&outs>=1&&outs<=(count+1)/2&&owner->parameters.size()>=3&&owner->parameters.size()<=size_t(3+count),"Real selections must receive bounded, module-count-based default exposures");
+    require(ins>=1&&ins<=3&&outs>=1&&outs<=3&&owner->parameters.size()>=3&&owner->parameters.size()<=size_t(3+count),"Real selections must receive one to three inputs/outputs and module-count-based parameters");
     std::set<int64_t> represented;for(const auto& p:owner->parameters)represented.insert(p.id);
     require(represented.size()>=std::min(size_t(count),owner->parameters.size()),"Default parameters must be spread across selected modules");
     auto ownerId=owner->module->id;auto numParams=owner->parameters.size();

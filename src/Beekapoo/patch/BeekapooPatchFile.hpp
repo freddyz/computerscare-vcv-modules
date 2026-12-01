@@ -1,5 +1,15 @@
 #pragma once
 // Standard Rack archives, staged away from the current patch's autosave.
+inline void validateBeekCableFields(json_t* cable) {
+  for (const char* key :
+       {"inputModuleId", "outputModuleId", "inputId", "outputId"}) {
+    auto* value = json_object_get(cable, key);
+    bool port = std::string(key) == "inputId" || std::string(key) == "outputId";
+    if (!json_is_integer(value) || json_integer_value(value) < 0 ||
+        (port && json_integer_value(value) > INT_MAX))
+      throw Exception("Invalid cable endpoint: %s", key);
+  }
+}
 struct BeekTemporaryDirectory {
   std::string path;
   BeekTemporaryDirectory() {
@@ -92,6 +102,16 @@ struct BeekPatchFile {
           for (size_t i = 0; i < json_array_size(inner); ++i)
             json_array_append(wires, json_array_get(inner, i));
         }
+      }
+      auto* cables = json_object_get(root, "cables");
+      if (cables && !json_is_array(cables))
+        throw Exception("Invalid patch cable list");
+      for (size_t i = 0; i < json_array_size(cables); ++i) {
+        auto* cable = json_array_get(cables, i);
+        validateBeekCableFields(cable);
+        for (const char* key : {"inputModuleId", "outputModuleId"})
+          if (!modules.count(json_integer_value(json_object_get(cable, key))))
+            throw Exception("Cable refers to a missing module");
       }
       for (const auto& entry : modules)
         if (isBeekAudioInterface(entry.second) &&
