@@ -1,7 +1,10 @@
 // Included inside Beekapoo. These are presentation blocks only: original
 // controls, module IDs, parameter quantities and cable endpoints stay intact.
 std::vector<PackedPanelBlock*> memberFrames;
-std::array<std::vector<Rect>, 3> groupedSections;
+struct GroupedSection {
+  Rect hit, block;
+};
+std::array<std::vector<GroupedSection>, 3> groupedSections;
 Rect hoveredGroupRegion;
 struct PanelModuleGroup {
   int64_t id;
@@ -100,9 +103,9 @@ void layoutGroupedControls(
              Vec(portPlan.outputWidth, portPlan.outputHeight)));
   }
   finishFrames();
-  // Keep the parent section's geometry for the existing section actions,
-  // but draw only the individual module plaques over its face.
+  // Measure the area laid out by finishFrames without drawing a backing.
   Rect body = frameContent(frame);
+  frame->visible = false;
   auto cells = moduleGroupLayout(counts, body.size.x, body.size.y);
   if (!groupPortsByModule) {
     layoutPortControls(inputs, inputFrame, portPlan.inputColumns, false, names);
@@ -121,10 +124,7 @@ void layoutGroupedControls(
     auto* block = memberFrames[i];
     block->box = Rect(body.pos + Vec(c.x, c.y), Vec(c.width, c.height));
     block->visible = controls->visible;
-    block->skin = sectionSkin(appearance, unsigned(i) + 20);
-    block->shapeSeed = unsigned(block->skin.seed);
-    block->screwup = .8f;
-    block->depth = 1.4f;
+    stylePackedBlock(block, unsigned(i) + 20, true);
     block->faceColor = frame->faceColor;
     Rect inner = frameContent(block);
     float titleHeight = std::min(12.f, inner.size.y * .13f);
@@ -141,11 +141,12 @@ void layoutGroupedControls(
              : 0;
     portHeight = std::max(rows * 16.f, portHeight);
     Rect paramArea(inner.pos, Vec(inner.size.x, inner.size.y - portHeight));
-    if (!g.params.empty()) {
+    Rect paramHit(block->box.pos, Vec(block->box.size.x, paramArea.getBottom() -
+                                                             block->box.pos.y));
+    groupedSections[0].push_back({paramHit, block->box});
+    if (!g.params.empty())
       layoutMappedParameters(g.params, names, paramArea.pos.y,
                              paramArea.getBottom(), &paramArea);
-      groupedSections[0].push_back(paramArea);
-    }
     // Inputs precede outputs in each block; captions retain their direction.
     std::vector<widget::Widget*> jacks = g.inputs;
     jacks.insert(jacks.end(), g.outputs.begin(), g.outputs.end());
@@ -163,7 +164,7 @@ void layoutGroupedControls(
                        Vec(fit.jack.w, fit.jack.h));
       face->visible = controls->visible;
       bool output = j >= int(g.inputs.size());
-      groupedSections[output ? 2 : 1].push_back(cell);
+      groupedSections[output ? 2 : 1].push_back({cell, block->box});
       auto label = names.find(face);
       if (label != names.end() && fit.label.h > 0)
         controlLabels.push_back(
@@ -174,6 +175,7 @@ void layoutGroupedControls(
              hasCustomPortLabel(face)});
     }
   }
-  if (changed && !ejecting && parent == homeRack->getModuleContainer())
+  if (changed && !ejecting && !editSession &&
+      parent == homeRack->getModuleContainer())
     homeRack->setModulePosForce(this, box.pos);
 }

@@ -147,19 +147,19 @@ bool Beekapoo::growPatch(history::ComplexAction* parent) {
     addedWidget = w;
     w->box.pos = parkingPosition();
     homeRack->addModule(w);
-    auto* add = new history::ModuleAdd;
-    add->setModule(w);
-    batch->push(add);
     Vec pos(-INFINITY, 0);
     for (const auto& member : members)
       if (auto* other = find(member.id)) {
         float right = member.position.x + other->box.size.x;
         if (right > pos.x) pos = Vec(right, member.position.y);
       }
-    if (expanded && !editSession) {
+    if (expanded) {
       homeRack->setModulePosNearest(w, pos);
       pos = w->box.pos;
     }
+    auto* add = new history::ModuleAdd;
+    add->setModule(w);
+    batch->push(add);
     members.push_back({m->id, pos, w, nullptr});
     if (processor) {
       auto* old = insertions[random::u32() % insertions.size()];
@@ -181,11 +181,11 @@ bool Beekapoo::growPatch(history::ComplexAction* parent) {
       wire(w->getOutput(addition.output.port), to.module->getInput(to.input));
     }
   }
-  if (!editSession || addedWidget) compactMembers();
+  if (!editSession) compactMembers();
   if (!expanded) pack();
   layoutControls();
   if (editSession && addedWidget) {
-    focusEditedMembers(addedWidget);
+    revealEditedModule(addedWidget);
     state->revealOnRedo = addedWidget->module->id;
   }
   saveGroup();

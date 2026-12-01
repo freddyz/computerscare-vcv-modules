@@ -18,8 +18,12 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
     if (session->showPanel) region = region.expand(owner->box);
     Vec actual=(region.getCenter()-topLeft)*scroll->getZoom();
     Vec expected(scroll->box.size.x*.5f,(scroll->box.size.y+session->toolbarHeight)*.5f);
-    if(!((actual-expected).norm()<1.f))std::fprintf(stderr,"Center actual %.1f %.1f expected %.1f %.1f bounds %.1f %.1f / %.1f %.1f zoom %.2f offset %.1f %.1f\n",actual.x,actual.y,expected.x,expected.y,bounds(owner,true).pos.x,bounds(owner,true).pos.y,bounds(owner,true).size.x,bounds(owner,true).size.y,scroll->getZoom(),topLeft.x,topLeft.y);
-    require((actual-expected).norm()<1.f,"Edit must center actual members, not an empty gap");
+    float panelLeft = (owner->box.pos.x - topLeft.x) * scroll->getZoom();
+    bool centeredOrPinned = std::abs(actual.x - expected.x) < 1.f ||
+                            (session->showPanel && actual.x > expected.x &&
+                             std::abs(panelLeft - 12.f) < 1.f);
+    require(centeredOrPinned && std::abs(actual.y - expected.y) < 1.f,
+            "Edit must center the subpatch or keep the panel visible at the left edge");
   };
   // Optional reproduction uses copies of contained Fundamental state only.
   // Never load the outer patch's Audio/Portaloof or modify the user's file.
@@ -60,7 +64,8 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
   };
   auto docked = [&] {
     auto* edit = session();
-    require(edit && owner->parent == rack->getModuleContainer() &&
+    require(edit && edit->panelDocked &&
+                owner->parent == rack->getModuleContainer() &&
                 owner->box.pos == edit->panelPosition(edit->firstMember()),
             "The real panel must be immediately left of the first member");
   };
@@ -100,7 +105,29 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
   positionViewport();
   capture(APP->scene, output + "/live-panel-edit.png", scale, false);
   auto* scroll = APP->scene->rackScroll;
-  scroll->setZoom(2.f);
+  auto memberPositions = [&] {
+    std::map<int64_t, Vec> positions;
+    for (const auto& member : owner->members)
+      positions.emplace(member.id, member.widget->box.pos);
+    return positions;
+  };
+  const auto beforeDrop = memberPositions();
+  const Vec beforeDropOffset = scroll->getGridOffset();
+  const float beforeDropZoom = scroll->getZoom();
+  auto* dropped = add(plugin::getModel("Fundamental", "LFO"),
+                      session()->firstMember()->box.getBottomLeft() + Vec(30, 0));
+  Vec droppedPosition = dropped->box.pos;
+  session()->step();
+  auto expected = beforeDrop;
+  expected.emplace(dropped->module->id, droppedPosition);
+  require(memberPositions() == expected &&
+              scroll->getGridOffset() == beforeDropOffset && scroll->getZoom() == beforeDropZoom,
+          "Adopting a dropped module must preserve the module positions and camera");
+  owner->removeMembers({dropped->module->id});
+  require(memberPositions() == beforeDrop, "Removal must preserve the other edit positions");
+  rack->setModulePosNearest(dropped, Vec(78000, 0));
+  const float growZoom = 1.35f;
+  scroll->setZoom(growZoom);
   owner->focusEditedMembers();
   auto memberIds = [&] {
     std::set<int64_t> ids;
@@ -109,6 +136,7 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
     return ids;
   };
   auto beforeGrow = memberIds();
+  auto beforeGrowPositions = memberPositions();
   auto afterGrow = beforeGrow;
   for (int attempt = 0; attempt < 80 && afterGrow == beforeGrow; ++attempt) {
     auto offset = scroll->getGridOffset();
@@ -121,15 +149,23 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
   require(afterGrow.size() == beforeGrow.size() + 1,
           "Grow must add exactly one module without Edit readopting it");
   auto verifyGrowView = [&] {
-    docked();
     positionViewport();
-    Rect region = bounds(owner, true).expand(owner->box);
+    app::ModuleWidget* grown = nullptr;
+    for (const auto& member : owner->members)
+      if (beforeGrowPositions.count(member.id)) {
+        require(member.widget->box.pos == beforeGrowPositions.at(member.id),
+                "Grow must keep the existing modules where they were");
+      } else {
+        grown = member.widget.get();
+      }
+    require(grown && scroll->getZoom() == growZoom, "Grow must preserve the current zoom");
+    Rect region = grown->box;
     Vec topLeft = scroll->getGridOffset() * RACK_GRID_SIZE + RACK_OFFSET;
     Vec first = (region.pos - topLeft) * scroll->getZoom();
     Vec end = (region.getBottomRight() - topLeft) * scroll->getZoom();
     require(first.x >= 0 && first.y >= session()->toolbarHeight &&
                 end.x <= scroll->box.size.x && end.y <= scroll->box.size.y,
-            "Grow must fit the docked panel and subpatch below the toolbar");
+            "Grow must reveal the added module below the toolbar");
   };
   verifyGrowView();
   APP->history->undo();
@@ -139,6 +175,34 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
   require(memberIds() == afterGrow, "Redo Grow must restore the module only once");
   verifyGrowView();
   capture(APP->scene, output + "/grow-live-panel-edit.png", scale, false);
+
+  const Vec movedPanel = owner->box.pos - Vec(6 * RACK_GRID_WIDTH, 0);
+  events->setDraggedWidget(owner, GLFW_MOUSE_BUTTON_LEFT);
+  require(rack->requestModulePos(owner, movedPanel),
+          "Rack must be able to move the panel during Edit");
+  session()->step();
+  events->setDraggedWidget(nullptr, GLFW_MOUSE_BUTTON_LEFT);
+  session()->step();
+  require(owner->box.pos == movedPanel,
+          "A panel moved by Rack must stay put after mouse release");
+  owner->compactMembers();
+  session()->step();
+  require(owner->box.pos == movedPanel,
+          "Rearranging members must preserve the independently moved panel");
+  auto* editState = owner->module->dataToJson();
+  owner->module->dataFromJson(editState);
+  json_decref(editState);
+  owner->step();
+  session()->step();
+  require(owner->box.pos == movedPanel,
+          "Resuming Edit must restore the independently moved panel");
+  owner->focusEditedMembers(owner);
+  positionViewport();
+  capture(APP->scene, output + "/moved-live-panel-edit.png", scale, false);
+  session()->panelButton->action();
+  require(owner->box.pos == home, "Panel off must return a moved panel home");
+  session()->panelButton->action();
+  docked();
   events->rootWidget = oldRoot;
   session()->finish(true);
   require(owner->box.pos == home, "Done must restore the panel's original position");

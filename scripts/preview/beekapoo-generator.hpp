@@ -106,6 +106,40 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     plugin::Plugin* plugin;void* library;
     ~Cleanup(){APP->scene->rack->clear();APP->history->clear();plugin::plugins.erase(std::find(plugin::plugins.begin(),plugin::plugins.end(),plugin));delete plugin;dlclose(library);}
   } cleanup{fundamental,library};
+  if(const char* file=std::getenv("BEEKAPOO_REPRO_IMPORT")){
+    auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(300,0)));
+    if (const char* preceding = std::getenv("BEEKAPOO_REPRO_PREVIOUS")) {
+      auto* root = json_load_file(preceding, 0, nullptr);
+      require(root, "Read a copy of the preceding Rack state");
+      auto* modules = json_object_get(root, "modules");
+      int64_t ownerId = -1;
+      for (size_t i = 0; i < json_array_size(modules); ++i) {
+        auto* node = json_array_get(modules, i);
+        if (beekapoo::isBeekAudioInterface(node)) {
+          auto* gain = plugin::getModel("computerscare", "demo-gain");
+          json_object_set_new(node, "plugin", json_string(gain->plugin->slug.c_str()));
+          json_object_set_new(node, "model", json_string(gain->slug.c_str()));
+        }
+        if (beekapoo::isBeekPatchModule(node))
+          ownerId = json_integer_value(json_object_get(node, "id"));
+      }
+      rack->clear();
+      APP->engine->fromJson(root);
+      rack->fromJson(root);
+      json_decref(root);
+      owner = dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(ownerId));
+      require(owner,"Reproduction must restore the preceding Beek");
+      owner->step();
+    } else {
+      require(owner->generateDefaultPatch(4),"Reproduction needs an existing Beek");
+    }
+    for(int i=0;i<3;++i) {
+      require(owner->loadBeek(file), "Reported Beek preset must import");
+      owner->step();
+    }
+    std::puts("Repeated import of the reported Beek preset passed");
+    return;
+  }
   if(std::getenv("BEEKAPOO_EDIT_PANEL")){testBeekPlacement(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_CUSTOM_LABELS")){testBeekCustomLabels(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_DEFINITION_EXAMPLES")){renderBeekDefinitionExamples(output,scale,add,require);return;}
@@ -523,7 +557,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     for(int mode=1;mode<=2;++mode){
       panel->groupPortsByModule=mode==2;state->panelTheme.store(mode);panel->layoutControls();
       panel->setFrontLockMode(mode==2);
-      if(mode==2){panel->toggleFrontLock(sources[0]->module->id,2);panel->toggleFrontLock(sources[2]->module->id,3);}
+      if(mode==2){panel->toggleParameterLock(sources[0]->module->id,2);panel->toggleParameterLock(sources[2]->module->id,3);}
       auto* parent=panel->parent;auto pos=panel->box.pos;parent->removeChild(panel);panel->box.pos=Vec();
       capture(panel,output+"/fundamental-module-groups-"+std::to_string(mode)+".png",scale,false);
       panel->box.pos=pos;parent->addChild(panel);

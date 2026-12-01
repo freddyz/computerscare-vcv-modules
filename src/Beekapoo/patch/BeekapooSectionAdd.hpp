@@ -8,38 +8,54 @@ void Beekapoo::updateSectionAddButtons(Vec mouse) {
                   (rightHandle && rightHandle->box.contains(mouse));
   std::array<phlooper::WarpedBlock*, 3> blocks{
       {frame, inputFrame, outputFrame}};
-  std::array<Rect, 3> bars;
   std::array<Rect, 3> areas{{frame->box, inputFrame->box, outputFrame->box}};
-  bool grouped = arrangeByModule && groupPortsByModule;
-  int groupedHover = -1;
-  if (grouped && !resizing && !onHandle && !frontLockMode) {
-    // Preserve the overhanging action strip while crossing onto its buttons.
+  bool grouped = !groupedSections[0].empty();
+  auto groupedKind = [&](int kind) {
+    return grouped && (kind == 0 || groupPortsByModule);
+  };
+  int active = -1;
+  if (!resizing && !onHandle && !frontLockMode) {
     if (hoveredSection >= 0) {
       auto* first = sectionRemoveButtons[hoveredSection];
-      Rect bar(first->box.pos,
-               Vec(first->box.size.x * 3 + 2, first->box.size.y));
-      if (bar.contains(mouse)) {
-        groupedHover = hoveredSection;
-        areas[groupedHover] = hoveredGroupRegion;
+      auto* last = sectionAddButtons[hoveredSection];
+      Rect bar(first->box.pos, last->box.getBottomRight() - first->box.pos);
+      // A jack's controls sit above the parameter area. Keep the strip
+      // reachable along the side of its block without switching sections.
+      bool approachingPortStrip =
+          hoveredSection > 0 && groupedKind(hoveredSection) &&
+          hoveredGroupRegion.contains(mouse) &&
+          mouse.x >= hoveredGroupRegion.getRight() - 8.f;
+      if (first->visible && (bar.contains(mouse) || approachingPortStrip)) {
+        if (groupedKind(hoveredSection) && hoveredGroupRegion.size.x > 0) {
+          active = hoveredSection;
+          areas[active] = hoveredGroupRegion;
+        } else if (!groupedKind(hoveredSection) &&
+                   blocks[hoveredSection]->visible)
+          active = hoveredSection;
       }
     }
-    if (groupedHover < 0)
-      for (int kind = 0; kind < 3; ++kind)
-        for (auto r : groupedSections[kind])
-          if (r.contains(mouse)) {
-            groupedHover = kind;
-            areas[kind] = r;
-            hoveredGroupRegion = r;
+    for (int kind = 0; kind < 3 && active < 0; ++kind) {
+      if (groupedKind(kind)) {
+        for (const auto& section : groupedSections[kind])
+          if (section.hit.contains(mouse)) {
+            active = kind;
+            hoveredGroupRegion = areas[kind] = section.block;
+            break;
           }
+      } else if (blocks[kind]->visible && areas[kind].contains(mouse))
+        active = kind;
+    }
   }
   for (int kind = 0; kind < 3; ++kind) {
     Rect area = areas[kind];
-    float size = std::min(16.f, (box.size.x - 12.f) / 3.f);
-    // Hang the whole strip over the corner, keeping its hit area inside the
-    // panel. Narrow sections can borrow room to their left while hovered.
-    float right = std::min(box.size.x - 5.f, area.getRight() + size * .3f);
-    Vec origin(std::max(5.f, right - size * 3 - 2), area.pos.y - size * .4f);
-    bars[kind] = Rect(origin, Vec(size * 3 + 2, size));
+    bool inGroup = groupedKind(kind) && kind == active;
+    float size = inGroup ? std::min(16.f, (area.size.x - 6.f) / 3.f)
+                         : std::min(16.f, (box.size.x - 12.f) / 3.f);
+    float right =
+        inGroup ? area.getRight() - 2.f
+                : std::min(box.size.x - 5.f, area.getRight() + size * .3f);
+    Vec origin(std::max(5.f, right - size * 3 - 2),
+               area.pos.y - size * (inGroup ? .8f : .4f));
     std::array<ActionButton*, 3> buttons{{sectionRemoveButtons[kind],
                                           sectionRerollButtons[kind],
                                           sectionAddButtons[kind]}};
@@ -48,28 +64,13 @@ void Beekapoo::updateSectionAddButtons(Vec mouse) {
       buttons[i]->box.pos = origin + Vec(i * (size + 1), 0);
     }
   }
-  // Only section hover opens a strip. Its overhanging buttons remain
-  // reachable, but hovering or dragging a resize handle always hides it.
-  int active = -1;
-  if (grouped)
-    active = groupedHover;
-  else if (!resizing && !onHandle && !frontLockMode) {
-    if (hoveredSection >= 0 && blocks[hoveredSection]->visible &&
-        bars[hoveredSection].contains(mouse))
-      active = hoveredSection;
-    else
-      for (int kind = 0; kind < 3; ++kind)
-        if (blocks[kind]->visible && blocks[kind]->box.contains(mouse)) {
-          active = kind;
-          break;
-        }
-  }
   hoveredSection = active;
   for (int kind = 0; kind < 3; ++kind)
     for (auto* button : {sectionAddButtons[kind], sectionRerollButtons[kind],
                          sectionRemoveButtons[kind]}) {
       button->visible = module && controls->visible &&
-                        (grouped || blocks[kind]->visible) && kind == active;
+                        (groupedKind(kind) || blocks[kind]->visible) &&
+                        kind == active;
       if (!button->visible) button->clearTooltip();
     }
 }

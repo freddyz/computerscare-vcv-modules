@@ -94,3 +94,109 @@ void testBeekEditMenu(const std::string& screenshot, float scale,
   APP->scene->removeChild(overlay);
   delete overlay;
 }
+
+template <class Add, class Require>
+void testBeekContextMenu(const std::string& output, float scale, Add add,
+                         Require require, plugin::Model* gain) {
+  auto* rack = APP->scene->rack;
+  auto* member = add(gain, Vec());
+  auto* owner = static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview, Vec(300, 0)));
+  auto* outside = add(gain, Vec(600, 0));
+  rack->select(member, true);
+  owner->collapse();
+  auto* scene = APP->scene;
+  scene->box.size = Vec(1100, 750);
+  auto* plugin = owner->model->plugin;
+  auto name = owner->model->name;
+  auto brand = plugin->brand;
+  owner->model->name = "Beekapoo";
+  plugin->brand = "computerscare";
+  DEFER({
+    owner->model->name = name;
+    plugin->brand = brand;
+  });
+  using MenuAction = std::pair<std::string, std::string>;
+  std::vector<MenuAction> native;
+  outside->createContextMenu();
+  auto* nativeOverlay = scene->children.back();
+  for (auto* row : nativeOverlay->children.front()->children)
+    if (auto* item = dynamic_cast<ui::MenuItem*>(row))
+      native.emplace_back(item->text, item->rightText);
+  scene->removeChild(nativeOverlay);
+  delete nativeOverlay;
+  require(!native.empty(), "The regular module must supply native actions");
+  for (bool selected : {false, true}) {
+    rack->deselectAll();
+    if (selected) rack->select(outside, true);
+    owner->createContextMenu();
+    auto* overlay = scene->children.back();
+    auto* menu = dynamic_cast<ui::Menu*>(overlay->children.front());
+    require(menu, "Rack must open the actual module context menu");
+    auto heading = menu->children.begin();
+    auto* title = dynamic_cast<ui::MenuLabel*>(*heading++);
+    auto* byline = dynamic_cast<ui::MenuLabel*>(*heading);
+    require(title && title->text == owner->model->name &&
+                byline && byline->text == plugin->brand,
+            "Beekapoo must keep Rack's module name and brand first");
+    std::vector<std::string> actions;
+    std::vector<MenuAction> rows;
+    ui::MenuItem* ranges = nullptr;
+    ui::MenuItem* theme = nullptr;
+    for (auto* row : menu->children)
+      if (auto* item = dynamic_cast<ui::MenuItem*>(row)) {
+        actions.push_back(item->text);
+        rows.emplace_back(item->text, item->rightText);
+        if (item->text == "Random ranges") ranges = item;
+        if (item->text == "Theme") theme = item;
+      }
+    const std::vector<std::string> subpatch = {
+        "Edit subpatch", "Rename…", "Load subpatch…", "Save subpatch…", "Eject subpatch"};
+    require(rows.size() >= native.size() + subpatch.size() &&
+                std::equal(native.begin(), native.end(), rows.begin()),
+            "Beekapoo must keep the native actions and shortcuts in Rack order");
+    require(std::equal(subpatch.begin(), subpatch.end(), actions.begin() + native.size()),
+            "Subpatch actions must follow the native actions in order");
+    require(std::count(actions.begin(), actions.end(), "Add selected modules") == int(selected),
+            "Add selected must appear only with an eligible selection");
+    require(ranges, "Random ranges must be a submenu");
+    std::unique_ptr<ui::Menu> rangeMenu(ranges->createChildMenu());
+    require(rangeMenu && rangeMenu->children.size() == 4,
+            "Random ranges must contain all four sliders");
+    require(theme, "Theme must be a submenu");
+    auto* submenu = theme->createChildMenu();
+    require(submenu, "Theme must contain both scopes");
+    std::vector<std::string> themeRows;
+    for (auto* row : submenu->children) {
+      if (auto* label = dynamic_cast<ui::MenuLabel*>(row))
+        themeRows.push_back(label->text);
+      else if (auto* item = dynamic_cast<ui::MenuItem*>(row)) {
+        themeRows.push_back(item->text);
+        std::unique_ptr<ui::Menu> nested(item->createChildMenu());
+        require(!nested, "Every theme choice must be directly selectable");
+      }
+    }
+    require(themeRows == std::vector<std::string>{
+                "This module", "Default", "Light", "Dark",
+                "All Beekapoos", "Default (Rack)", "Light", "Dark"},
+            "Theme must show both sets of choices together");
+    if (selected) {
+      overlay->addChild(submenu);
+      menu->step();
+      submenu->step();
+      overlay->removeChild(menu);
+      overlay->removeChild(submenu);
+      widget::Widget preview;
+      menu->box.pos = Vec(0, 0);
+      float submenuY = std::min(theme->box.pos.y, menu->box.size.y - submenu->box.size.y);
+      submenu->box.pos = Vec(menu->box.size.x + 8, submenuY);
+      preview.box.size = Vec(submenu->box.getRight(), menu->box.size.y);
+      preview.addChild(menu);
+      preview.addChild(submenu);
+      capture(&preview, output + "/beek-theme-menu.png", scale, false);
+    } else {
+      delete submenu;
+    }
+    scene->removeChild(overlay);
+    delete overlay;
+  }
+}

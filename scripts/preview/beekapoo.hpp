@@ -280,6 +280,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   plugin.addModel(mapperModel);
   gainModel->name="Demo gain";
   plugin.addModel(gainModel); plugin.addModel(modelBeekapooPreview); plugin.addModel(modelBeekapooLegacyPreview); plugin.addModel(modelPeekabooOldNamePreview);plugin.addModel(modelComputerscareBeekapooAudioPorts);
+  plugin.addModel(modelComputerscarePortaloof);
   require(modelBeekapooLegacyPreview->hidden,"Legacy model must stay hidden from the browser");
   plugin::plugins.push_back(&plugin);
   auto* browserWidget=modelBeekapooPreview->createModuleWidget(nullptr);
@@ -289,6 +290,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     ~Cleanup() {
       APP->scene->rack->clear();
       plugin::plugins.erase(std::find(plugin::plugins.begin(),plugin::plugins.end(),&plugin));
+      plugin.models.remove(modelComputerscarePortaloof);
       plugin.models.remove(gain);plugin.models.remove(mapper);plugin.models.remove(modelBeekapooPreview);plugin.models.remove(modelBeekapooLegacyPreview);plugin.models.remove(modelPeekabooOldNamePreview);plugin.models.remove(modelComputerscareBeekapooAudioPorts);delete gain;delete mapper;
     }
   } cleanup{plugin,gainModel,mapperModel};
@@ -296,6 +298,9 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     auto* m=model->createModule();APP->engine->addModule(m);
     auto* w=model->createModuleWidget(m);w->box.pos=pos;rack->addModule(w);return w;
   };
+  if(std::getenv("BEEKAPOO_MODULE_MENU")){testBeekContextMenu(output,scale,add,require,gainModel);testBeekSequence(output,scale,add,require,gainModel);return;}
+  if(std::getenv("BEEKAPOO_GROUP_BLOCKS")){testBeekPanelGroups(output,scale,add,require,gainModel);return;}
+  if(std::getenv("BEEKAPOO_REPRO_IMPORT")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_IMPORT_REVIEW")){testBeekImportReview(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_EDIT_PANEL")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_FILES")){testBeekPatchFiles(output,scale,add,require,gainModel);return;}

@@ -19,12 +19,13 @@ struct RackEditHighlight : widget::TransparentWidget {
 };
 struct RackEditSession : widget::Widget {
   WeakPtr<Beekapoo> owner;
-  Vec previousOffset, previousPanelPosition;
+  Vec previousOffset, previousPanelPosition, lastPanelPosition;
   float previousZoom;
   RackLayoutSnapshot previousSelection;
   std::set<int64_t> known, admitted;
   bool exposeMode = false, randomLockMode = false, showPanel = true,
        showMembers = true, finished = false, showKeyboard = false;
+  bool panelDocked = true;
   float toolbarHeight = 52;
   Vec descriptionPosition;
   widget::SvgWidget memberLogo;
@@ -51,7 +52,9 @@ struct RackEditSession : widget::Widget {
       *randomLockButton, *optionsButton, *setsButton, *sequenceButton;
   std::vector<WeakPtr<RackEditHighlight>> highlights;
   explicit RackEditSession(Beekapoo* group)
-      : owner(group), previousPanelPosition(group->box.pos) {
+      : owner(group),
+        previousPanelPosition(group->box.pos),
+        lastPanelPosition(group->box.pos) {
     showMembers = group->markMembers;
     if (auto* m = group->getModule<Module>())
       showPanel = m->showEditPanel.load();
@@ -120,7 +123,11 @@ struct RackEditSession : widget::Widget {
       showPanel = !showPanel;
       if (owner) {
         owner->getModule<Module>()->showEditPanel.store(showPanel);
-        if (!showPanel) restorePanelPosition();
+        if (showPanel) {
+          panelDocked = true;
+          lastPanelPosition = owner->box.pos;
+        } else
+          restorePanelPosition();
         owner->moveEditedMembers(false, false, true);
       }
     });
@@ -222,13 +229,14 @@ struct RackEditSession : widget::Widget {
         added.push_back(w);
     }
     if (added.empty()) return;
+    auto* first = firstMember();
     auto* action = owner->beginAction("add modules to Beekapoo");
     for (auto* w : added) {
       owner->members.push_back({w->module->id, w->box.pos, w, nullptr});
       admitted.insert(w->module->id);
     }
+    if (first && first != firstMember()) panelDocked = false;
     owner->syncBoundaryPorts();
-    owner->compactMembers();
     owner->layoutControls();
     owner->saveGroup();
     owner->finishAction(action);
@@ -381,6 +389,29 @@ struct RackEditSession : widget::Widget {
          e.button != GLFW_MOUSE_BUTTON_RIGHT) ||
         e.pos.y < toolbarHeight)
       return;
+    if (e.button == GLFW_MOUSE_BUTTON_RIGHT && !(e.mods & RACK_MOD_MASK)) {
+      forControls([&](Rect r, app::PortWidget*, app::ParamWidget* param) {
+        if (e.isConsumed() || !param || !param->isVisible() ||
+            !r.contains(e.pos))
+          return;
+        // Let the original parameter build its menu, including plugin items.
+        auto& children = APP->scene->children;
+        auto* previous = children.back();
+        auto click = e;
+        click.pos = (e.pos - r.pos) / APP->scene->rackScroll->getZoom();
+        param->onButton(click);
+        if (children.back() == previous) return;
+        if (auto* overlay = dynamic_cast<ui::MenuOverlay*>(children.back()))
+          for (auto* child : overlay->children)
+            if (auto* menu = dynamic_cast<ui::Menu*>(child)) {
+              menu->addChild(new ui::MenuSeparator);
+              owner->appendParameterLockItem(menu, param->module->id,
+                                             param->paramId);
+              break;
+            }
+      });
+      if (e.isConsumed()) return;
+    }
     if (!exposeMode && !randomLockMode) {
       forControls([&](Rect r, app::PortWidget* port, app::ParamWidget*) {
         if (e.isConsumed() || !port || !r.contains(e.pos) ||
@@ -422,7 +453,7 @@ struct RackEditSession : widget::Widget {
     if (randomLockMode) {
       forControls([&](Rect r, app::PortWidget*, app::ParamWidget* param) {
         if (!e.isConsumed() && param && r.contains(e.pos)) {
-          owner->toggleRandomLock(param->module->id, param->paramId);
+          owner->toggleParameterLock(param->module->id, param->paramId);
           e.consume(this);
         }
       });
@@ -478,13 +509,26 @@ struct RackEditSession : widget::Widget {
     box.pos = Vec(0, APP->scene->menuBar->box.getBottom());
     box.size = APP->scene->box.size - box.pos;
     layoutToolbar(box.size.x);
-    if (showPanel && !APP->event->getDraggedWidget())
-      if (auto* first = firstMember()) {
-        Vec position = panelPosition(first);
-        if (owner->box.pos != position &&
-            !owner->homeRack->requestModulePos(owner.get(), position))
-          owner->moveEditedMembers(false, false, true);
+    if (showPanel && !APP->event->getDraggedWidget()) {
+      auto* first = firstMember();
+      if (owner->box.pos != lastPanelPosition) {
+        // Rack can also restore the entire docked layout during Undo/Redo.
+        panelDocked &= first && owner->box.pos == panelPosition(first);
+        lastPanelPosition = owner->box.pos;
+        if (!panelDocked) owner->saveGroup();
       }
+      if (panelDocked && first) {
+        Vec position = panelPosition(first);
+        if (owner->box.pos != position) {
+          if (!owner->homeRack->requestModulePos(owner.get(), position)) {
+            owner->homeRack->setModulePosNearest(owner.get(), position);
+            panelDocked = false;
+            owner->saveGroup();
+          }
+          lastPanelPosition = owner->box.pos;
+        }
+      }
+    }
     widget::Widget::step();
   }
   void paintTag(const DrawArgs& args, int64_t id, NVGcolor color) {
@@ -822,6 +866,9 @@ void Beekapoo::moveEditedMembers(bool near, bool recordHistory,
     }
   auto* session = static_cast<RackEditSession*>(editSession.get());
   auto* first = session->firstMember();
+  bool dockPanel = session->showPanel && session->panelDocked &&
+                   (box.pos == session->lastPanelPosition ||
+                    (first && box.pos == session->panelPosition(first)));
   const Vec home = session->previousPanelPosition;
   const Rect homePanel(home, box.size);
   Vec origin(near ? std::ceil((homePanel.getRight() + RACK_GRID_WIDTH) /
@@ -834,12 +881,12 @@ void Beekapoo::moveEditedMembers(bool near, bool recordHistory,
   if (first) {
     auto outsideModules = homeRack->getModules();
     Rect footprint(Vec(), maximum - minimum);
-    if (session->showPanel)
+    if (dockPanel)
       footprint = footprint.expand(
           Rect(session->panelPosition(first) - minimum, box.size));
     auto intersects = [&](app::ModuleWidget* outside, Vec position) {
       return outside->visible && !contains(outside->module) &&
-             (outside != this || !session->showPanel) &&
+             (outside != this || !dockPanel) &&
              Rect(position + footprint.pos, footprint.size)
                  .intersects(outside->box);
     };
@@ -903,7 +950,8 @@ void Beekapoo::moveEditedMembers(bool near, bool recordHistory,
     Vec delta = origin - minimum;
     for (auto& member : members)
       if (auto* w = member.widget.get()) w->box.pos += delta;
-    if (session->showPanel) box.pos = session->panelPosition(first);
+    if (dockPanel)
+      box.pos = session->lastPanelPosition = session->panelPosition(first);
     // All members are already in their non-colliding positions. Refresh native
     // expander neighbors through Rack's public placement API.
     for (auto& member : members)
@@ -919,6 +967,26 @@ void Beekapoo::moveEditedMembers(bool near, bool recordHistory,
   if (action) finishAction(action);
 }
 
+void Beekapoo::revealEditedModule(app::ModuleWidget* widget) {
+  auto* session = static_cast<RackEditSession*>(editSession.get());
+  if (!session || !widget) return;
+  auto* scroll = APP->scene->rackScroll;
+  const Vec offset = scroll->getGridOffset();
+  float zoom = scroll->getZoom();
+  Vec origin = offset * RACK_GRID_SIZE + RACK_OFFSET;
+  Vec topLeft = origin + Vec(12, session->toolbarHeight + 12) / zoom;
+  Vec bottomRight = origin + (scroll->box.size - Vec(12, 12)) / zoom;
+  auto shift = [](float start, float size, float first, float last) {
+    if (start < first) return start - first;
+    return std::max(0.f,
+                    start + std::min(size, std::max(0.f, last - first)) - last);
+  };
+  Vec delta(
+      shift(widget->box.pos.x, widget->box.size.x, topLeft.x, bottomRight.x),
+      shift(widget->box.pos.y, widget->box.size.y, topLeft.y, bottomRight.y));
+  if (delta != Vec()) scroll->setGridOffset(offset + delta / RACK_GRID_SIZE);
+}
+
 json_t* Beekapoo::editSessionState() {
   auto* session = dynamic_cast<RackEditSession*>(editSession.get());
   if (!session || session->finished) return nullptr;
@@ -930,6 +998,11 @@ json_t* Beekapoo::editSessionState() {
       saved, "panelPosition",
       json_pack("[f,f]", double(session->previousPanelPosition.x),
                 double(session->previousPanelPosition.y)));
+  if (session->showPanel &&
+      (!session->panelDocked || box.pos != session->lastPanelPosition))
+    json_object_set_new(
+        saved, "undockedPanelPosition",
+        json_pack("[f,f]", double(box.pos.x), double(box.pos.y)));
   json_object_set_new(saved, "members", json_boolean(session->showMembers));
   json_object_set_new(saved, "randomLock",
                       json_boolean(session->randomLockMode));
@@ -983,6 +1056,17 @@ void Beekapoo::resumeEditSession(json_t* saved) {
     }
   editSession = session;
   layoutControls();
+  auto* undocked = json_object_get(saved, "undockedPanelPosition");
+  if (session->showPanel && json_array_size(undocked) == 2) {
+    Vec position(json_number_value(json_array_get(undocked, 0)),
+                 json_number_value(json_array_get(undocked, 1)));
+    if (position.isFinite()) {
+      if (!homeRack->requestModulePos(this, position))
+        homeRack->setModulePosNearest(this, position);
+      session->panelDocked = false;
+      session->lastPanelPosition = box.pos;
+    }
+  }
   APP->scene->addChildBelow(session, APP->scene->browser);
   saveGroup();
 }

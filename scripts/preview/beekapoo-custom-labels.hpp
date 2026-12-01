@@ -54,10 +54,18 @@ void testBeekCustomLabels(const std::string& output, float scale, Add add, Requi
   for(auto* w:sources)before.push_back(w->module->toJson());
   auto* menu=new ui::Menu;
   owner->parameters.front().knob->appendContextMenu(menu);
-  ui::MenuItem* rename=nullptr;
-  for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child))if(item->text=="Rename group")rename=item;
-  require(rename,"Main parameter context menu must include Rename");
-  widget::Widget::ActionEvent action;rename->onAction(action);delete menu;
+  ui::MenuItem *rename=nullptr, *lock=nullptr;
+  for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child)){
+    if(item->text=="Rename group")rename=item;
+    if(item->text=="Lock parameter")lock=item;
+  }
+  require(rename&&lock,"Front parameter menu must offer rename and lock");
+  widget::Widget::ActionEvent action;
+  lock->onAction(action);
+  require(owner->randomLocked(owner->parameters.front().id,4) && owner->randomLocks.size()==1,
+          "Front context lock affects only the clicked parameter");
+  owner->toggleParameterLock(owner->parameters.front().id,4);
+  rename->onAction(action);delete menu;
   auto* editor=dynamic_cast<BeekNameEditor*>(owner->nameEditor.get());require(editor,"Rename must open the label field");
   editor->field->setText("Warble");editor->close(true);APP->scene->removeChild(editor);delete editor;
   require(owner->customLabels.size()==3,"Renaming a shared caption must rename all three exact parameters");
@@ -116,31 +124,50 @@ void testBeekCustomLabels(const std::string& output, float scale, Add add, Requi
   require(copy,"Duplicate must create a second Beek");copy->step();
   require(copy->customLabels.size()==stored.size(),"Duplicate must retain names");
   for(const auto& label:copy->customLabels)require(copy->contains(copy->find(label.first.module)->module),"Duplicate labels must refer to copied modules");
-  // Edit mode must leave parameter right-clicks to Rack's native dispatch.
+  // Add to the original Rack menu in Adjust, Expose and Lock modes.
   owner->editSubpatch();auto* session=static_cast<RackEditSession*>(owner->editSession.get());require(session,"Edit session must open");session->step();
   for(int mode=0;mode<3;++mode){
     session->exposeMode=mode==1;session->randomLockMode=mode==2;
     Vec point;app::ParamWidget* source=nullptr;
     session->forControls([&](Rect r,app::PortWidget*,app::ParamWidget* p){
-      if(!source&&p&&p->paramId==4&&r.getCenter().y>session->toolbarHeight){point=r.getCenter();source=p;}
+      if(!source&&p&&(mode==1?p->paramId!=4:p->paramId==4)&&r.getCenter().y>session->toolbarHeight){point=r.getCenter();source=p;}
     });require(source,"Native parameter must be in view");
+    auto id=source->module->id;
+    if(mode==2)owner->toggleRandomLock(id,-1);
+    bool locked=owner->randomLocked(id,source->paramId);
     widget::EventContext context;widget::Widget::ButtonEvent event;event.context=&context;event.pos=point;event.button=GLFW_MOUSE_BUTTON_RIGHT;event.action=GLFW_PRESS;event.mods=0;
     session->onButton(event);
-    require(!event.isConsumed(),"Edit overlay must not intercept native parameter right-clicks");
-    // Continue the same event at the original control, as Rack does.
-    event.pos=source->box.size*.5f;source->onButton(event);
+    require(event.isConsumed(),"Edit must forward right-click to the original parameter");
     bool hasRename=false,hasMenu=false,hasValueField=false;std::vector<widget::Widget*> overlays;
+    ui::MenuItem* toggle=nullptr;
     for(auto* child:APP->scene->children)if(dynamic_cast<ui::MenuOverlay*>(child)){
       overlays.push_back(child);for(auto* sub:child->children)if(auto* m=dynamic_cast<ui::Menu*>(sub)){
         hasMenu=true;
         for(auto* item:m->children){
           hasValueField|=dynamic_cast<ui::TextField*>(item)!=nullptr;
-          if(auto* row=dynamic_cast<ui::MenuItem*>(item))hasRename|=row->text=="Rename"||row->text=="Rename group"||row->text=="Rename this"||row->text=="Clear custom name";
+          if(auto* row=dynamic_cast<ui::MenuItem*>(item)){
+            hasRename|=row->text=="Rename"||row->text=="Rename group"||row->text=="Rename this"||row->text=="Clear custom name";
+            if(row->text==(locked?"Unlock parameter":"Lock parameter"))toggle=row;
+          }
         }
       }
     }
     require(hasMenu&&hasValueField,"Native parameter menu must retain its value field in every edit mode");
     require(!hasRename,"Native controls must not receive Beekapoo rename items");
+    require(toggle,"Edit menu must offer the appropriate lock or unlock action");
+    if(mode==0) {
+      auto* native = static_cast<ui::Menu*>(toggle->parent);
+      auto* overlay = native->parent;
+      native->step();
+      overlay->removeChild(native);
+      native->box.pos = Vec();
+      capture(native, output + "/edit-parameter-lock-menu.png", scale, false);
+      overlay->addChild(native);
+    }
+    toggle->onAction(action);
+    require(owner->randomLocked(id,source->paramId)!=locked,"Edit context action must toggle the clicked parameter");
+    if(mode==2)require(owner->randomLocked(id,0),"Unlocking a parameter must preserve other locks inherited from its module");
+    owner->unlockRandomization();
     for(auto* overlay:overlays){APP->scene->removeChild(overlay);delete overlay;}
   }
   session->finish(true);owner->step();

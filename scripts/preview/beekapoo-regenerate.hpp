@@ -66,12 +66,24 @@ void testBeekRegenerate(Add add,Require require) {
     };
     verify();exterior();
     for(int i=0;i<3;++i) {
+      owner->arrangeByModule = i != 0;
+      owner->groupPortsByModule = i == 2;
+      owner->layoutControls();
+      owner->saveGroup();
+      auto verifyArrangement = [&] {
+        require(owner->arrangeByModule == (i != 0) &&
+                    owner->groupPortsByModule == (i == 2),
+                "New Patch and its history must preserve the panel arrangement");
+      };
       name=m->getPatchName();
       if(i==0&&wanted.inputs&&wanted.outputs)selfWire(0,wanted.inputs-1);
       require(owner->regeneratePatch(),"Double dice regeneration must succeed");owner->step();verify();exterior();
+      verifyArrangement();
       auto after=m->getPatchName();require(after!=name,"Generated names must change on regeneration");
       APP->history->undo();for(int tick=0;tick<20;++tick)owner->step();verify();exterior();require(m->getPatchName()==name,"Undo must restore the previous generated title");
+      verifyArrangement();
       APP->history->redo();for(int tick=0;tick<20;++tick)owner->step();verify();exterior();require(m->getPatchName()==after,"Redo must restore the replacement title");
+      verifyArrangement();
     }
     {
       auto savedName=m->getPatchName();

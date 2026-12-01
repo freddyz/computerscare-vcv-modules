@@ -13,9 +13,10 @@ Parameter* frontLockParameter(Vec position) {
     if (p.knob->visible && p.knob->box.contains(position)) return &p;
   return nullptr;
 }
-void toggleFrontLock(int64_t id, int param) {
+void toggleParameterLock(int64_t id, int param) {
   auto* w = find(id);
-  if (!w || !w->module) return;
+  if (!w || !w->module || param < 0 || param >= int(w->module->params.size()))
+    return;
   auto* action = beginAction("toggle subpatch lock");
   if (randomLocks.erase({id, -1})) {
     // Unlocking one control of a locked module keeps every other control
@@ -29,6 +30,14 @@ void toggleFrontLock(int64_t id, int param) {
   }
   saveGroup();
   finishAction(action);
+}
+void appendParameterLockItem(ui::Menu* menu, int64_t id, int param) {
+  WeakPtr<Beekapoo> live = this;
+  menu->addChild(createMenuItem(
+      randomLocked(id, param) ? "Unlock parameter" : "Lock parameter", "",
+      [live, id, param] {
+        if (live) live->toggleParameterLock(id, param);
+      }));
 }
 void paintFrontLocks(const DrawArgs& args) {
   if (!frontLockMode || !controls->visible) return;

@@ -51,6 +51,7 @@ void Beekapoo::appendLabelMenu(ui::Menu* menu, LabelKey key, bool grouped) {
   WeakPtr<Beekapoo> live = this;
   menu->addChild(new ui::MenuSeparator);
   menu->addChild(createMenuLabel("Beekapoo"));
+  if (key.kind == 0) appendParameterLockItem(menu, key.module, key.index);
   bool shared = grouped && labelTargets(key, true).size() > 1;
   menu->addChild(createMenuItem(shared ? "Rename group" : "Rename", "",
                                 [live, key, shared] {

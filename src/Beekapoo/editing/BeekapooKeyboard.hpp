@@ -54,7 +54,7 @@ bool playButtonKey(int key) {
   auto* b = buttons[index];
   WeakPtr<app::ParamWidget> target = b->source ? b->source.get() : b;
   if (frontLockMode) {
-    toggleFrontLock(b->module->id, b->paramId);
+    toggleParameterLock(b->module->id, b->paramId);
     return true;
   }
   bool momentary = b->momentary;

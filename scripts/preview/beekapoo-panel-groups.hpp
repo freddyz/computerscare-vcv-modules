@@ -49,11 +49,13 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   require(!owner->randomLocked(first.id,first.paramId)&&owner->randomLocked(first.id,23),"Front unlock splits module lock without unlocking other parameters");
   auto momentary=owner->parameters[3];click(momentary.knob);unchanged();
   key(GLFW_KEY_ESCAPE);require(!owner->frontLockMode,"Escape leaves front lock mode");
+  rack->deselectAll();
   for(int mode=1;mode<=2;++mode)for(float width:{60.f,90.f,150.f,240.f,360.f}) {
     owner->arrangeByModule=true;owner->groupPortsByModule=mode==2;owner->requestedWidth=width;
     owner->layoutControls();unchanged();
     int shown=0;for(auto* b:owner->memberFrames)shown+=b->visible;
     require(shown==3,"Every represented module gets a separate block");
+    require(!owner->frame->visible,"Grouped blocks must have no backing frame");
     std::vector<Rect> occupied;
     for(auto& p:owner->parameters) {
       require(p.knob->visible,"Every grouped parameter remains visible");
@@ -72,6 +74,51 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
       owner->box.pos=pos;parent->addChild(owner);
     }
   }
+  owner->setFrontLockMode(false);
+  int64_t portOnlyId = voices.back()->module->id;
+  for (auto it = owner->parameters.begin(); it != owner->parameters.end();) {
+    if (it->id != portOnlyId) {
+      ++it;
+      continue;
+    }
+    owner->controls->removeChild(it->knob);
+    delete it->knob;
+    it = owner->parameters.erase(it);
+  }
+  owner->requestedWidth = 150;
+  owner->layoutControls();
+  const Rect block = owner->memberFrames.back()->box;
+  require(block.pos.y > owner->memberFrames.front()->box.pos.y,
+          "The port-only module must occupy the second row");
+  auto checkAction = [&](int kind, Vec point) {
+    owner->updateSectionAddButtons(Vec(-1, -1));
+    owner->updateSectionAddButtons(point);
+    auto* button = owner->sectionAddButtons[kind];
+    require(button->visible && button->box.pos.y < block.pos.y &&
+                button->box.getBottom() > block.pos.y &&
+                button->box.getRight() <= block.getRight(),
+            "Section actions must align to the hovered module's top edge");
+  };
+  for (auto& port : owner->ports)
+    if (port.id == portOnlyId) {
+      int kind = port.input ? 1 : 2;
+      checkAction(kind, port.face->box.getCenter());
+      owner->updateSectionAddButtons(Vec(block.getRight() - 5.f, block.pos.y + 5.f));
+      auto* add = owner->sectionAddButtons[kind];
+      require(add->visible, "Moving along the block edge must keep the jack's actions open");
+      owner->updateSectionAddButtons(add->box.getCenter());
+      require(add->visible, "The jack's Expose Another button must remain reachable");
+    }
+  checkAction(0, block.pos + Vec(6, 5));
+  auto* parent = owner->parent;
+  auto pos = owner->box.pos;
+  parent->removeChild(owner);
+  owner->box.pos = Vec();
+  capture(owner, output + "/module-groups-port-only.png", scale, false);
+  owner->box.pos = pos;
+  parent->addChild(owner);
+  owner->exposeParameter(portOnlyId, 0);
+  owner->exposeParameter(portOnlyId, 2);
   owner->saveGroup();auto* data=m->dataToJson();
   m->dataFromJson(data);json_decref(data);owner->step();
   require(owner->arrangeByModule&&owner->groupPortsByModule,"Reload retains all-controls-by-module arrangement");
@@ -89,7 +136,7 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   require(owner->randomLocks.empty()&&owner->box.pos==unlockPosition,"Unlock all clears both parameter and module locks without moving the panel");
   overlay->parent->removeChild(overlay);delete overlay;
   APP->history->undo();owner->step();require(owner->randomLocks==savedLocks,"Unlock all is undoable");
-  owner->toggleFrontLock(first.id,first.paramId);
+  owner->toggleParameterLock(first.id,first.paramId);
   APP->history->undo();owner->step();
   require(owner->randomLocks==savedLocks,"Undo restores front-panel locks");
   APP->history->redo();owner->step();

@@ -658,8 +658,9 @@ void reconcileBeekCables();
 struct GroupHistory : history::ModuleChange {
   RackLayoutSnapshot before, after;
   int64_t revealOnRedo = -1;
-  void undo() override;
-  void redo() override;
+  void apply(bool forward);
+  void undo() override { apply(false); }
+  void redo() override { apply(true); }
 };
 // Cable/module actions can run after the group's state during Undo. Reset
 // the naming baseline only once the whole topology transaction is finished.
@@ -702,6 +703,7 @@ struct ActionButton : LetteredFace {
   int icon = -1;
   bool iconAndText = false;
   float iconTextInset = 17;
+  std::function<bool()> enabled;
   std::function<bool()> modified;
   std::function<std::string()> help;
   WeakPtr<ui::Tooltip> tooltip;
@@ -725,6 +727,9 @@ struct ActionButton : LetteredFace {
   }
   ~ActionButton() override { clearTooltip(); }
   void draw(const DrawArgs& args) override {
+    nvgSave(args.vg);
+    DEFER({ nvgRestore(args.vg); });
+    if (!isEnabled()) nvgGlobalAlpha(args.vg, .38f);
     showLabel = icon < 0 || iconAndText;
     if (iconAndText) textInset = iconTextInset;
     phlooper::WarpedDropdown::draw(args);
@@ -739,9 +744,14 @@ struct ActionButton : LetteredFace {
   std::function<void()> action;
   std::function<bool()> pressed;
   std::string label() override { return caption ? caption() : text; }
+  bool isEnabled() const { return !enabled || enabled(); }
   bool isPressed() override { return pressed && pressed(); }
   void onButton(const ButtonEvent& e) override {
     if (e.button == GLFW_MOUSE_BUTTON_LEFT && e.action == GLFW_PRESS) {
+      if (!isEnabled()) {
+        e.consume(nullptr);
+        return;
+      }
       WeakPtr<widget::Widget> live = this;
       auto callback = action;
       e.consume(this);
@@ -1574,6 +1584,7 @@ struct Beekapoo : app::ModuleWidget {
     menu->addChild(createSubmenuItem(
         "Theme", panelThemeName(getModule<Module>()->panelTheme.load()),
         [this](ui::Menu* sub) {
+          sub->addChild(createMenuLabel("This module"));
           for (int choice = 0; choice < 3; ++choice)
             sub->addChild(createCheckMenuItem(
                 panelThemeName(choice), "",
@@ -1584,15 +1595,12 @@ struct Beekapoo : app::ModuleWidget {
                   getModule<Module>()->panelTheme.store(choice);
                 }));
           sub->addChild(new ui::MenuSeparator);
-          sub->addChild(createSubmenuItem(
-              "All Beekapoos", panelThemeName(preferences().defaultTheme),
-              [this](ui::Menu* all) {
-                for (int choice = 0; choice < 3; ++choice)
-                  all->addChild(createCheckMenuItem(
-                      choice ? panelThemeName(choice) : "Default (Rack)", "",
-                      [choice] { return preferences().defaultTheme == choice; },
-                      [this, choice] { setAllThemes(choice); }));
-              }));
+          sub->addChild(createMenuLabel("All Beekapoos"));
+          for (int choice = 0; choice < 3; ++choice)
+            sub->addChild(createCheckMenuItem(
+                choice ? panelThemeName(choice) : "Default (Rack)", "",
+                [choice] { return preferences().defaultTheme == choice; },
+                [this, choice] { setAllThemes(choice); }));
         }));
   }
   uint64_t namedTopology = 0;
@@ -1782,7 +1790,7 @@ struct Beekapoo : app::ModuleWidget {
   void onButton(const ButtonEvent& e) override {
     if (auto* p = frontLockParameter(e.pos)) {
       if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
-        if (e.action == GLFW_PRESS) toggleFrontLock(p->id, p->paramId);
+        if (e.action == GLFW_PRESS) toggleParameterLock(p->id, p->paramId);
         // A ModuleWidget target starts Rack's module drag, using a stale
         // drag offset because this click bypasses ModuleWidget::onButton.
         e.consume(nullptr);
@@ -1815,6 +1823,7 @@ struct Beekapoo : app::ModuleWidget {
                    bool preserveGains = true);
   Vec editHomePosition() const;
   void focusEditedMembers(app::ModuleWidget* reveal = nullptr);
+  void revealEditedModule(app::ModuleWidget* widget);
   void moveEditedMembers(bool near, bool recordHistory = true,
                          bool keepPosition = false);
   void closeEditSession();
@@ -2349,6 +2358,37 @@ struct Beekapoo : app::ModuleWidget {
         Vec(std::max(0.f, block->box.size.x - block->depth - 8),
             std::max(0.f, block->box.size.y - block->depth * .65f - 6.5f)));
   }
+  void stylePackedBlock(phlooper::WarpedBlock* block, unsigned role,
+                        bool memberBlock = false) {
+    auto* section = static_cast<PackedPanelBlock*>(block);
+    section->skin = sectionSkin(appearance, role);
+    block->shapeSeed =
+        unsigned(section->skin.seed ^ (section->skin.seed >> 32));
+    block->screwup = block == titleFrame ? 2.f : 2.6f;
+    auto inset = [&](unsigned corner) {
+      unsigned bits = block->shapeSeed + corner * 0x9e3779b9u;
+      bits ^= bits >> 16;
+      bits *= 0x7feb352du;
+      bits ^= bits >> 15;
+      return float(bits & 1023u) / 1023.f * 1.2f;
+    };
+    // Inward corner offsets vary the dimensions and slant without ever
+    // pushing the full silhouette past its fitted drawing bounds.
+    block->cornerOffsets = {Vec(inset(1), inset(2)), Vec(-inset(3), inset(4)),
+                            Vec(-inset(5), -inset(6)),
+                            Vec(inset(7), -inset(8))};
+    float topSlope = (block == titleFrame ? 1.3f : 2.f) + inset(10);
+    float bottomSlope = (block == titleFrame ? 1.3f : 2.f) + inset(11);
+    // Independent slopes on the long edges make trapezoids rather than
+    // just adding small corner noise to otherwise horizontal sections.
+    block->cornerOffsets[(block->shapeSeed & 1u) ? 0 : 1].y += topSlope;
+    block->cornerOffsets[(block->shapeSeed & 2u) ? 2 : 3].y -= bottomSlope;
+    block->depth = (memberBlock ? 2.5f : 3.6f) + inset(9);
+    if (!memberBlock && section->skin.profile <= 1) {
+      block->cornerOffsets = {};
+      block->screwup = 0;
+    }
+  }
   void finishFrames() {
     // Tile the whole face without changing the control grid. Empty space
     // belongs to the nearest section, never a separate panel backdrop.
@@ -2386,34 +2426,7 @@ struct Beekapoo : app::ModuleWidget {
     }
     unsigned role = 0;
     for (auto* block : {titleFrame, ownFrame, frame, inputFrame, outputFrame}) {
-      auto* section = static_cast<PackedPanelBlock*>(block);
-      section->skin = sectionSkin(appearance, role++);
-      block->shapeSeed =
-          unsigned(section->skin.seed ^ (section->skin.seed >> 32));
-      block->screwup = block == titleFrame ? 2.f : 2.6f;
-      auto inset = [&](unsigned corner) {
-        unsigned bits = block->shapeSeed + corner * 0x9e3779b9u;
-        bits ^= bits >> 16;
-        bits *= 0x7feb352du;
-        bits ^= bits >> 15;
-        return float(bits & 1023u) / 1023.f * 1.2f;
-      };
-      // Inward corner offsets vary the dimensions and slant without ever
-      // pushing the full silhouette past its fitted drawing bounds.
-      block->cornerOffsets = {Vec(inset(1), inset(2)), Vec(-inset(3), inset(4)),
-                              Vec(-inset(5), -inset(6)),
-                              Vec(inset(7), -inset(8))};
-      float topSlope = (block == titleFrame ? 1.3f : 2.f) + inset(10);
-      float bottomSlope = (block == titleFrame ? 1.3f : 2.f) + inset(11);
-      // Independent slopes on the long edges make trapezoids rather than
-      // just adding small corner noise to otherwise horizontal sections.
-      block->cornerOffsets[(block->shapeSeed & 1u) ? 0 : 1].y += topSlope;
-      block->cornerOffsets[(block->shapeSeed & 2u) ? 2 : 3].y -= bottomSlope;
-      block->depth = 3.6f + inset(9);
-      if (section->skin.profile <= 1) {
-        block->cornerOffsets = {};
-        block->screwup = 0;
-      }
+      stylePackedBlock(block, role++);
       if (block == ownFrame) {
         block->cornerOffsets = {};
         block->depth = 1.2f;
@@ -2783,6 +2796,13 @@ struct Beekapoo : app::ModuleWidget {
     float available = std::max(0.f, bottom - top - 10);
     auto cells =
         layoutParams(metadata, layoutWidth, available, arrangeByModule);
+    if (region && !cells.empty()) {
+      float firstControlTop = INFINITY;
+      for (const auto& cell : cells)
+        firstControlTop =
+            std::min(firstControlTop, cell.y - cell.diameter * .5f);
+      top -= std::max(0.f, firstControlTop);
+    }
     if (!region)
       frame->box = Rect(Vec(6, top),
                         Vec(contentWidth - 12, std::max(0.f, bottom - top)));
@@ -3048,6 +3068,7 @@ struct Beekapoo : app::ModuleWidget {
   void layoutControls() {
     for (auto* block : memberFrames) block->visible = false;
     for (auto& regions : groupedSections) regions.clear();
+    hoveredGroupRegion = Rect();
     refreshAppearance();
     // Editing reveals the originals without blanking the owner's live panel.
     editPreview = bool(editSession);
@@ -3801,7 +3822,7 @@ struct Beekapoo : app::ModuleWidget {
         added.push_back(w);
       }
     if (added.empty()) return;
-    if (members.empty()) {
+    if (members.empty() && !editSession) {
       groupAction(true, true, parent);
       return;
     }
@@ -3824,7 +3845,7 @@ struct Beekapoo : app::ModuleWidget {
           .insert({(in ? c->inputModule : c->outputModule)->id,
                    in ? c->inputId : c->outputId});
     }
-    closeView();
+    if (!editSession) closeView();
     bool wasExpanded = expanded;
     std::set<int64_t> addedIds;
     for (auto* registered : added) {
@@ -3889,10 +3910,12 @@ struct Beekapoo : app::ModuleWidget {
         ++it;
     }
     syncBoundaryPorts();
-    compactMembers();
-    pack();
+    if (!editSession) {
+      compactMembers();
+      pack();
+    }
     layoutControls();
-    if (wasExpanded) revealMembers(true);
+    if (wasExpanded && !editSession) revealMembers(true);
     saveGroup();
     finishAction(action, parent);
   }
@@ -3974,7 +3997,7 @@ struct Beekapoo : app::ModuleWidget {
         next = Vec(w->box.getRight() + RACK_GRID_WIDTH, w->box.pos.y);
       }
     }
-    compactMembers();
+    if (!editing) compactMembers();
     mutation.finish();
     syncBoundaryPorts();
     layoutControls();
@@ -4524,56 +4547,118 @@ struct Beekapoo : app::ModuleWidget {
   }
   void appendContextMenu(ui::Menu* menu) override {
     if (!module) return;
-    std::vector<widget::Widget*> nativeDuplicates;
-    for (auto* child : menu->children)
-      if (auto* item = dynamic_cast<ui::MenuItem*>(child))
-        if (item->text == "Duplicate" || item->text == "Delete" ||
-            item->text.find("Duplicate with cables") != std::string::npos)
-          nativeDuplicates.push_back(item);
-    for (auto* item : nativeDuplicates) {
+    // Keep Rack's item labels, shortcuts and order while routing group-aware
+    // actions through Beekapoo.
+    for (auto next = menu->children.begin(); next != menu->children.end();) {
+      auto* item = dynamic_cast<ui::MenuItem*>(*next++);
+      if (!item) continue;
+      char key = item->rightText.empty() ? 0 : item->rightText.back();
+      std::function<void()> action;
+      bool deleting = item->text == "Delete";
+      if (deleting) {
+        action = [this] { deleteGroupAction(); };
+      } else if (item->text == "Duplicate" || key == 'D') {
+        bool withCables = item->text.find("with cables") != std::string::npos ||
+                          item->rightText.find("Shift") != std::string::npos ||
+                          item->rightText.find("⇧") != std::string::npos;
+        action = [this, withCables] { duplicateAction(withCables); };
+      } else if (key == 'U') {
+        action = [this] { disconnectPanelAction(); };
+      }
+      if (!action) continue;
+      menu->addChildAbove(createMenuItem(item->text, item->rightText, action,
+                                         item->disabled, deleting),
+                          item);
       menu->removeChild(item);
       delete item;
     }
-    // Preserve Rack's own translated label and shortcut. This is its unique
-    // native U command; the SDK predates the translation helper API.
-    for (auto* child : menu->children)
-      if (auto* item = dynamic_cast<ui::MenuItem*>(child))
-        if (!item->rightText.empty() && item->rightText.back() == 'U') {
-          auto* replacement = createMenuItem(
-              item->text, item->rightText, [this] { disconnectPanelAction(); });
-          menu->addChildAbove(replacement, item);
-          menu->removeChild(item);
-          delete item;
-          break;
-        }
-    menu->addChild(
-        createMenuItem("Duplicate", "", [this] { duplicateAction(false); }));
-    menu->addChild(createMenuItem("Duplicate with cables", "",
-                                  [this] { duplicateAction(true); }));
-    menu->addChild(
-        createMenuItem("Delete", "", [this] { deleteGroupAction(); }));
-    menu->addChild(new ui::MenuSeparator);
 
+    if (!menu->children.empty()) menu->addChild(new ui::MenuSeparator);
+    menu->addChild(createMenuLabel("Subpatch"));
+    menu->addChild(
+        createMenuItem("Edit subpatch", "", [this] { editSubpatch(); }));
     renameMenu(menu);
-    themeMenu(menu);
-    for (int id : {Module::RANDOM_RANGE, Module::RANDOM_PROBABILITY,
-                   Module::WIGGLE_RANGE, Module::WIGGLE_PROBABILITY}) {
-      auto* control = new ui::Slider;
-      control->quantity = getModule<Module>()->getParamQuantity(id);
-      control->box.size = Vec(200, 24);
-      menu->addChild(control);
+    menu->addChild(
+        createMenuItem("Load subpatch…", "", [this] { loadBeekDialog(); }));
+    menu->addChild(createMenuItem(
+        "Save subpatch…", "", [this] { saveBeekDialog(); }, members.empty()));
+    menu->addChild(
+        createMenuItem("Eject subpatch", "", [this] { ejectAction(); }));
+    bool canRemove = false;
+    if (expanded)
+      for (auto* selected : homeRack->getSelected())
+        canRemove |= contains(selected->module);
+    bool canAdd = canAddSelection();
+    if (canAdd || canRemove) {
+      menu->addChild(new ui::MenuSeparator);
+      if (canAdd)
+        menu->addChild(createMenuItem("Add selected modules", "",
+                                      [this] { addSelection(); }));
+      if (canRemove)
+        menu->addChild(createMenuItem("Remove selected members", "",
+                                      [this] { removeSelection(); }));
     }
+
+    menu->addChild(new ui::MenuSeparator);
+    menu->addChild(createMenuLabel("Controls"));
+    menu->addChild(
+        createSubmenuItem("Random ranges", "", [this](ui::Menu* sub) {
+          for (int id : {Module::RANDOM_RANGE, Module::RANDOM_PROBABILITY,
+                         Module::WIGGLE_RANGE, Module::WIGGLE_PROBABILITY}) {
+            auto* slider = new ui::Slider;
+            slider->quantity = getModule<Module>()->getParamQuantity(id);
+            slider->box.size = Vec(200, 24);
+            sub->addChild(slider);
+          }
+        }));
     menu->addChild(createSubmenuItem(
         "Parameter steps", "",
         [this](ui::Menu* child) { appendSequenceMenu(child); }));
-    menu->addChild(createMenuItem(
-        "Save Beek…", "", [this] { saveBeekDialog(); }, members.empty()));
-    menu->addChild(
-        createMenuItem("Load Beek…", "", [this] { loadBeekDialog(); }));
+    if (!members.empty()) {
+      menu->addChild(
+          createSubmenuItem("Expose port", "", [this](ui::Menu* sub) {
+            for (const auto& member : members)
+              if (auto* w = find(member.id)) {
+                sub->addChild(createSubmenuItem(
+                    w->model->name, "", [this, w](ui::Menu* list) {
+                      for (auto* port : w->getPorts()) {
+                        std::string label = port->type == engine::Port::INPUT
+                                                ? "In: "
+                                                : "Out: ";
+                        label += port->getPortInfo()->getName();
+                        int64_t id = w->module->id;
+                        int index = port->portId;
+                        bool input = port->type == engine::Port::INPUT;
+                        list->addChild(
+                            createMenuItem(label, "", [this, id, index, input] {
+                              exposePortAction(id, index, input);
+                            }));
+                      }
+                    }));
+              }
+          }));
+      menu->addChild(
+          createSubmenuItem("Expose parameter", "", [this](ui::Menu* sub) {
+            for (const auto& member : members)
+              if (auto* w = find(member.id)) {
+                sub->addChild(createSubmenuItem(
+                    w->model->name, "", [this, w](ui::Menu* list) {
+                      for (int i = 0; i < int(w->module->params.size()); ++i) {
+                        auto* q = w->module->getParamQuantity(i);
+                        if (!q) continue;
+                        int64_t id = w->module->id;
+                        list->addChild(createMenuItem(
+                            q->getLabel(), "",
+                            [this, id, i] { exposeParameterAction(id, i); }));
+                      }
+                    }));
+              }
+          }));
+    }
+
     menu->addChild(new ui::MenuSeparator);
-    menu->addChild(
-        createMenuItem("Edit subpatch", "", [this] { editSubpatch(); }));
-    menu->addChild(new OutsideFadeSlider);
+    menu->addChild(createMenuLabel("View"));
+    themeMenu(menu);
     menu->addChild(
         createSubmenuItem("Panel arrangement", "", [this](ui::Menu* sub) {
           const char* labels[] = {"By control type", "Parameters by module",
@@ -4594,54 +4679,9 @@ struct Beekapoo : app::ModuleWidget {
                   finishAction(action);
                 }));
         }));
-    if (members.empty())
-      menu->addChild(createMenuItem("Abstract selected modules", "",
-                                    [this] { groupAction(true, true); }));
-    menu->addChild(
-        createMenuItem("Eject subpatch", "", [this] { ejectAction(); }));
-    menu->addChild(createMenuItem(
-        "Add selected modules", "", [this] { addSelection(); },
-        members.empty()));
-    menu->addChild(createMenuItem(
-        "Remove selected members", "", [this] { removeSelection(); },
-        !expanded));
-    menu->addChild(createSubmenuItem("Expose port", "", [this](ui::Menu* sub) {
-      for (const auto& member : members)
-        if (auto* w = find(member.id)) {
-          sub->addChild(
-              createSubmenuItem(w->model->name, "", [this, w](ui::Menu* list) {
-                for (auto* port : w->getPorts()) {
-                  std::string label =
-                      port->type == engine::Port::INPUT ? "In: " : "Out: ";
-                  label += port->getPortInfo()->getName();
-                  int64_t id = w->module->id;
-                  int index = port->portId;
-                  bool input = port->type == engine::Port::INPUT;
-                  list->addChild(
-                      createMenuItem(label, "", [this, id, index, input] {
-                        exposePortAction(id, index, input);
-                      }));
-                }
-              }));
-        }
+    menu->addChild(createSubmenuItem("Edit view", "", [](ui::Menu* sub) {
+      sub->addChild(new OutsideFadeSlider);
     }));
-    menu->addChild(
-        createSubmenuItem("Expose parameter", "", [this](ui::Menu* sub) {
-          for (const auto& member : members)
-            if (auto* w = find(member.id)) {
-              sub->addChild(createSubmenuItem(
-                  w->model->name, "", [this, w](ui::Menu* list) {
-                    for (int i = 0; i < int(w->module->params.size()); ++i) {
-                      auto* q = w->module->getParamQuantity(i);
-                      if (!q) continue;
-                      int64_t id = w->module->id;
-                      list->addChild(createMenuItem(
-                          q->getLabel(), "",
-                          [this, id, i] { exposeParameterAction(id, i); }));
-                    }
-                  }));
-            }
-        }));
   }
 };
 // Closest collision-free placement of a complete rectangular subpatch. Sweep
@@ -4769,35 +4809,31 @@ void Beekapoo::ejectAction(history::ComplexAction* parentAction,
   homeRack->removeModule(this);
   delete this;
 }
-void GroupHistory::undo() {
+void GroupHistory::apply(bool forward) {
+  auto* rack = APP->scene->rack;
+  auto* scroll = APP->scene->rackScroll;
+  auto* group = dynamic_cast<Beekapoo*>(rack->getModule(moduleId));
+  bool editing = group && group->editSession;
+  Vec offset = scroll->getGridOffset();
+  float zoom = scroll->getZoom();
   CableMutation mutation;
-  history::ModuleChange::undo();
-  if (auto* group =
-          dynamic_cast<Beekapoo*>(APP->scene->rack->getModule(moduleId)))
-    group->step();
-  before.restore();
+  if (forward)
+    history::ModuleChange::redo();
+  else
+    history::ModuleChange::undo();
+  if (group) group->step();
+  (forward ? after : before).restore();
   mutation.finish();
   reconcileBeekCables();
-  if (auto* group =
-          dynamic_cast<Beekapoo*>(APP->scene->rack->getModule(moduleId))) {
-    group->resetNameTopology();
+  if (!group) return;
+  group->resetNameTopology();
+  if (editing && group->editSession) {
+    scroll->setZoom(zoom);
+    scroll->setGridOffset(offset);
+    if (forward && revealOnRedo >= 0)
+      group->revealEditedModule(group->find(revealOnRedo));
+  } else {
     group->focusEditedMembers();
-  }
-}
-void GroupHistory::redo() {
-  CableMutation mutation;
-  history::ModuleChange::redo();
-  if (auto* group =
-          dynamic_cast<Beekapoo*>(APP->scene->rack->getModule(moduleId)))
-    group->step();
-  after.restore();
-  mutation.finish();
-  reconcileBeekCables();
-  if (auto* group =
-          dynamic_cast<Beekapoo*>(APP->scene->rack->getModule(moduleId))) {
-    group->resetNameTopology();
-    group->focusEditedMembers(revealOnRedo >= 0 ? group->find(revealOnRedo)
-                                                : nullptr);
   }
 }
 void TopologyHistory::resetName() {

@@ -129,8 +129,8 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
   std::set<int64_t> importedAttenuated;
   std::map<int64_t, std::set<int64_t>> sharedIncoming;
   std::vector<app::ModuleWidget*> created;
-  std::vector<app::CableWidget*> wires;
-  std::vector<engine::Module*> staged;
+  std::vector<WeakPtr<app::CableWidget>> wires;
+  std::vector<std::unique_ptr<engine::Module>> staged;
   std::vector<std::string> stagedStorage;
   std::vector<history::Action*> history;
   auto* state = APP->history;
@@ -197,6 +197,7 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
     }
   }
   auto* remapped = json_deep_copy(root);
+  DEFER({ json_decref(remapped); });
   json_object_del(remapped, "contents");
   saveGroup();
   auto* previousState = preset ? json_incref(preset->oldModuleJ) : toJson();
@@ -235,7 +236,7 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
       auto* model = plugin::modelFromJson(item);
       int64_t old = json_integer_value(json_object_get(item, "sourceId"));
       auto* m = model->createModule();
-      staged.push_back(m);
+      staged.emplace_back(m);
       do {
         m->id = random::u64() % (1ull << 53);
       } while (APP->engine->getModule(m->id) ||
@@ -283,14 +284,17 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
       }
       // Like Rack's patch loader, restore state and storage before onAdd.
       // In particular Phlooper reads its WAV files during onAdd, not later.
-      auto* m = staged[i];
+      auto* m = staged[i].get();
       APP->engine->moduleFromJson(m, copy);
       APP->engine->addModule(m);
-      auto* w = m->model->createModuleWidget(m);
+      std::unique_ptr<app::ModuleWidget> widget(
+          m->model->createModuleWidget(m));
+      staged[i].release();
+      auto* w = widget.get();
       w->box.pos = parkingPosition();
       homeRack->addModule(w);
+      widget.release();
       created.push_back(w);
-      staged[i] = nullptr;
       auto* action = new history::ModuleAdd;
       action->setModule(w);
       history.push_back(action);
@@ -491,8 +495,8 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
                 expose(w, port);
       saveGroup();
     }
-    json_decref(remapped);
     auto* current = module->toJson();
+    DEFER({ json_decref(current); });
     if (preset) {
       auto* transaction = new ContainedPresetHistory(preset);
       // Successful restore released the former group. Remove those originals
@@ -551,8 +555,9 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
       if (replacement && editSession) moveEditedMembers(false, false, true);
       if (!boundaries.empty() || (replacement && editSession)) {
         saveGroup();
+        auto* updated = module->toJson();
         json_decref(current);
-        current = module->toJson();
+        current = updated;
       }
       transaction->added.actions.swap(history);
       json_decref(preset->newModuleJ);
@@ -566,28 +571,25 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
       attachContainedHistory(state->actions[state->actionIndex - 1], module->id,
                              history, current);
     }
-    json_decref(current);
     for (auto* action : history) delete action;
     return true;
   } catch (const std::exception& e) {
     WARN("Beekapoo import: %s", e.what());
     if (committing) endAbstraction();
-    for (auto* cw : wires) {
-      homeRack->removeCable(cw);
-      delete cw;
-    }
+    for (auto& wire : wires)
+      if (auto* cw = wire.get()) {
+        homeRack->removeCable(cw);
+        delete cw;
+      }
     for (auto* w : created) {
       homeRack->removeModule(w);
       delete w;
     }
-    for (auto* m : staged)
-      if (m) {
-        if (APP->engine->getModule(m->id) == m) APP->engine->removeModule(m);
-        delete m;
-      }
+    for (auto& m : staged)
+      if (m && APP->engine->getModule(m->id) == m.get())
+        APP->engine->removeModule(m.get());
     for (const auto& path : stagedStorage) system::removeRecursively(path);
     for (auto* action : history) delete action;
-    json_decref(remapped);
     // Restore both the host and its original group immediately. A failed
     // replacement must not release its members or leave changed host knobs.
     fromJson(previousState);

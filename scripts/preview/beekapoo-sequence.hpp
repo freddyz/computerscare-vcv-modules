@@ -14,6 +14,14 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   auto select=[&](int step){owner->selectSequenceStep(step);m->process({});};
   require(owner->sequence.steps.size()==1&&!m->clockEnabled&&!m->scanEnabled,"One initial step, Clock/Scan Off");
   require(saved(0,1)==-99,"Momentaries excluded");
+  for (int index : {1, 2, 4, 6}) {
+    require(!owner->sequenceButtons[index]->isEnabled(), "Single-step transport action must be disabled");
+    owner->sequenceButtons[index]->action();
+  }
+  require(!m->manualClocks && !m->manualResets && saved(0,0)==.25f &&
+              owner->sequenceButtons[3]->isEnabled(),
+          "Disabled transport actions must do nothing while Capture New stays enabled");
+
   child->params[0].setValue(.5f);owner->refreshSequenceModified();
   require(owner->sequenceModified&&owner->sequenceStatus()=="1/1 •","Unsaved live edits show modified marker");
   require(owner->sequenceButtons[3]->modified()&&owner->sequenceButtons[4]->modified(),"Capture and Update both mark unsaved changes");
@@ -128,6 +136,13 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   owner->requestedWidth=330;m->panelTheme=1;owner->layoutControls();owner->step();
   child->params[0].setValue(.42f);owner->refreshSequenceModified();render("/snapshots-modified-light.png");
   owner->appendSequenceStep();child->params[0].setValue(1.2f);owner->appendSequenceStep();owner->exposeParameter(child->id,3);owner->exposeParameter(child->id,6);owner->requestedWidth=285;m->panelTheme=2;owner->layoutControls();owner->step();owner->refreshSequenceModified();render("/snapshots-captured-dark.png");
+  auto* next = owner->sequenceButtons[1];
+  require(next->isEnabled() && !next->isPressed(), "Next must start raised with several steps");
+  APP->event->setDraggedWidget(next, GLFW_MOUSE_BUTTON_LEFT);
+  require(next->isPressed(), "Transport button must recess while held");
+  render("/transport-next-pressed.png");
+  APP->event->setDraggedWidget(nullptr, GLFW_MOUSE_BUTTON_LEFT);
+  require(!next->isPressed(), "Momentary transport button must rise on release");
   child->params[0].setValue(.91f);owner->refreshSequenceModified();
   owner->showStepSelector();ui::Menu* stepMenu=nullptr;ui::MenuOverlay* stepOverlay=nullptr;
   for(auto* w:APP->scene->children)if(auto* overlay=dynamic_cast<ui::MenuOverlay*>(w))

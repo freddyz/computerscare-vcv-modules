@@ -286,18 +286,29 @@ void appendSequenceMenu(ui::Menu* menu) {
       },
       sequence.steps.size() <= 1));
   menu->addChild(new ui::MenuSeparator);
-  menu->addChild(createMenuItem("Advance", "Actions CV ch 7", [live] {
-    if (live) live->getModule<Module>()->manualClocks.fetch_add(1);
-  }));
-  menu->addChild(createMenuItem("Reset", "Actions CV ch 8", [live] {
-    if (live) live->getModule<Module>()->manualResets.fetch_add(1);
-  }));
+  menu->addChild(createMenuItem(
+      "Advance", "Actions CV ch 7",
+      [live] {
+        if (live && live->sequence.steps.size() > 1)
+          live->getModule<Module>()->manualClocks.fetch_add(1);
+      },
+      sequence.steps.size() <= 1));
+  menu->addChild(createMenuItem(
+      "Reset", "Actions CV ch 8",
+      [live] {
+        if (live && live->sequence.steps.size() > 1)
+          live->getModule<Module>()->manualResets.fetch_add(1);
+      },
+      sequence.steps.size() <= 1));
   menu->addChild(createMenuItem("Capture New", "", [live] {
     if (live) live->appendSequenceStep();
   }));
-  menu->addChild(createMenuItem("Update current step", "", [live] {
-    if (live) live->updateSequenceStep();
-  }));
+  menu->addChild(createMenuItem(
+      "Update current step", "",
+      [live] {
+        if (live && live->sequence.steps.size() > 1) live->updateSequenceStep();
+      },
+      sequence.steps.size() <= 1));
   menu->addChild(createMenuItem("Recall current step", "", [live] {
     if (live) live->recallSequenceStep();
   }));
@@ -330,12 +341,18 @@ void createSequenceControls(Module* m) {
     };
     b->configure(18, 18, 1.1f, .8f, .4f, 1900 + i);
     b->textSize = 8;
-    b->pressed = [this, i] {
-      return i == 0 && module && getModule<Module>()->clockEnabled.load();
+    bool needsMultipleSteps = i == 1 || i == 2 || i == 4 || i == 6;
+    b->enabled = [this, needsMultipleSteps] {
+      return !module || !needsMultipleSteps || sequence.steps.size() > 1;
     };
-    b->action = [this, i] {
+    b->pressed = [this, b, i] {
+      return b->isEnabled() &&
+             (APP->event->getDraggedWidget() == b ||
+              (i == 0 && module && getModule<Module>()->clockEnabled.load()));
+    };
+    b->action = [this, b, i] {
       auto* m = getModule<Module>();
-      if (!m) return;
+      if (!m || !b->isEnabled()) return;
       if (i == 0) {
         m->clockEnabled.store(!m->clockEnabled.load());
         saveGroup();
