@@ -146,6 +146,35 @@ void testBeekImportReview(const std::string& output,float scale,Add add,Require 
   require(!makeChoice(saved, savedPath) && receiver->loadBeek(savedPath),
           "A standalone Beek must load without asking which modules to import");
   renderPanel("import-standalone-beek.png");
+
+  auto* broken = json_deep_copy(saved.root);
+  auto childId = json_int_t(receiver->members.front().id);
+  for (const auto& entry : saved.modules)
+    if (entry.first != saved.beeks.front()) childId = entry.first;
+  json_array_append_new(json_object_get(broken, "cables"),
+                        json_pack("{s:I,s:I,s:i,s:I,s:i}",
+                                  "id", json_int_t(900004),
+                                  "outputModuleId", childId, "outputId", 0,
+                                  "inputModuleId", childId, "inputId", 99999));
+  auto brokenPath = output + "/invalid-import-port.vcvs";
+  json_dump_file(broken, brokenPath.c_str(), 0);
+  json_decref(broken);
+  auto* rack = APP->scene->rack;
+  require(rack->requestModulePos(receiver, receiver->box.pos),
+          "Rollback fixture must have a non-colliding Beek position");
+  auto* before = receiver->toJson();
+  auto moduleIds = APP->engine->getModuleIds();
+  auto cableIds = APP->engine->getCableIds();
+  require(!receiver->loadBeek(brokenPath),
+          "Invalid port must fail during module import");
+  auto* after = receiver->toJson();
+  require(json_equal(before, after) &&
+              moduleIds == APP->engine->getModuleIds() &&
+              cableIds == APP->engine->getCableIds(),
+          "Failed import must restore host state, expander links and cables");
+  json_decref(before);
+  json_decref(after);
+
   auto* loose = source->toJson();
   int64_t looseId = 0;
   while (saved.modules.count(looseId)) ++looseId;
@@ -387,7 +416,7 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
     if(failure==6)json_object_set_new(cable,"inputId",json_integer(4294967296LL));
     json_array_append_new(json_object_get(root,"cables"),cable);
     auto broken=output+"/invalid-endpoint.vcvs";json_dump_file(root,broken.c_str(),JSON_INDENT(2));json_decref(root);
-    rack->updateExpanders();
+    rack->requestModulePos(receiver, receiver->box.pos);
     auto before=receiver->toJson();auto ids=APP->engine->getModuleIds();auto wires=APP->engine->getCableIds();
     bool failed=false;try{failed=!receiver->loadBeek(broken,secondId);}catch(const Exception&){failed=true;}
     auto after=receiver->toJson();

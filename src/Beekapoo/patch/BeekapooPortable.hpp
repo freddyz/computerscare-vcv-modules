@@ -569,9 +569,11 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
         endAbstraction();
       json_decref(saved);
     }
-    // Restoring a group briefly reveals its children. Discard the neighbor
-    // links computed for that temporary layout after they are hidden again.
-    homeRack->updateExpanders();
+    // Ask Rack to refresh expander neighbors at the restored positions.
+    // A request at an existing position either refreshes them or does nothing.
+    if (!homeRack->requestModulePos(this, box.pos))
+      for (auto* w : homeRack->getModules())
+        if (w != this && homeRack->requestModulePos(w, w->box.pos)) break;
     status = "Could not restore contained modules: " + std::string(e.what());
     if (preset && !replacement) {
       json_decref(preset->newModuleJ);
