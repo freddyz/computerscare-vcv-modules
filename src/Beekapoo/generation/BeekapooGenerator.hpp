@@ -207,6 +207,24 @@ bool Beekapoo::regeneratePatch() {
   }
   generationError.clear();
   DEFER({ json_decref(root); });
+  if (editSession) {
+    Vec origin(INFINITY, INFINITY);
+    for (const auto& member : members)
+      if (auto* w = member.widget.get()) {
+        origin.x = std::min(origin.x, w->box.pos.x);
+        origin.y = std::min(origin.y, w->box.pos.y);
+      }
+    if (!origin.isFinite())
+      origin = box.getTopRight() + Vec(RACK_GRID_WIDTH, 0);
+    auto* layout = json_object_get(root, "members");
+    for (size_t i = 0; i < json_array_size(layout); ++i) {
+      auto* item = json_array_get(layout, i);
+      auto x = json_number_value(json_object_get(item, "x")) + origin.x;
+      auto y = json_number_value(json_object_get(item, "y")) + origin.y;
+      json_object_set_new(item, "x", json_real(x));
+      json_object_set_new(item, "y", json_real(y));
+    }
+  }
   if (reconcileCablePresentation()) saveGroup();
   auto* change = new history::ModuleChange;
   change->name = "generate new subpatch";

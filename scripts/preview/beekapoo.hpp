@@ -297,6 +297,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     auto* w=model->createModuleWidget(m);w->box.pos=pos;rack->addModule(w);return w;
   };
   if(std::getenv("BEEKAPOO_IMPORT_REVIEW")){testBeekImportReview(output,scale,add,require,gainModel);return;}
+  if(std::getenv("BEEKAPOO_EDIT_PANEL")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_FILES")){testBeekPatchFiles(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_ACTIONS_TOOLTIP")){testBeekActionsTooltip(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_KEYBOARD")){testBeekKeyboard(output,scale,add,require,gainModel);return;}
@@ -1167,7 +1168,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   auto* editingState=realHost->module->dataToJson();realHost->module->dataFromJson(editingState);json_decref(editingState);realHost->step();
   session=dynamic_cast<beekapoo::RackEditSession*>(realHost->editSession.get());
   require(session && rack->getModule(realAId)==realA && rack->getModule(joinedId)==joined,"Reloading an editing state must resume with original native widgets");
-  session->panelButton->action();session->step();require(!session->showPanel && !session->preview->visible && realHost->controls->visible,"Floating preview must be optional without hiding the actual Beekapoo panel");session->panelButton->action();
+  session->panelButton->action();session->step();require(!session->showPanel && realHost->controls->visible,"Panel off must keep the Beekapoo controls available in the main patch");session->panelButton->action();
   session->exposeMode=true;
   APP->scene->box.size=Vec(1000,720);APP->scene->rackScroll->box.size=Vec(1000,690);
   APP->scene->rackScroll->step();session->step();
@@ -1418,7 +1419,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   require(group->controls->visible && !group->parameters.empty(),"Near editing must retain the owner's mapped control layer");
   for(auto& p:group->parameters)require(p.knob->visible,"Mapped parameters must remain drawn on Beekapoo itself in Near edit mode");
   realSession->panelButton->action();
-  require(!realSession->showPanel && group->controls->visible && group->frame->visible,"Hiding the floating preview must not hide the actual panel controls or their frame");
+  require(!realSession->showPanel && group->controls->visible && group->frame->visible,"Undocking must preserve the panel controls and frame");
   realSession->panelButton->action();
   {
     auto* parent=group->parent;auto position=group->box.pos;parent->removeChild(group);group->box.pos=Vec();
@@ -1478,7 +1479,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   if(realSession->showPanel)realSession->panelButton->action();
   realSession->finish(true);group->editSubpatch();
   realSession=static_cast<beekapoo::RackEditSession*>(group->editSession.get());realSession->step();
-  require(!realSession->showPanel&&!realSession->preview->visible,"Real subpatch reopens with Panel still off");
+  require(!realSession->showPanel,"Real subpatch reopens with Panel still off");
   capture(APP->scene,output+"/edit-panel-off-reopened.png",scale,false);
   realSession->exposeMode=true;
   require(!realSession->highlights.empty(),"Expose must install native-module background highlight layers");
@@ -1863,8 +1864,9 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     }
     auto* scroll=APP->scene->rackScroll;
     Vec topLeft=scroll->getGridOffset()*RACK_GRID_SIZE+RACK_OFFSET;
-    Vec screenCenter=(bounds.getCenter()-topLeft)*scroll->getZoom();
     auto* editing=static_cast<beekapoo::RackEditSession*>(jointHost->editSession.get());
+    if(editing->showPanel)bounds=bounds.expand(jointHost->box);
+    Vec screenCenter=(bounds.getCenter()-topLeft)*scroll->getZoom();
     Vec expected(scroll->box.size.x*.5f,(scroll->box.size.y+editing->toolbarHeight)*.5f);
     require((screenCenter-expected).norm()<1.f,"Edit and Near/Far must center the complete subpatch below the toolbar");
   };
@@ -1913,6 +1915,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   APP->history->undo();jointHost->step();
   joint=static_cast<beekapoo::RackEditSession*>(jointHost->editSession.get());
   require(joint && jointA->box.pos.y>=4*RACK_GRID_HEIGHT,"Near Undo must restore the previous position and keep editing");
+  joint->panelButton->action();
   auto* leftBlock=add(gainModel,jointHost->box.pos-Vec(6000,0));
   leftBlock->box.size=Vec(6000,2*RACK_GRID_HEIGHT);
   auto* rightBlock=add(gainModel,Vec(jointHost->box.getRight(),jointHost->box.pos.y));
@@ -1925,6 +1928,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   require(jointA->box.pos.y>=jointHost->box.getBottom() && jointA->box.pos.x==jointHost->box.pos.x,"Near must use space below when the other sides are occupied");
   require(jointB->box.pos-jointA->box.pos==relativeB && jointC->box.pos-jointA->box.pos==relativeC,"Vertical Near placement must preserve the group's arrangement");
   for(auto* blocker:{leftBlock,rightBlock,aboveBlock}) {rack->removeModule(blocker);delete blocker;}
+  joint->panelButton->action();
   joint->farButton->action();
   requireCentered();
   require(jointB->box.pos-jointA->box.pos==relativeB && jointC->box.pos-jointA->box.pos==relativeC,"Far must preserve the group's relative arrangement");
@@ -1934,18 +1938,18 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   joint=static_cast<beekapoo::RackEditSession*>(jointHost->editSession.get());
   for(auto& member:jointHost->members)require(member.widget->box.pos==kept.at(member.id),"Reopening must retain the native subpatch layout");
   require(!jointHost->captureNewModules,"New-module destination must persist across editing sessions");
-  require(joint->showPanel,"New modules show the floating Panel by default");
+  require(joint->showPanel,"New Beeks dock their Panel by default");
   for(bool visible:{false,true}) {
     if(joint->showPanel!=visible)joint->panelButton->action();
     joint->done->action();jointHost->editSubpatch();
     joint=static_cast<beekapoo::RackEditSession*>(jointHost->editSession.get());joint->step();
-    require(joint->showPanel==visible&&joint->preview->visible==visible&&joint->panelButton->pressed()==visible,"Panel preference survives Done and reopening Edit");
+    require(joint->showPanel==visible&&joint->panelButton->pressed()==visible,"Panel preference survives Done and reopening Edit");
     joint->done->action();
     auto* m=jointHost->getModule<beekapoo::Module>();auto* saved=m->dataToJson();
     require(json_is_true(json_object_get(saved,"showEditPanel"))==visible,"Panel preference is saved even outside Edit");
     m->showEditPanel=!visible;m->dataFromJson(saved);json_decref(saved);jointHost->step();jointHost->editSubpatch();
     joint=static_cast<beekapoo::RackEditSession*>(jointHost->editSession.get());joint->step();
-    require(joint->showPanel==visible&&joint->preview->visible==visible,"Panel preference survives patch state reload");
+    require(joint->showPanel==visible,"Panel preference survives patch state reload");
   }
   {
     beekapoo::Module fresh;require(fresh.showEditPanel,"Panel preference is per Beek and defaults on");

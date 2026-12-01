@@ -439,6 +439,12 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
     json_object_del(remapped, "editing");
     json_object_set_new(remapped, "owner", json_integer(module->id));
     json_object_set_new(remapped, "expanded", json_false());
+    if (replacement)
+      if (auto* editing = editSessionState()) {
+        json_object_set_new(remapped, "editing", editing);
+        json_object_set_new(remapped, "expanded", json_true());
+        json_object_set_new(remapped, "hasEditPlacement", json_true());
+      }
     committing = true;
     restore(remapped);
     if (importDefaults) {
@@ -520,7 +526,8 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
         addition->setCable(cw);
         history.push_back(addition);
       }
-      if (!boundaries.empty()) {
+      if (replacement && editSession) moveEditedMembers(false, false, true);
+      if (!boundaries.empty() || (replacement && editSession)) {
         saveGroup();
         json_decref(current);
         current = module->toJson();

@@ -14,7 +14,9 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
     auto* scroll=APP->scene->rackScroll;
     auto* session=static_cast<beekapoo::RackEditSession*>(owner->editSession.get());
     Vec topLeft=scroll->getGridOffset()*RACK_GRID_SIZE+RACK_OFFSET;
-    Vec actual=(bounds(owner,true).getCenter()-topLeft)*scroll->getZoom();
+    Rect region = bounds(owner, true);
+    if (session->showPanel) region = region.expand(owner->box);
+    Vec actual=(region.getCenter()-topLeft)*scroll->getZoom();
     Vec expected(scroll->box.size.x*.5f,(scroll->box.size.y+session->toolbarHeight)*.5f);
     if(!((actual-expected).norm()<1.f))std::fprintf(stderr,"Center actual %.1f %.1f expected %.1f %.1f bounds %.1f %.1f / %.1f %.1f zoom %.2f offset %.1f %.1f\n",actual.x,actual.y,expected.x,expected.y,bounds(owner,true).pos.x,bounds(owner,true).pos.y,bounds(owner,true).size.x,bounds(owner,true).size.y,scroll->getZoom(),topLeft.x,topLeft.y);
     require((actual-expected).norm()<1.f,"Edit must center actual members, not an empty gap");
@@ -49,6 +51,57 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
   APP->scene->box.size=Vec(1200,740);APP->scene->rackScroll->box=Rect(Vec(0,30),Vec(1200,710));
   auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,RACK_OFFSET+Vec(600,0)));
   require(owner->generateDefaultPatch(4),"Placement test needs a real generated patch");
+  owner->requestedWidth = 240;
+  owner->layoutControls();
+  const Vec home = owner->box.pos;
+  owner->editSubpatch();
+  auto session = [&] {
+    return static_cast<beekapoo::RackEditSession*>(owner->editSession.get());
+  };
+  auto docked = [&] {
+    auto* edit = session();
+    require(edit && owner->parent == rack->getModuleContainer() &&
+                owner->box.pos == edit->panelPosition(edit->firstMember()),
+            "The real panel must be immediately left of the first member");
+  };
+  docked();
+  session()->panelButton->action();
+  require(owner->box.pos == home, "Panel off must return the panel home");
+  session()->panelButton->action();
+  docked();
+  auto* events = APP->event;
+  auto* oldRoot = events->rootWidget;
+  events->rootWidget = APP->scene;
+  auto positionViewport = [&] {
+    auto* scroll = APP->scene->rackScroll;
+    // Apply the scroll transform without querying a native GLFW window.
+    scroll->container->box.pos = scroll->offset.neg().round();
+    scroll->zoomWidget->box = Rect(Vec(), rack->box.size * scroll->getZoom());
+    rack->box.pos = Vec();
+    session()->step();
+  };
+  auto clickPanel = [&](widget::Widget* button) {
+    positionViewport();
+    Vec point = button->getAbsoluteOffset(button->box.size * .5f);
+    require(button->visible &&
+                events->handleButton(point, GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS, 0),
+            "Rack must dispatch the click to the live panel");
+    events->handleButton(point, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE, 0);
+  };
+  auto history = APP->history->actionIndex;
+  clickPanel(owner->actionButtons[1]);
+  require(APP->history->actionIndex > history && session(),
+          "Randomize from the panel must run and leave Edit open");
+  auto oldMembers = APP->engine->getModuleIds();
+  clickPanel(owner->regenerateButton);
+  require(APP->engine->getModuleIds() != oldMembers,
+          "Generate from the panel must replace the subpatch");
+  docked();
+  positionViewport();
+  capture(APP->scene, output + "/live-panel-edit.png", scale, false);
+  events->rootWidget = oldRoot;
+  session()->finish(true);
+  require(owner->box.pos == home, "Done must restore the panel's original position");
   // Collapsing must not use the visible panel as a sibling anchor. Its view
   // can have a different parent while the actual modules stay in Rack.
   for(bool escape:{false,true}) {

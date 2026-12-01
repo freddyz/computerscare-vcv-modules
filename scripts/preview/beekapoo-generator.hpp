@@ -106,6 +106,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     plugin::Plugin* plugin;void* library;
     ~Cleanup(){APP->scene->rack->clear();APP->history->clear();plugin::plugins.erase(std::find(plugin::plugins.begin(),plugin::plugins.end(),plugin));delete plugin;dlclose(library);}
   } cleanup{fundamental,library};
+  if(std::getenv("BEEKAPOO_EDIT_PANEL")){testBeekPlacement(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_CUSTOM_LABELS")){testBeekCustomLabels(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_DEFINITION_EXAMPLES")){renderBeekDefinitionExamples(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_SEQUENCE_PATCH")){testBeekSavedSequence(output,scale,require);return;}

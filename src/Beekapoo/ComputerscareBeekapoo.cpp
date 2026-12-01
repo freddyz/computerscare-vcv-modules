@@ -1812,6 +1812,7 @@ struct Beekapoo : app::ModuleWidget {
   void editSubpatch();
   void ejectAction(history::ComplexAction* parent = nullptr,
                    bool preserveGains = true);
+  Vec editHomePosition() const;
   void focusEditedMembers();
   void moveEditedMembers(bool near, bool recordHistory = true,
                          bool keepPosition = false);
@@ -3038,7 +3039,8 @@ struct Beekapoo : app::ModuleWidget {
     finishFrames();
     layoutPortControls(inputs, inputFrame, inputCols, false, names);
     layoutPortControls(outputs, outputFrame, outputCols, true, names);
-    if (changed && !ejecting && parent == homeRack->getModuleContainer())
+    if (changed && !ejecting && !editSession &&
+        parent == homeRack->getModuleContainer())
       homeRack->setModulePosForce(this, box.pos);
   }
 #include "Beekapoo/panel/BeekapooPanelGroups.hpp"
@@ -3047,7 +3049,6 @@ struct Beekapoo : app::ModuleWidget {
     for (auto& regions : groupedSections) regions.clear();
     refreshAppearance();
     // Editing reveals the originals without blanking the owner's live panel.
-    // The optional floating preview is independent of this Rack presentation.
     editPreview = bool(editSession);
     controls->visible = !expanded || editPreview;
     std::vector<widget::Widget*> items[3];
@@ -3164,7 +3165,8 @@ struct Beekapoo : app::ModuleWidget {
                        names);
     layoutPortControls(items[2], outputFrame, responsive.outputColumns, true,
                        names);
-    if (changed && !ejecting && parent == homeRack->getModuleContainer())
+    if (changed && !ejecting && !editSession &&
+        parent == homeRack->getModuleContainer())
       homeRack->setModulePosForce(this, box.pos);
   }
   void exposeParameter(int64_t id, int index) {
@@ -3962,7 +3964,7 @@ struct Beekapoo : app::ModuleWidget {
     if (editing) {
       // Release into the main patch near the container, outside the editing
       // area. Let Rack find free grid positions without pushing other modules.
-      Vec next = box.pos + Vec(box.size.x + RACK_GRID_WIDTH, 0);
+      Vec next = editHomePosition() + Vec(box.size.x + RACK_GRID_WIDTH, 0);
       for (auto* w : released) {
         homeRack->setModulePosNearest(w, next);
         next = Vec(w->box.getRight() + RACK_GRID_WIDTH, w->box.pos.y);

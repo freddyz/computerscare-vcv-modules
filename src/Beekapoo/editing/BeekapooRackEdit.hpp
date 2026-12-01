@@ -17,41 +17,9 @@ struct RackEditHighlight : widget::TransparentWidget {
   WeakPtr<app::ModuleWidget> sourceModule;
   void draw(const DrawArgs& args) override;
 };
-struct RackEditPreview : widget::OpaqueWidget {
-  WeakPtr<Beekapoo> owner;
-  void draw(const DrawArgs& args) override {
-    if (!owner) return;
-    nvgSave(args.vg);
-    float scale = std::min(box.size.x / owner->box.size.x,
-                           box.size.y / owner->box.size.y);
-    nvgScale(args.vg, scale, scale);
-    bool visible = owner->controls->visible, expanded = owner->expanded;
-    owner->controls->visible = true;
-    owner->expanded = false;
-    DrawArgs local = args;
-    local.clipBox = Rect(args.clipBox.pos / scale, args.clipBox.size / scale);
-    // This is a second drawing of live widgets at a different scale. Draw
-    // their artwork directly instead of reusing/mutating Rack's cached images.
-    std::vector<std::pair<widget::FramebufferWidget*, bool>> caches;
-    std::function<void(widget::Widget*)> bypassCaches = [&](widget::Widget* w) {
-      if (auto* fb = dynamic_cast<widget::FramebufferWidget*>(w)) {
-        caches.emplace_back(fb, fb->bypassed);
-        fb->bypassed = true;
-      }
-      for (auto* child : w->children) bypassCaches(child);
-    };
-    bypassCaches(owner.get());
-    owner->draw(local);
-    owner->drawLayer(local, 1);
-    for (auto& cache : caches) cache.first->bypassed = cache.second;
-    owner->expanded = expanded;
-    owner->controls->visible = visible;
-    nvgRestore(args.vg);
-  }
-};
 struct RackEditSession : widget::Widget {
   WeakPtr<Beekapoo> owner;
-  Vec previousOffset;
+  Vec previousOffset, previousPanelPosition;
   float previousZoom;
   RackLayoutSnapshot previousSelection;
   std::set<int64_t> known, admitted;
@@ -81,9 +49,9 @@ struct RackEditSession : widget::Widget {
   ActionButton *done, *exposeButton, *panelButton, *removeButton,
       *newModulesButton, *nearButton, *farButton, *membersButton,
       *randomLockButton, *optionsButton, *setsButton, *sequenceButton;
-  RackEditPreview* preview;
   std::vector<WeakPtr<RackEditHighlight>> highlights;
-  explicit RackEditSession(Beekapoo* group) : owner(group) {
+  explicit RackEditSession(Beekapoo* group)
+      : owner(group), previousPanelPosition(group->box.pos) {
     showMembers = group->markMembers;
     if (auto* m = group->getModule<Module>())
       showPanel = m->showEditPanel.load();
@@ -152,8 +120,8 @@ struct RackEditSession : widget::Widget {
       showPanel = !showPanel;
       if (owner) {
         owner->getModule<Module>()->showEditPanel.store(showPanel);
-        owner->layoutControls();
-        owner->saveGroup();
+        if (!showPanel) restorePanelPosition();
+        owner->moveEditedMembers(false, false, true);
       }
     });
     panelButton->pressed = [this] { return showPanel; };
@@ -209,9 +177,6 @@ struct RackEditSession : widget::Widget {
       return "Original modules and the main panel stay live. Step selection "
              "recalls their saved values.";
     };
-    preview = new RackEditPreview;
-    preview->owner = group;
-    addChild(preview);
     layoutToolbar(APP->scene->box.size.x);
   }
   void layoutToolbar(float width) {
@@ -264,6 +229,28 @@ struct RackEditSession : widget::Widget {
     owner->saveGroup();
     owner->finishAction(action);
   }
+  app::ModuleWidget* firstMember() const {
+    app::ModuleWidget* first = nullptr;
+    for (const auto& member : owner->members)
+      if (auto* w = member.widget.get())
+        if (!first || w->box.pos.y < first->box.pos.y ||
+            (w->box.pos.y == first->box.pos.y &&
+             w->box.pos.x < first->box.pos.x))
+          first = w;
+    return first;
+  }
+  Vec panelPosition(const app::ModuleWidget* first) const {
+    return first->box.pos - Vec(owner->box.size.x + RACK_GRID_WIDTH, 0);
+  }
+  void restorePanelPosition() {
+    auto* rack = owner->homeRack;
+    if (owner->parent != rack->getModuleContainer()) {
+      owner->box.pos = previousPanelPosition;
+      return;
+    }
+    if (!rack->requestModulePos(owner.get(), previousPanelPosition))
+      rack->setModulePosNearest(owner.get(), previousPanelPosition);
+  }
   void finish(bool collapse) {
     if (finished) return;
     finished = true;
@@ -296,6 +283,7 @@ struct RackEditSession : widget::Widget {
         } else
           owner->collapse();
       }
+      restorePanelPosition();
       owner->layoutControls();
       if (collapse) owner->returnHighlight = .8f;
     }
@@ -486,11 +474,13 @@ struct RackEditSession : widget::Widget {
     box.pos = Vec(0, APP->scene->menuBar->box.getBottom());
     box.size = APP->scene->box.size - box.pos;
     layoutToolbar(box.size.x);
-    preview->visible = showPanel;
-    float width = std::min(280.f, owner->box.size.x);
-    preview->box =
-        Rect(Vec(std::max(260.f, box.size.x - width - 14), toolbarHeight + 5),
-             Vec(width, width * RACK_GRID_HEIGHT / owner->box.size.x));
+    if (showPanel && !APP->event->getDraggedWidget())
+      if (auto* first = firstMember()) {
+        Vec position = panelPosition(first);
+        if (owner->box.pos != position &&
+            !owner->homeRack->requestModulePos(owner.get(), position))
+          owner->moveEditedMembers(false, false, true);
+      }
     widget::Widget::step();
   }
   void paintTag(const DrawArgs& args, int64_t id, NVGcolor color) {
@@ -763,6 +753,12 @@ void Beekapoo::editSubpatch() {
   moveEditedMembers(false, false, hasEditPlacement);
 }
 
+Vec Beekapoo::editHomePosition() const {
+  if (auto* session = static_cast<RackEditSession*>(editSession.get()))
+    return session->previousPanelPosition;
+  return box.pos;
+}
+
 void Beekapoo::focusEditedMembers() {
   if (!editSession) return;
   Vec origin(INFINITY, INFINITY);
@@ -774,17 +770,26 @@ void Beekapoo::focusEditedMembers() {
       end.x = std::max(end.x, w->box.getRight());
       end.y = std::max(end.y, w->box.getBottom());
     }
+  auto* session = static_cast<RackEditSession*>(editSession.get());
+  if (session->showPanel) {
+    origin.x = std::min(origin.x, box.pos.x);
+    origin.y = std::min(origin.y, box.pos.y);
+    end.x = std::max(end.x, box.getRight());
+    end.y = std::max(end.y, box.getBottom());
+  }
   if (!origin.isFinite()) {
     origin = box.pos + Vec(0, 4 * RACK_GRID_HEIGHT);
     end = origin;
   }
   auto* scroll = APP->scene->rackScroll;
   // Center below the editing toolbar, without changing the user's zoom.
-  auto* session = static_cast<RackEditSession*>(editSession.get());
   session->layoutToolbar(scroll->box.size.x);
   Vec viewportCenter(scroll->box.size.x * .5f,
                      (scroll->box.size.y + session->toolbarHeight) * .5f);
   Vec center = (origin + end) * .5f;
+  if (session->showPanel)
+    center.x = std::min(
+        center.x, box.pos.x + (viewportCenter.x - 12) / scroll->getZoom());
   scroll->setGridOffset(
       (center - viewportCenter / scroll->getZoom() - RACK_OFFSET) /
       RACK_GRID_SIZE);
@@ -803,37 +808,52 @@ void Beekapoo::moveEditedMembers(bool near, bool recordHistory,
       maximum.x = std::max(maximum.x, w->box.getRight());
       maximum.y = std::max(maximum.y, w->box.getBottom());
     }
-  bool empty = !minimum.isFinite();
-  Vec origin(
-      near ? std::ceil((box.getRight() + RACK_GRID_WIDTH) / RACK_GRID_WIDTH) *
-                 RACK_GRID_WIDTH
-           : std::floor(box.pos.x / RACK_GRID_WIDTH) * RACK_GRID_WIDTH,
-      (std::floor(box.pos.y / RACK_GRID_HEIGHT) + (near ? 0 : 4)) *
-          RACK_GRID_HEIGHT);
-  if (keepPosition && !empty) origin = minimum;
-  if (!empty) {
+  auto* session = static_cast<RackEditSession*>(editSession.get());
+  auto* first = session->firstMember();
+  const Vec home = session->previousPanelPosition;
+  const Rect homePanel(home, box.size);
+  Vec origin(near ? std::ceil((homePanel.getRight() + RACK_GRID_WIDTH) /
+                              RACK_GRID_WIDTH) *
+                        RACK_GRID_WIDTH
+                  : std::floor(home.x / RACK_GRID_WIDTH) * RACK_GRID_WIDTH,
+             (std::floor(home.y / RACK_GRID_HEIGHT) + (near ? 0 : 4)) *
+                 RACK_GRID_HEIGHT);
+  if (keepPosition && first) origin = minimum;
+  if (first) {
     auto outsideModules = homeRack->getModules();
+    Rect footprint(Vec(), maximum - minimum);
+    if (session->showPanel)
+      footprint = footprint.expand(
+          Rect(session->panelPosition(first) - minimum, box.size));
+    auto intersects = [&](app::ModuleWidget* outside, Vec position) {
+      return outside->visible && !contains(outside->module) &&
+             (outside != this || !session->showPanel) &&
+             Rect(position + footprint.pos, footprint.size)
+                 .intersects(outside->box);
+    };
     if (near && !keepPosition) {
-      Vec size = maximum - minimum;
+      Vec size = footprint.size;
       float best = INFINITY;
       // Search away from each side, rather than always pushing right.
       for (int side = 0; side < 4; ++side) {
         Vec candidate = origin;
-        if (side == 1) candidate.x = box.pos.x - size.x - RACK_GRID_WIDTH;
+        if (side == 1)
+          candidate.x = home.x - size.x - RACK_GRID_WIDTH - footprint.pos.x;
         if (side >= 2) {
-          candidate.x = box.pos.x;
-          candidate.y = side == 2 ? box.pos.y - size.y : box.getBottom();
+          candidate.x = home.x - footprint.pos.x;
+          candidate.y = side == 2 ? home.y - size.y : homePanel.getBottom();
         }
         bool collision;
         do {
           collision = false;
           for (auto* outside : outsideModules)
-            if (outside->visible && !contains(outside->module) &&
-                Rect(candidate, size).intersects(outside->box)) {
+            if (intersects(outside, candidate)) {
               if (side == 0)
-                candidate.x = outside->box.getRight() + RACK_GRID_WIDTH;
+                candidate.x =
+                    outside->box.getRight() + RACK_GRID_WIDTH - footprint.pos.x;
               else if (side == 1)
-                candidate.x = outside->box.pos.x - size.x - RACK_GRID_WIDTH;
+                candidate.x = outside->box.pos.x - size.x - RACK_GRID_WIDTH -
+                              footprint.pos.x;
               else if (side == 2)
                 candidate.y = outside->box.pos.y - size.y;
               else
@@ -843,7 +863,8 @@ void Beekapoo::moveEditedMembers(bool near, bool recordHistory,
               break;
             }
         } while (collision);
-        Vec distance = candidate + size * .5f - box.getCenter();
+        Vec distance =
+            candidate + footprint.getCenter() - homePanel.getCenter();
         float score = distance.x * distance.x + distance.y * distance.y;
         if (score < best) {
           best = score;
@@ -855,10 +876,10 @@ void Beekapoo::moveEditedMembers(bool near, bool recordHistory,
     do {
       blocked = false;
       for (auto* outside : outsideModules)
-        if (outside->visible && !contains(outside->module) &&
-            Rect(origin, maximum - minimum).intersects(outside->box)) {
+        if (intersects(outside, origin)) {
           if (near && !keepPosition)
-            origin.x = std::ceil((outside->box.getRight() + RACK_GRID_WIDTH) /
+            origin.x = std::ceil((outside->box.getRight() + RACK_GRID_WIDTH -
+                                  footprint.pos.x) /
                                  RACK_GRID_WIDTH) *
                        RACK_GRID_WIDTH;
           else
@@ -870,6 +891,7 @@ void Beekapoo::moveEditedMembers(bool near, bool recordHistory,
     Vec delta = origin - minimum;
     for (auto& member : members)
       if (auto* w = member.widget.get()) w->box.pos += delta;
+    if (session->showPanel) box.pos = session->panelPosition(first);
     // All members are already in their non-colliding positions. Refresh native
     // expander neighbors through Rack's public placement API.
     for (auto& member : members)
@@ -892,6 +914,10 @@ json_t* Beekapoo::editSessionState() {
       "{s:f,s:f,s:f,s:b,s:b}", "x", double(session->previousOffset.x), "y",
       double(session->previousOffset.y), "zoom", double(session->previousZoom),
       "panel", session->showPanel, "expose", session->exposeMode);
+  json_object_set_new(
+      saved, "panelPosition",
+      json_pack("[f,f]", double(session->previousPanelPosition.x),
+                double(session->previousPanelPosition.y)));
   json_object_set_new(saved, "members", json_boolean(session->showMembers));
   json_object_set_new(saved, "randomLock",
                       json_boolean(session->randomLockMode));
@@ -903,6 +929,12 @@ json_t* Beekapoo::editSessionState() {
 }
 void Beekapoo::resumeEditSession(json_t* saved) {
   auto* session = new RackEditSession(this);
+  auto* panelPosition = json_object_get(saved, "panelPosition");
+  if (json_array_size(panelPosition) == 2) {
+    Vec position(json_number_value(json_array_get(panelPosition, 0)),
+                 json_number_value(json_array_get(panelPosition, 1)));
+    if (position.isFinite()) session->previousPanelPosition = position;
+  }
   Vec offset(json_number_value(json_object_get(saved, "x")),
              json_number_value(json_object_get(saved, "y")));
   double zoom = json_number_value(json_object_get(saved, "zoom"));
