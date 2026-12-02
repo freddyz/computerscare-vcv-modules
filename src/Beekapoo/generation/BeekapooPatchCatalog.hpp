@@ -95,6 +95,7 @@ struct Spec {
   std::vector<Control> inputRules;
   std::string initialData;
   bool explicitParameters = false;
+  bool randomGeneration = true;
   std::vector<Channel> channels;
   std::vector<DataMask> initialMasks;
   Spec(std::string slug = {}, std::vector<Control> inputs = {},

@@ -5,9 +5,9 @@ struct ActionsTooltip : ui::Tooltip {
   WeakPtr<ui::Tooltip> native;
   WeakPtr<app::PortWidget> port;
   static const char* channelLabel(int channel) {
-    const char* labels[] = {"wig exp", "rnd exp",   "wig all",
-                            "rnd all", "new patch", "grow",
-                            "clock",   "reset",     "scan"};
+    const char* labels[] = {"wig exposed", "wig all",   "rnd exposed",
+                            "rnd all",     "new patch", "grow",
+                            "clock",       "reset",     "scan"};
     return channel >= 0 && channel < 9 ? labels[channel] : "unused";
   }
   void step() override {
@@ -26,7 +26,7 @@ struct ActionsTooltip : ui::Tooltip {
     if (text.compare(0, heading.size(), heading) == 0) {
       std::string labeled = heading;
       size_t cursor = heading.size();
-      for (int i = 0; i < 16; ++i) {
+      for (int i = 0; i < std::max(9, channels); ++i) {
         if (i >= channels) {
           labeled += "\n" + std::to_string(i + 1) + " [" + channelLabel(i) +
                      "]: no connection";

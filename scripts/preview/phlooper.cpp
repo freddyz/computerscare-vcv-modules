@@ -1,10 +1,6 @@
 #define modelComputerscareBeekapoo modelBeekapooPreview
-#define modelComputerscareBeekapooLegacy modelBeekapooLegacyPreview
-#define modelComputerscarePeekabooLegacy modelPeekabooOldNamePreview
 #include "../../src/Beekapoo/ComputerscareBeekapoo.cpp"
-#undef modelComputerscarePeekabooLegacy
 #undef modelComputerscareBeekapoo
-#undef modelComputerscareBeekapooLegacy
 // Development-only renderer. Uses the real module/widget, never a panel mockup.
 #define modelComputerscarePhlooper modelPhlooperPreview
 #include "../../src/ComputerscarePhlooper.cpp"

@@ -418,7 +418,8 @@ struct RackEditSession : widget::Widget {
             port->type != engine::Port::INPUT || !owner->exposed(port))
           return;
         // Only visible musical cables belong in Rack's native plug stack.
-        // The invisible gain bridge must never be picked up by this gesture.
+        // The invisible shared-input bridge must never be picked up by this
+        // gesture.
         owner->withInputCablePresentation(port, [&] {
           ScopedVisiblePortCables hidden(owner->homeRack, port, true);
           std::set<widget::Widget*> before(APP->scene->children.begin(),
@@ -799,6 +800,17 @@ void Beekapoo::editSubpatch() {
   layoutControls();
   APP->scene->addChildBelow(session, APP->scene->browser);
   moveEditedMembers(false, false, hasEditPlacement);
+}
+
+void Beekapoo::finishPanelResize() {
+  if (auto* session = static_cast<RackEditSession*>(editSession.get())) {
+    auto* first = session->firstMember();
+    // A manual resize fixes the opposite edge. Do not snap the panel back
+    // beside the first member after the handle is released.
+    session->panelDocked &= first && box.pos == session->panelPosition(first);
+    session->lastPanelPosition = box.pos;
+    saveGroup();
+  }
 }
 
 Vec Beekapoo::editHomePosition() const {

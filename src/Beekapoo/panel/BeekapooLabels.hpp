@@ -3,6 +3,7 @@
 #include <cctype>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "Beekapoo/panel/BeekapooIdentity.hpp"
@@ -32,6 +33,7 @@ inline const std::vector<LabelAlias>& labelAliases() {
       {"end of rise", "EOR"},
       {"end of fall", "EOF"},
       {"track and hold", "T&H"},
+      {"track & hold", "T&H"},
       {"sample & hold", "S&H"},
       {"sample rate", "Sample Rate", "SR"},
       {"bit depth", "Bits"},
@@ -50,6 +52,7 @@ inline const std::vector<LabelAlias>& labelAliases() {
       {"clockwise", "CW"},
       {"counterclockwise", "CCW"},
       {"clock", "Clock", "Clk"},
+      {"clock divider", "Clk Div"},
       {"trigger", "Trig", "Trg"},
       {"reset", "Reset", "Rst"},
       {"retrigger", "Retrig", "Rtrg"},
@@ -69,6 +72,8 @@ inline const std::vector<LabelAlias>& labelAliases() {
       {"hertz", "Hz"},
       {"milliseconds", "ms"},
       {"seconds", "s"},
+      {"volts", "V"},
+      {"volt", "V"},
       {"beats per minute", "BPM"},
       {"decibels", "dB"},
       {"level", "Level", "Lvl"},
@@ -79,6 +84,7 @@ inline const std::vector<LabelAlias>& labelAliases() {
       {"length", "Length", "Len"},
       {"duration", "Dur"},
       {"division", "Div"},
+      {"number of steps", "Steps"},
       {"multiply", "Mult"},
       {"multiplier", "Mult"},
       {"offset", "Offset", "Ofs"},
@@ -117,6 +123,14 @@ inline const std::vector<LabelAlias>& labelAliases() {
       {"polyphonic", "Poly"},
       {"monophonic", "Mono"},
       {"sample", "Sample", "Smp"},
+      {"continuous", "Cont"},
+      {"one shot", "1-Shot"},
+      {"one-shot", "1-Shot"},
+      {"momentary", "Mom"},
+      {"toggle", "Tog"},
+      {"major", "Maj"},
+      {"minor", "Min"},
+      {"chromatic", "Chrom"},
       {"select", "Sel"},
       {"selection", "Sel"},
       {"track", "Track", "Trk"},
@@ -139,17 +153,22 @@ inline const std::vector<LabelAlias>& labelAliases() {
       {"pulse width", "PW"},
       {"high pass filter", "HP"},
       {"highpass filter", "HP"},
+      {"highpass", "HP"},
       {"high pass", "HP"},
       {"low pass filter", "LP"},
       {"lowpass filter", "LP"},
+      {"lowpass", "LP"},
       {"low pass", "LP"},
       {"band pass filter", "BP"},
       {"bandpass filter", "BP"},
+      {"bandpass", "BP"},
       {"band pass", "BP"},
       {"cutoff", "Cutoff", "Cut"},
       {"resonance", "Res"},
       {"amplitude", "Amp"},
       {"attenuverter", "Attv"},
+      {"attenuversion", "Attv"},
+      {"attenuator", "Atten"},
       {"attenuation", "Atten"},
       {"attack", "Atk"},
       {"decay", "Dec"},
@@ -160,9 +179,21 @@ inline const std::vector<LabelAlias>& labelAliases() {
       {"envelope", "Env"},
       {"exponential", "Exp"},
       {"linear", "Lin"},
+      {"logarithmic", "Log"},
       {"oscillator", "Osc"},
       {"transpose", "Trans"},
       {"fine tune", "Fine"},
+      {"signal", "Sig"},
+      {"control voltage", "CV"},
+      {"root note", "Root"},
+      {"crossfade", "Xfade"},
+      {"sidechain", "Sidech"},
+      {"playback speed", "Play Speed"},
+      {"full wave rectified", "Full Rect"},
+      {"half wave rectified", "Half Rect"},
+      {"full rectified", "Full Rect"},
+      {"half rectified", "Half Rect"},
+      {"rectified", "Rect"},
       {"sample and hold", "S&H"},
       {"volts per octave", "V/oct"},
       {"stereo width", "Width"},
@@ -223,6 +254,27 @@ inline std::string normalizedLabel(std::string text) {
       result += char(c);
   }
   if (!result.empty() && result.back() == ' ') result.pop_back();
+  return result;
+}
+inline std::vector<std::string> switchStateAlternatives(const std::string& full,
+                                                        bool binary) {
+  std::vector<std::string> result{full};
+  auto add = [&](std::string text) {
+    if (std::find(result.begin(), result.end(), text) == result.end())
+      result.push_back(std::move(text));
+  };
+  auto name = normalizedLabel(full);
+  auto lower = name;
+  std::transform(lower.begin(), lower.end(), lower.begin(),
+                 [](unsigned char c) { return char(std::tolower(c)); });
+  if (binary && lower == "enabled") add("On");
+  if (binary && lower == "disabled") add("Off");
+  if (lower == "pre fader") add("Pre");
+  if (lower == "post fader") add("Post");
+  auto readable = abbreviatedLabel(name);
+  auto compact = abbreviatedLabel(name, true);
+  if (readable != name) add(readable);
+  if (compact != name) add(compact);
   return result;
 }
 inline std::string compactLabelNumbers(std::string text) {

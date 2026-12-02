@@ -14,7 +14,7 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   auto select=[&](int step){owner->selectSequenceStep(step);m->process({});};
   require(owner->sequence.steps.size()==1&&!m->clockEnabled&&!m->scanEnabled,"One initial step, Clock/Scan Off");
   require(saved(0,1)==-99,"Momentaries excluded");
-  for (int index : {1, 2, 4, 6}) {
+  for (int index : {1, 2, 4, 5, 6}) {
     require(!owner->sequenceButtons[index]->isEnabled(), "Single-step transport action must be disabled");
     owner->sequenceButtons[index]->action();
   }
@@ -23,11 +23,45 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
           "Disabled transport actions must do nothing while Capture New stays enabled");
 
   child->params[0].setValue(.5f);owner->refreshSequenceModified();
-  require(owner->sequenceModified&&owner->sequenceStatus()=="1/1 •","Unsaved live edits show modified marker");
-  require(owner->sequenceButtons[3]->modified()&&owner->sequenceButtons[4]->modified(),"Capture and Update both mark unsaved changes");
+  require(!owner->sequenceModified&&owner->sequenceStatus()=="1/1","Single live step has no modified marker");
+  require(!owner->sequenceButtons[3]->modified()&&!owner->sequenceButtons[4]->modified(),"Single step has no button dots");
+  for(int index:{4,5,6}) {
+    require(!owner->sequenceButtons[index]->isEnabled(),"Single live step disables Update, Recall and Delete");
+    owner->sequenceButtons[index]->action();
+  }
+  owner->updateSequenceStep();owner->recallSequenceStep();owner->selectSequenceStep(0);
+  m->clockEnabled=true;m->scanEnabled=true;m->inputs[Module::ACTIONS_INPUT].channels=9;
+  m->inputs[Module::ACTIONS_INPUT].setVoltage(10,Module::CLOCK_CHANNEL);
+  m->inputs[Module::ACTIONS_INPUT].setVoltage(10,Module::RESET_CHANNEL);
+  m->manualClocks.fetch_add(1);m->manualResets.fetch_add(1);m->process({});
+  require(child->params[0].getValue()==.5f&&saved(0,0)==.25f,"Single-step controls and CV cannot restore a stale snapshot");
+  m->clockEnabled=false;m->scanEnabled=false;m->inputs[Module::ACTIONS_INPUT].channels=0;m->process({});
+  auto checkMenu = [&](bool changed) {
+    ui::Menu menu;owner->appendSequenceMenu(&menu);
+    int found=0;
+    for(auto* widget:menu.children)
+      if(auto* item=dynamic_cast<ui::MenuItem*>(widget))
+        if(item->text=="Update current step"||item->text=="Recall current step") {
+          ++found;require(item->disabled==!changed,"Menu snapshot actions follow multi-step changes");
+        }
+    require(found==2,"Both snapshot actions remain available in menu");
+  };
+  checkMenu(false);
   owner->appendSequenceStep();
-  require(!owner->sequenceButtons[3]->modified()&&!owner->sequenceButtons[4]->modified(),"Capturing clears both change indicators");
-  require(saved(0,0)==.25f&&saved(1,0)==.5f&&m->playingStep==1&&!owner->sequenceModified,"Capture New preserves A and adds live sound B");
+  require(saved(0,0)==.5f&&saved(1,0)==.5f&&m->playingStep==1,
+          "First capture starts sequencing from current sound, not stale initial values");
+  APP->history->undo();
+  require(owner->sequence.steps.size()==1&&!owner->sequenceModified&&child->params[0].getValue()==.5f,
+          "Undo first capture returns to live single-step mode");
+  child->params[0].setValue(.25f);owner->appendSequenceStep();
+  child->params[0].setValue(.5f);owner->refreshSequenceModified();checkMenu(true);
+  require(owner->sequenceButtons[4]->isEnabled()&&owner->sequenceButtons[5]->isEnabled(),
+          "Multiple steps enable Update and Recall only after changes");
+  owner->sequenceButtons[4]->action();checkMenu(false);
+  require(!owner->sequenceButtons[4]->isEnabled()&&!owner->sequenceButtons[5]->isEnabled(),
+          "Update clears both actions");
+  require(saved(0,0)==.25f&&saved(1,0)==.5f&&m->playingStep==1&&!owner->sequenceModified,
+          "Multiple saved steps preserve independent sounds");
   child->params[0].setValue(1.5f);m->manualClocks.fetch_add(1);m->process({});owner->refreshSequenceModified();
   require(saved(1,0)==.5f&&child->params[0].getValue()==.25f&&!owner->sequenceModified,"Advance discards live tweaks without overwriting either snapshot");
   child->params[0].setValue(.6f);select(1);select(0);
@@ -44,7 +78,6 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   require(m->playingStep==1&&saved(0,0)==.75f&&child->params[0].getValue()==.5f,"CV clock recalls without saving outgoing tweaks");
   m->clockEnabled=false;child->params[0].setValue(.9f);pulse(Module::CLOCK_CHANNEL);
   require(m->playingStep==1&&child->params[0].getValue()==.9f,"Clock Off ignores incoming pulses while exploring");
-  m->params[Module::SEQUENCE_SCAN].setValue(10.f); // Old saved knob values must have no effect.
   m->clockEnabled=true;m->scanEnabled=true;m->clockedScan=false;m->inputs[Module::ACTIONS_INPUT].setVoltage(0,Module::SCAN_CHANNEL);m->process({});
   require(m->playingStep==0,"Continuous Scan recalls");
   child->params[0].setValue(.8f);m->inputs[Module::ACTIONS_INPUT].setVoltage(10,Module::SCAN_CHANNEL);m->process({});
@@ -52,9 +85,7 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   m->clockedScan=true;m->inputs[Module::ACTIONS_INPUT].setVoltage(0,Module::SCAN_CHANNEL);m->process({});
   require(m->playingStep==1,"Clocked Scan waits");pulse(Module::CLOCK_CHANNEL);require(m->playingStep==0,"Clocked Scan recalls on pulse");
   m->clockedScan=false;m->inputs[Module::ACTIONS_INPUT].channels=8;
-  m->params[Module::SEQUENCE_SCAN].setValue(0.f);m->process({});
-  m->params[Module::SEQUENCE_SCAN].setValue(10.f);m->process({});
-  require(m->playingStep==0,"Legacy Scan values cannot recall steps without channel 9");
+  m->process({});require(m->playingStep==0,"Absent Scan channel cannot recall steps");
   m->clockEnabled=false;m->scanEnabled=false;m->inputs[Module::ACTIONS_INPUT].channels=0;
   owner->toggleRandomLock(child->id,0);child->params[0].setValue(.9f);select(1);
   require(child->params[0].getValue()==.9f&&saved(1,0)==.5f,"Lock holds live value without changing stored step");
@@ -112,12 +143,10 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   require(owner->sequence.steps.size()==1&&m->playingStep==0&&child->params[0].getValue()==remaining,"Delete active step recalls neighbour without overwriting it");
   owner->sequenceButtons[6]->action();require(owner->sequence.steps.size()==1,"Last remaining step is retained");
   APP->history->undo();require(owner->sequence.steps.size()==2,"Delete step is undoable");
-  // Both legacy lock collections migrate to the same lock set.
-  owner->saveGroup();auto* old=m->dataToJson();auto* group=json_object_get(old,"group");
-  json_object_set_new(group,"randomLocks",json_pack("[{s:I,s:i}]","module",json_int_t(child->id),"param",0));
-  json_object_set_new(group,"sequenceLocks",json_pack("[{s:I,s:i}]","module",json_int_t(child->id),"param",6));
-  m->dataFromJson(old);owner->step();json_decref(old);
-  require(owner->randomLocked(child->id,0)&&owner->randomLocked(child->id,6),"Old random and sequence locks migrate as a union");
+  owner->toggleRandomLock(child->id,0);owner->toggleRandomLock(child->id,6);
+  owner->saveGroup();auto* savedLocks=m->dataToJson();
+  m->dataFromJson(savedLocks);owner->step();json_decref(savedLocks);
+  require(owner->randomLocked(child->id,0)&&owner->randomLocked(child->id,6),"Unified locks survive reload");
   rack->deselectAll();rack->select(owner,true);rack->cloneSelectionAction(false);beekapoo::Beekapoo* clone=nullptr;
   for(auto* w:rack->getModules())if(w!=owner)if(auto* b=dynamic_cast<beekapoo::Beekapoo*>(w))clone=b;
   require(clone,"Native clone created");clone->step();require(clone->randomLocks.size()==2,"Clone keeps unified locks");
@@ -134,7 +163,8 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
     for(size_t i=0;i<occupied.size();++i)for(size_t j=0;j<i;++j)require(!occupied[i]->box.intersects(occupied[j]->box),"Controls do not overlap");
   }
   owner->requestedWidth=330;m->panelTheme=1;owner->layoutControls();owner->step();
-  child->params[0].setValue(.42f);owner->refreshSequenceModified();render("/snapshots-modified-light.png");
+  child->params[0].setValue(.42f);owner->refreshSequenceModified();require(!owner->sequenceModified&&!owner->sequenceButtons[5]->isEnabled(),"Returning to one step clears sequence UI");
+  render("/single-live-light.png");
   owner->appendSequenceStep();child->params[0].setValue(1.2f);owner->appendSequenceStep();owner->exposeParameter(child->id,3);owner->exposeParameter(child->id,6);owner->requestedWidth=285;m->panelTheme=2;owner->layoutControls();owner->step();owner->refreshSequenceModified();render("/snapshots-captured-dark.png");
   auto* next = owner->sequenceButtons[1];
   require(next->isEnabled() && !next->isPressed(), "Next must start raised with several steps");
@@ -174,7 +204,7 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   require(child->params[0].getValue()==.37f&&saved(0,0)==snapshot&&owner->sequenceModified,"Full patch reload preserves unsaved live sound and saved snapshot");
   owner->recallSequenceStep();m->process({});require(child->params[0].getValue()==snapshot,"Reloaded snapshot remains recallable");
   rack->clear();APP->history->clear();
-  std::puts("Beek snapshots: capture/update/recall, manual/CV/Scan playback, no autosave, locks, MIDI, save/reload, delete/undo, migration, clone isolation and layout passed");
+  std::puts("Beek snapshots: capture/update/recall, manual/CV/Scan playback, no autosave, locks, MIDI, save/reload, delete/undo, clone isolation and layout passed");
 }
 
 // Replay the saved Beek and its own children only: no audio/MIDI interfaces.

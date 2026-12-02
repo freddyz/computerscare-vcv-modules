@@ -131,6 +131,7 @@ void layoutGroupedControls(
     controlLabels.push_back({Vec(inner.getCenter().x, inner.pos.y),
                              inner.size.x, memberName(g.id), false,
                              NVG_ALIGN_CENTER, 10, titleHeight, true});
+    controlLabels.back().abbreviation = memberName(g.id, true);
     inner.pos.y += titleHeight + 2;
     inner.size.y -= titleHeight + 2;
     int portCount = g.inputs.size() + g.outputs.size();
@@ -175,7 +176,7 @@ void layoutGroupedControls(
              hasCustomPortLabel(face)});
     }
   }
-  if (changed && !ejecting && !editSession &&
+  if (changed && !resizingPanel && !ejecting && !editSession &&
       parent == homeRack->getModuleContainer())
     homeRack->setModulePosForce(this, box.pos);
 }

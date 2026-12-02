@@ -120,12 +120,18 @@ inline Table parse(json_t* root) {
   json_object_foreach(modules, slug, module) {
     std::string where = std::string(manufacturer) + "/" + slug;
     if (!*slug) fail(where, "empty module slug");
-    fields(module,
-           {"description", "inputs", "outputs", "preferredOutputs",
-            "parameters", "initialData", "channels", "initialMasks"},
-           where);
+    fields(
+        module,
+        {"description", "inputs", "outputs", "preferredOutputs", "parameters",
+         "initialData", "channels", "initialMasks", "randomGeneration"},
+        where);
     Spec spec;
     spec.slug = slug;
+    if (auto* randomGeneration = json_object_get(module, "randomGeneration")) {
+      if (!json_is_boolean(randomGeneration))
+        fail(where + "/randomGeneration", "expected a boolean");
+      spec.randomGeneration = json_is_true(randomGeneration);
+    }
     auto* inputs = json_object_get(module, "inputs");
     auto* outputs = json_object_get(module, "outputs");
     auto ins = ids(inputs, where + "/inputs"),

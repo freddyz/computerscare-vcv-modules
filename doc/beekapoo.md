@@ -30,7 +30,7 @@ The visual look is completely determined by the manufacturers, modules, and inte
 
 ## Randomization and patch generation
 
-- Wiggle and Randomize: exposed versus all
+- Wiggle and Randomize: exposed versus all. At 100% Wiggle range, each change is at most ±20% of the parameter’s full range.
 - Generate new subpatch
 - Grow subpatch
 - Module sets choose which modules generation and Grow can use. Sets are shared; each Beek chooses its own set.
@@ -40,6 +40,7 @@ The visual look is completely determined by the manufacturers, modules, and inte
 
 Save parameter snapshots and recall them manually or with a clock. Steps change parameter values, not modules or cables.
 
+- With one step, Beek is a live patch. Capture New starts a sequence with two copies of the current sound.
 - **Capture New** adds a snapshot. **Update** replaces the current snapshot. **Recall** restores it.
 - Edits affect the live patch without overwriting a snapshot. Changing steps replaces unsaved edits.
 - Delete steps or keep only the current sound.
@@ -54,8 +55,8 @@ Each channel controls one action. A mono cable controls only channel 1.
 | Channel | Action                      |
 | ------- | --------------------------- |
 | 1       | Wiggle exposed              |
-| 2       | Randomize exposed           |
-| 3       | Wiggle all                  |
+| 2       | Wiggle all                  |
+| 3       | Randomize exposed           |
 | 4       | Randomize all               |
 | 5       | Generate new subpatch       |
 | 6       | Grow                        |
@@ -74,7 +75,7 @@ Each channel controls one action. A mono cable controls only channel 1.
 
 Hold **~** for keyboard shortcuts.
 
-- **Q / W**: wiggle all / exposed. **T / R**: randomize all / exposed.
+- **Q / W**: wiggle exposed / all. **R / T**: randomize exposed / all.
 - **Space**: clock on/off. **Z / X**: previous / next step. **B**: reset.
 - **N**: Capture New. **S**: save current step. **V**: Recall. **Shift+D**: Delete step.
 - **E**: Edit; **E / X** in Edit: Expose; **Esc**: Done.

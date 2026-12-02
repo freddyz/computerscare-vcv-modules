@@ -190,6 +190,10 @@ struct Catalog {
       return;
     }
     for (const auto& key : set->modules) {
+      auto definition = definitions().find({key.plugin, key.model});
+      if (definition != definitions().end() &&
+          !definition->second.randomGeneration)
+        continue;
       auto* model = plugin::getModel(key.plugin, key.model);
       if (!unavailableReason(model).empty()) continue;
       const auto& spec = specFor(model, nullptr, growth);

@@ -35,7 +35,7 @@ inline void renderBeekButtonSamples(const std::string& output,float scale) {
     }
   } sheet;
   sheet.box.size=Vec(720,500);
-  const char* labels[]={"Run","Range","Direction","Mode","Synchronize clock","Sync","Freeze","Run","Reset","Gate","Loop","Direction","Randomize pattern","Shape","Link","Offset","Retrigger","Clock","Quantize","Polarity","Arm","Trigger","Latch","FM mode"};
+  const char* labels[]={"Run","Range","Direction","Mode","Synchronize clock","Sync","Freeze","Run","Reset","Gate","Loop","Direction","Randomize pattern","Shape","Link","Offset","Retrigger","Clock","Quantize","Polarity","Arm","Trigger","Enable","Send"};
   // Generated geometry, with deliberate face/background combinations to
   // inspect the entire contrast range rather than lucky hash-selected fills.
   const float faces[]={.02f,.27f,.52f,.88f};
@@ -49,14 +49,17 @@ inline void renderBeekButtonSamples(const std::string& output,float scale) {
     if(i==7)q=module.configParam<CustomState>(i,0,1,0,labels[i]);
     if(i==15)q=module.configParam<NumericState>(i,0,1,0,labels[i]);
     if(i==18)q=module.configParam(i,0,1,0,labels[i]);
+    if(i==22)q=module.configSwitch(i,0,1,0,labels[i],{"Disabled","Enabled"});
+    if(i==23)q=module.configSwitch(i,0,1,0,labels[i],{"Pre-fader","Post-fader"});
     if(i==7||i==15||i==18)q->snapEnabled=true;
     module.params[i].setValue(discrete?float(i%3):float(i%3==0));
     auto* button=new beekapoo::MappedParam<beekapoo::ExposedSwitch>;
     button->module=&module;button->paramId=i;button->momentary=momentary;button->initParamQuantity();
     float bg=Sheet::background(i%6);
     auto background=nvgRGBf(bg,bg,bg);
-    button->setIdentity(labels[i],source,identity,i%6>=3,background);button->setVisualSize(80);
-    button->box.pos=Vec((i%6)*120+20,(i/6)*125+12);
+    float size = i >= 22 ? 28.f : 80.f;
+    button->setIdentity(labels[i],source,identity,i%6>=3,background);button->setVisualSize(size);
+    button->box.pos=Vec((i%6)*120+(120-size)*.5f,(i/6)*125+52-size*.5f);
     for(auto* child:button->children)if(auto* face=dynamic_cast<beekapoo::ExposedSwitch::Face*>(child)) {
       if(momentary && (face->label()!=q->getLabel() || !face->showLabel || face->upDepth<4.f))
         throw std::runtime_error("Momentary push caps must show their parameter name");
@@ -97,13 +100,16 @@ inline void renderBeekButtonSamples(const std::string& output,float scale) {
       for(float visualScale:{1.f,2.f,3.2f})for(bool pressed:{false,true}) {
         quantity->setValue(pressed?quantity->getMaxValue():quantity->getMinValue());
         if(!button->momentary) {
-          bool custom=button->paramId==2||button->paramId==5||button->paramId==7||button->paramId==15;
+          bool custom=button->paramId==2||button->paramId==5||button->paramId==7||button->paramId==15||button->paramId>=22;
           std::string expected=custom?quantity->getDisplayValueString():quantity->getRange()<=1?(pressed?button->words.on:button->words.off):std::to_string(int(std::round(quantity->getValue())));
           if(face->label()!=expected)throw std::runtime_error("Native switch/custom labels must win over fallback words, including numeric custom labels");
         }
         auto shape=face->geometry(pressed);auto area=face->labelArea(shape);
         nvgSave(vg);nvgScale(vg,visualScale,visualScale);
         std::string text=face->displayLabel();
+        if(button->paramId==23 && visualScale==1.f &&
+           text!=computerscare::type::alternates(pressed?"Post":"Pre",face->shapeSeed))
+          throw std::runtime_error("Compact send switches must use Pre/Post");
         if(button->momentary) {
           if(pressed&&momentaryWords[visualScale]!=text)throw std::runtime_error("Momentary abbreviation must not change when pressed");
           momentaryWords[visualScale]=text;

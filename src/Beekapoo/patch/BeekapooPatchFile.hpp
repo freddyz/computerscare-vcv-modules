@@ -30,9 +30,7 @@ inline std::string beekJsonString(json_t* object, const char* key) {
 inline bool isBeekPatchModule(json_t* node) {
   auto slug = beekJsonString(node, "model");
   return beekJsonString(node, "plugin") == "computerscare" &&
-         (slug == "computerscare-beekapoo" ||
-          slug == "computerscare-peekaboo" ||
-          slug == "computerscare-patch-abstractor");
+         slug == "computerscare-beekapoo";
 }
 inline bool isBeekAudioInterface(json_t* node) {
   auto slug = beekJsonString(node, "model");

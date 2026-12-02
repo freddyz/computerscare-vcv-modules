@@ -26,7 +26,7 @@ struct PortCell {
   float fontSize = 0;
 };
 // Center the native jack and its caption together. Inputs no longer reserve
-// an extra row for Beek-owned gain knobs. Reflow only on layout changes.
+// an extra control row. Reflow only on layout changes.
 inline PortCell planPortCell(float width, float height, bool /*input*/) {
   PortCell cell;
   float w = std::max(0.f, width - 4), h = std::max(0.f, height - 4);

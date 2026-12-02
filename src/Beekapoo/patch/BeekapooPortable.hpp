@@ -30,7 +30,7 @@ json_t* Beekapoo::portableContents(bool external) {
     if (!(input && output) && !(external && input)) continue;
     auto* item = cw->cable->toJson();
     if (proxy) {
-      json_object_set_new(item, "attenuated", json_true());
+      json_object_set_new(item, "routed", json_true());
       if (proxy->shared.key >= 0)
         json_object_set_new(item, "sharedInput",
                             json_integer(proxy->shared.key));
@@ -126,7 +126,7 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
   auto* contents = json_object_get(root, "contents");
   auto* list = json_object_get(contents, "modules");
   std::map<int64_t, int64_t> ids, cableIds;
-  std::set<int64_t> importedAttenuated;
+  std::set<int64_t> importedRouted;
   std::map<int64_t, std::set<int64_t>> sharedIncoming;
   std::vector<app::ModuleWidget*> created;
   std::vector<WeakPtr<app::CableWidget>> wires;
@@ -299,9 +299,8 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
       action->setModule(w);
       history.push_back(action);
     }
-    for (const char* key :
-         {"members", "subpatchPositions", "ports", "parameters", "randomLocks",
-          "sequenceLocks", "customLabels"}) {
+    for (const char* key : {"members", "subpatchPositions", "ports",
+                            "parameters", "randomLocks", "customLabels"}) {
       auto* entries = json_object_get(remapped, key);
       const char* field = (std::string(key) == "members" ||
                            std::string(key) == "subpatchPositions")
@@ -410,8 +409,8 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
       homeRack->addCable(cw);
       wires.push_back(cw);
       cableIds[json_integer_value(json_object_get(item, "id"))] = cable->id;
-      if (routedPort || json_is_true(json_object_get(item, "attenuated")))
-        importedAttenuated.insert(cable->id);
+      if (routedPort || json_is_true(json_object_get(item, "routed")))
+        importedRouted.insert(cable->id);
       if (auto* key = json_object_get(routedPort, "shared"))
         sharedIncoming[json_integer_value(key)].insert(cable->id);
       if (auto* key = json_object_get(item, "sharedInput"))
@@ -436,12 +435,7 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
       json_object_set_new(p, "shared",
                           json_integer(random::u64() % (1ull << 53)));
     }
-    // Older saved groups used panel markers for both rendering and gain.
-    if (!json_is_array(json_object_get(remapped, "attenuatedCables")))
-      json_object_set(remapped, "attenuatedCables",
-                      json_object_get(remapped, "panelCables"));
-    for (const char* key :
-         {"panelCables", "internalCables", "attenuatedCables"}) {
+    for (const char* key : {"panelCables", "internalCables", "routedCables"}) {
       auto* saved = json_object_get(remapped, key);
       auto* mapped = json_array();
       for (size_t i = 0; i < json_array_size(saved); ++i) {
@@ -453,8 +447,8 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
     }
     // Contents are captured directly from native cables, including a patch
     // made immediately before Duplicate, before the next widget step.
-    auto* routed = json_object_get(remapped, "attenuatedCables");
-    for (auto id : importedAttenuated)
+    auto* routed = json_object_get(remapped, "routedCables");
+    for (auto id : importedRouted)
       json_array_append_new(routed, json_integer(id));
     json_object_del(remapped, "editing");
     json_object_set_new(remapped, "owner", json_integer(module->id));

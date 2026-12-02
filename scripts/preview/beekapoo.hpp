@@ -71,11 +71,9 @@ struct Face : app::ModuleWidget {
   }
 };
 }
-// Compatibility fixtures deliberately recreate pre-removal gain routes.
-// New ordinary exposures must never allocate one.
-inline engine::ParamQuantity* legacyBeekGain(beekapoo::Beekapoo* owner, beekapoo::Beekapoo::Port& p) {
-  if(p.route<0) {owner->attachInput(p,0,-1,1.f);owner->saveGroup();}
-  return owner->module->getParamQuantity(beekapoo::Module::INPUT_GAIN_BASE+p.route);
+// Explicit input-route fixture for native endpoint and shared routing tests.
+inline void routeBeekInput(beekapoo::Beekapoo* owner, beekapoo::Beekapoo::Port& p) {
+  if(p.route<0) {owner->attachInput(p,0,-1);owner->saveGroup();}
 }
 #include "beekapoo-print.hpp"
 #include "beekapoo-knobs.hpp"
@@ -92,6 +90,7 @@ inline engine::ParamQuantity* legacyBeekGain(beekapoo::Beekapoo* owner, beekapoo
 #include "beekapoo-panel-groups.hpp"
 #include "beekapoo-sequence.hpp"
 #include "beekapoo-keyboard.hpp"
+#include "beekapoo-resize.hpp"
 #include "beekapoo-actions-tooltip.hpp"
 void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,float scale) {
   auto require=[](bool pass,const char* why){if(!pass)throw std::runtime_error(why);};
@@ -275,13 +274,22 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     require(std::abs(reopened.outsideFade-.72f)<.0001f,"Edit fade must survive a new Rack session");
     system::remove(path);
   }
+  {
+    json_error_t error;
+    auto* data=json_load_file(asset::plugin(pluginInstance,"res/Beekapoo/module-names.json").c_str(),JSON_REJECT_DUPLICATES,&error);
+    require(data,"Bundled module abbreviations must load");
+    beekapoo::ModuleNames names(data);json_decref(data);
+    for(const auto& item:std::vector<std::pair<std::string,std::string>>{{"horse-a-doodle-doo","Horse"},{"ohpeas","Peas"},{"i-love-cookies","Cookies"},{"laundry-soup","Laundry"}})
+      require(names.lookup("computerscare","computerscare-"+item.first,"Fallback")==item.second,"Requested Computerscare module names must use their readable short form");
+    require(names.lookup("another-brand","computerscare-ohpeas","Original")=="Original","Abbreviations must not leak across manufacturers");
+    require(names.lookup("computerscare","unknown","Original")=="Original","Unlisted models retain their original name");
+  }
   auto* gainModel=createModel<beekapoofixture::Gain,beekapoofixture::Face>("demo-gain");
   auto* mapperModel=createModel<beekapoofixture::Mapper,beekapoofixture::Face>("demo-mapper");
   plugin.addModel(mapperModel);
   gainModel->name="Demo gain";
-  plugin.addModel(gainModel); plugin.addModel(modelBeekapooPreview); plugin.addModel(modelBeekapooLegacyPreview); plugin.addModel(modelPeekabooOldNamePreview);plugin.addModel(modelComputerscareBeekapooAudioPorts);
+  plugin.addModel(gainModel); plugin.addModel(modelBeekapooPreview);
   plugin.addModel(modelComputerscarePortaloof);
-  require(modelBeekapooLegacyPreview->hidden,"Legacy model must stay hidden from the browser");
   plugin::plugins.push_back(&plugin);
   auto* browserWidget=modelBeekapooPreview->createModuleWidget(nullptr);
   browserWidget->step();capture(browserWidget,output+"/00-browser.png",scale,false);delete browserWidget;
@@ -291,13 +299,14 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
       APP->scene->rack->clear();
       plugin::plugins.erase(std::find(plugin::plugins.begin(),plugin::plugins.end(),&plugin));
       plugin.models.remove(modelComputerscarePortaloof);
-      plugin.models.remove(gain);plugin.models.remove(mapper);plugin.models.remove(modelBeekapooPreview);plugin.models.remove(modelBeekapooLegacyPreview);plugin.models.remove(modelPeekabooOldNamePreview);plugin.models.remove(modelComputerscareBeekapooAudioPorts);delete gain;delete mapper;
+      plugin.models.remove(gain);plugin.models.remove(mapper);plugin.models.remove(modelBeekapooPreview);delete gain;delete mapper;
     }
   } cleanup{plugin,gainModel,mapperModel};
   auto add=[&](plugin::Model* model,Vec pos){
     auto* m=model->createModule();APP->engine->addModule(m);
     auto* w=model->createModuleWidget(m);w->box.pos=pos;rack->addModule(w);return w;
   };
+  if(std::getenv("BEEKAPOO_AUDIBLE_RULES")){testBeekAudibleDefinitions(add,require);return;}
   if(std::getenv("BEEKAPOO_MODULE_MENU")){testBeekContextMenu(output,scale,add,require,gainModel);testBeekSequence(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_GROUP_BLOCKS")){testBeekPanelGroups(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_REPRO_IMPORT")){testBeekGenerator(output,scale,add,require);return;}
@@ -305,6 +314,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   if(std::getenv("BEEKAPOO_EDIT_PANEL")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_FILES")){testBeekPatchFiles(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_ACTIONS_TOOLTIP")){testBeekActionsTooltip(output,scale,add,require,gainModel);return;}
+  if(std::getenv("BEEKAPOO_RESIZE")){testBeekResize(add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_KEYBOARD")){testBeekKeyboard(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_SEQUENCE")){testBeekSequence(output,scale,add,require,gainModel);return;}
   // Focused dialog/label captures need not render the full layout gallery.
@@ -313,11 +323,12 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   }
   testBeekGroupShutdown(add,require);
   testBeekCompact(output,scale,add,require);
+  testBeekResize(add,require,gainModel);
   testBeekPanelGroups(output,scale,add,require,gainModel);
   if(std::getenv("BEEKAPOO_COMPACT"))return;
   if(std::getenv("BEEKAPOO_CONTEXT_CHECKS"))return;
   if(std::getenv("BEEKAPOO_LABELS")){testBeekGenerator(output,scale,add,require);return;}
-  if(std::getenv("BEEKAPOO_CUSTOM_LABELS")||std::getenv("BEEKAPOO_DEFINITION_EXAMPLES")||std::getenv("BEEKAPOO_SEQUENCE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_STATE")||std::getenv("BEEKAPOO_SHARED_INPUTS")||std::getenv("BEEKAPOO_CABLE_STATE")||std::getenv("BEEKAPOO_MODULE_SETS")||std::getenv("BEEKAPOO_COPY_CABLES")||std::getenv("BEEKAPOO_SECTION_CONTROLS")||std::getenv("BEEKAPOO_INPUT_GAINS")||std::getenv("BEEKAPOO_REGENERATE")||std::getenv("BEEKAPOO_POLYPHONY")||std::getenv("BEEKAPOO_CHOMP")||std::getenv("BEEKAPOO_NAME_EDITOR")||std::getenv("BEEKAPOO_THEMES")||std::getenv("BEEKAPOO_TITLE_CASES")||std::getenv("BEEKAPOO_PARAM_BLOCKS")||std::getenv("BEEKAPOO_CONTROL_SPECTRUM")||std::getenv("BEEKAPOO_GENERATED_SPECTRUM")||std::getenv("BEEKAPOO_THREE_EXAMPLES")||std::getenv("BEEKAPOO_RECOVER_PATCH")){testBeekGenerator(output,scale,add,require);return;}
+  if(std::getenv("BEEKAPOO_CUSTOM_LABELS")||std::getenv("BEEKAPOO_DEFINITION_EXAMPLES")||std::getenv("BEEKAPOO_SEQUENCE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_STATE")||std::getenv("BEEKAPOO_SHARED_INPUTS")||std::getenv("BEEKAPOO_CABLE_STATE")||std::getenv("BEEKAPOO_MODULE_SETS")||std::getenv("BEEKAPOO_COPY_CABLES")||std::getenv("BEEKAPOO_SECTION_CONTROLS")||std::getenv("BEEKAPOO_REGENERATE")||std::getenv("BEEKAPOO_POLYPHONY")||std::getenv("BEEKAPOO_CHOMP")||std::getenv("BEEKAPOO_NAME_EDITOR")||std::getenv("BEEKAPOO_THEMES")||std::getenv("BEEKAPOO_TITLE_CASES")||std::getenv("BEEKAPOO_PARAM_BLOCKS")||std::getenv("BEEKAPOO_CONTROL_SPECTRUM")||std::getenv("BEEKAPOO_GENERATED_SPECTRUM")||std::getenv("BEEKAPOO_THREE_EXAMPLES")||std::getenv("BEEKAPOO_RECOVER_PATCH")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_PRINT_SPECTRUM")) {
     renderBeekapooPrintSpectrum(gainModel,output,scale);
     return;
@@ -431,8 +442,8 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   const int64_t guardId=guard->module->id;
   auto* host=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(300,0)));
   const int64_t aId=a->module->id,bId=b->module->id,sinkId=sink->module->id,hostId=host->module->id;
-  auto connect=[&](app::ModuleWidget* from,app::ModuleWidget* to){
-    auto* c=new engine::Cable;c->outputModule=from->module;c->outputId=0;c->inputModule=to->module;c->inputId=0;
+  auto connect=[&](app::ModuleWidget* from,app::ModuleWidget* to, int input=0){
+    auto* c=new engine::Cable;c->outputModule=from->module;c->outputId=0;c->inputModule=to->module;c->inputId=input;
     APP->engine->addCable(c);auto* cw=new app::CableWidget;cw->setCable(c);cw->color=nvgRGB(231,183,71);rack->addCable(cw);return cw;
   };
   auto* internal=connect(a,b);auto* external=connect(b,sink);
@@ -440,7 +451,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   APP->engine->stepBlock(64);
   std::vector<float> reference;
   for(int ch=0;ch<4;++ch)reference.push_back(sink->module->outputs[0].getVoltage(ch));
-  // These assertions track musical wiring; attenuverter bridge cables are
+  // These assertions track musical wiring; private bridge cables are
   // implementation-owned and are checked separately below.
   auto cableIds=[] {
     std::vector<int64_t> ids;
@@ -624,6 +635,9 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   }
   {
     auto* own=static_cast<beekapoo::Module*>(host->module);
+    // These action semantics checks require every eligible parameter to change.
+    own->params[beekapoo::Module::RANDOM_PROBABILITY].setValue(1.f);
+    own->params[beekapoo::Module::WIGGLE_PROBABILITY].setValue(1.f);
     auto* gainA=static_cast<beekapoofixture::Gain*>(a->module);auto* gainB=static_cast<beekapoofixture::Gain*>(b->module);
     std::vector<float> savedA,savedB;
     for(int i=0;i<24;++i){savedA.push_back(gainA->getParamQuantity(i)->getValue());savedB.push_back(gainB->getParamQuantity(i)->getValue());}
@@ -642,18 +656,21 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     APP->history->undo();
     size_t historySize=APP->history->actions.size();
     engine::Module::ProcessArgs args;args.sampleRate=48000;args.sampleTime=1.f/48000;args.frame=0;
-    own->inputs[1].setVoltage(5);own->process(args);host->step();
+    auto& actions=own->inputs[beekapoo::Module::ACTIONS_INPUT];actions.channels=4;
+    actions.setVoltage(5,2);own->process(args);host->step();
     require(APP->history->actions.size()==historySize && gainA->getParamQuantity(0)->getValue()==savedA[0],"Visible randomize CV must not fill undo history or affect hidden parameters");
-    own->inputs[1].setVoltage(0);own->process(args);
-    for(int index=0;index<6;++index) {
+    actions.setVoltage(0,2);own->process(args);
+    for(int channel=0;channel<4;++channel) {
+      int index=beekapoo::Module::polyAction(channel);
       int beforeRandom=gainA->randomCalls,beforeReset=gainA->resetCalls;
-      host->actionPulse[index]=0;own->inputs[index].setVoltage(0);own->process(args);
-      own->inputs[index].setVoltage(5);own->process(args);host->step();
+      host->actionPulse[index]=0;actions.setVoltage(0,channel);own->process(args);
+      actions.setVoltage(5,channel);own->process(args);host->step();
       require(host->actionPulse[index]>0 && APP->history->actions.size()==historySize,"Every action CV must dispatch its cell without adding history");
-      require(gainA->randomCalls==beforeRandom+(index==4) && gainA->resetCalls==beforeReset+(index==5),"Action CV routed to the wrong module callback");
+      require(gainA->randomCalls==beforeRandom+(index==4) && gainA->resetCalls==beforeReset,"Action CV routed to the wrong module callback");
       host->actionPulse[index]=0;own->process(args);host->step();require(host->actionPulse[index]==0,"Held action CV must not repeatedly fire");
-      own->inputs[index].setVoltage(0);own->process(args);
+      actions.setVoltage(0,channel);own->process(args);
     }
+    actions.channels=0;
 
     auto* protectedQ=static_cast<beekapoofixture::ProtectedQuantity*>(gainB->getParamQuantity(4));
     protectedQ->randomizeEnabled=false;protectedQ->setImmediateValue(2.f);
@@ -684,8 +701,18 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     auto* probe=gainB->getParamQuantity(0);
     for(int action:{0,1,3,4})for(int repeat=0;repeat<20;++repeat) {
       probe->setImmediateValue(1.f);host->parameterAction(action,false);
-      if(action%3==0) require(std::abs(probe->getValue()-1.f)<=.05001f,"Random range must scale both exposed and all wiggle distances");
+      if(action%3==0) require(std::abs(probe->getValue()-1.f)<=.01001f,"Wiggle range must scale both exposed and all wiggle distances");
       else require(probe->getValue()>=0.f&&probe->getValue()<=.50001f,"Random range must restrict exposed and native all randomizers");
+    }
+    for(float range:{0.f,.1f,.5f,1.f}) {
+      own->params[beekapoo::Module::WIGGLE_RANGE].setValue(range);
+      for(int action:{0,3})for(float start:{0.f,1.f,2.f})for(int repeat=0;repeat<32;++repeat) {
+        probe->setImmediateValue(start);host->parameterAction(action,false);
+        require(std::abs(probe->getValue()-start)<=.4f*range+.00001f,
+                "Maximum Wiggle is twenty percent of the full parameter span");
+        require(probe->getValue()>=0.f&&probe->getValue()<=2.f,
+                "Wiggle remains clamped at parameter endpoints");
+      }
     }
     own->params[beekapoo::Module::RANDOM_RANGE].setValue(0.f);own->params[beekapoo::Module::WIGGLE_RANGE].setValue(0.f);
     for(int action:{1,4}){probe->setImmediateValue(1.f);host->parameterAction(action,false);require(probe->getValue()==0.f,"Zero random range must choose the allowed zero point");}
@@ -731,11 +758,13 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     require(gainA->randomCalls==callbacks,"A locked module's custom randomizer must not run");
     auto* own=static_cast<beekapoo::Module*>(host->module);
     engine::Module::ProcessArgs args;args.sampleRate=48000;args.sampleTime=1.f/48000;args.frame=0;
-    for(int input:{0,1,3,4}) {
-      own->inputs[input].setVoltage(5);own->process(args);host->step();
+    auto& actions=own->inputs[beekapoo::Module::ACTIONS_INPUT];actions.channels=4;
+    for(int channel=0;channel<4;++channel) {
+      actions.setVoltage(5,channel);own->process(args);host->step();
       require(gainB->params[0].getValue()==.65f,"Action CV must obey randomization locks");
-      own->inputs[input].setVoltage(0);own->process(args);
+      actions.setVoltage(0,channel);own->process(args);
     }
+    actions.channels=0;
     host->parameterAction(5,false);
     require(gainA->params[0].getValue()==1.f && gainB->params[0].getValue()==1.f,"Rnd Lock must leave Initialize available");
     gainB->overwriteOnRandomize=false;
@@ -890,7 +919,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   host->arrangeByModule=false;
   for(float width:{75.f,90.f,105.f,120.f,150.f,180.f,300.f,450.f,900.f}) {
     host->requestedWidth=width;host->layoutControls();
-    for(int i=0;i<6;++i){require(host->getInput(i)&&!host->getInput(i)->visible,"Legacy single-action CV jacks must stay hidden");if(i%3==2)require(!host->actionButtons[i]->visible,"Initialize stays off the strip");}
+    for(int i=0;i<6;++i){require(!host->getInput(i),"Reserved input slots must have no widgets");if(i%3==2)require(!host->actionButtons[i]->visible,"Initialize stays off the strip");}
     require(host->growButton->visible&&host->managementButtons[0]->visible&&host->getInput(beekapoo::Module::ACTIONS_INPUT)->visible,"Header actions and shared poly CV must be visible");
     require(host->getParam(beekapoo::Module::WIGGLE_RANGE)->visible==(beekapoo::Beekapoo::ownControlLayout(host->box.size.x).knobCount>=3),"Wiggle range appears only when space permits");
     std::vector<widget::Widget*> visibleControls;
@@ -901,7 +930,6 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     for(int id:{beekapoo::Module::RANDOM_RANGE,beekapoo::Module::RANDOM_PROBABILITY,beekapoo::Module::WIGGLE_PROBABILITY})visibleControls.push_back(host->getParam(id));
     visibleControls.push_back(host->growButton);visibleControls.push_back(host->regenerateButton);
     visibleControls.push_back(host->getInput(beekapoo::Module::ACTIONS_INPUT));
-    for(int i=0;i<6;++i)visibleControls.push_back(host->getInput(i));
     visibleControls.push_back(host->getParam(beekapoo::Module::WIGGLE_AMOUNT));
     for(const auto& p:host->ports)visibleControls.push_back(p.face);
     for(const auto& p:host->parameters)visibleControls.push_back(p.knob);
@@ -994,22 +1022,9 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   host=dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(hostId));host->step();
   require(host->members.empty() && rack->getModule(bId)->visible,"Missing member must recover available modules");
   rack->clear();json_decref(patch);
-  auto* legacyModules=json_object_get(intact,"modules");
-  for(size_t i=0;i<json_array_size(legacyModules);++i) {
-    auto* entry=json_array_get(legacyModules,i);
-    if(json_integer_value(json_object_get(entry,"id"))==hostId) json_object_set_new(entry,"model",json_string("computerscare-patch-abstractor"));
-  }
   APP->engine->fromJson(intact);rack->fromJson(intact);
   host=dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(hostId));host->step();
-  require(host && host->module->model==modelBeekapooLegacyPreview && host->members.size()==2,"Old module slug must restore the complete Beekapoo group");
-  rack->clear();
-  for(size_t i=0;i<json_array_size(legacyModules);++i) {
-    auto* entry=json_array_get(legacyModules,i);
-    if(json_integer_value(json_object_get(entry,"id"))==hostId) json_object_set_new(entry,"model",json_string("computerscare-peekaboo"));
-  }
-  APP->engine->fromJson(intact);rack->fromJson(intact);
-  host=dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(hostId));host->step();
-  require(host->module->model==modelPeekabooOldNamePreview && host->members.size()==2,"Former Peekaboo slug must load the complete group");
+  require(host && host->module->model==modelBeekapooPreview && host->members.size()==2,"Current model must restore the complete Beekapoo group");
   rack->touchedParam=host->find(aId)->getParam(0);
   rack->selectAll();rack->deleteSelectionAction();
   require(APP->engine->getModuleIds().empty() && rack->touchedParam==nullptr,"Delete-all left a held module or dangling touched control");
@@ -1360,7 +1375,9 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   }
   group->closeView();
   group->arrangeByModule=true;group->requestedWidth=540;group->layoutControls();group->saveGroup();
-  require(group->frame->visible && group->inputFrame->visible && group->outputFrame->visible && group->outputFrame->box.getBottom()>=367,"I/O must remain at the bottom in module-first arrangement");
+  require(group->memberName(voly->module->id,true)=="Voly","Module block uses the configured short name");
+  require(group->memberName(voly->module->id)==voly->model->name,"Tooltip retains the original module name");
+  require(!group->frame->visible && !group->memberFrames.empty() && group->memberFrames.front()->visible && group->inputFrame->visible && group->outputFrame->visible && group->outputFrame->box.getBottom()>=367,"I/O must remain at the bottom in module-first arrangement");
   auto paramCount=group->parameters.size(),portCount=group->ports.size();
   auto* oldVisibility=group->module->dataToJson();auto* oldGroup=json_object_get(oldVisibility,"group");
   json_object_set_new(oldGroup,"hiddenKinds",json_integer(7));
@@ -1374,6 +1391,13 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   APP->scene->rack->getModuleContainer()->removeChild(group);
   auto groupedShotPosition=group->box.pos;group->box.pos=Vec();
   capture(group,output+"/19-by-module.png",scale,false);group->box.pos=groupedShotPosition;
+  int fullModuleCaptions=0;
+  for(const auto& label:group->controlLabels)if(!label.abbreviation.empty()) {
+    auto expected=computerscare::type::alternates(beekapoo::labelCase(label.text,group->appearance.modules),group->appearance.modules);
+    require(label.readable&&label.lines==std::vector<std::string>{expected},"Wide module blocks must render full names before curated abbreviations");
+    ++fullModuleCaptions;
+  }
+  require(fullModuleCaptions==2,"Both module captions must retain full names when they fit");
   APP->scene->rack->getModuleContainer()->addChild(group);
   group->requestedWidth=45;group->layoutControls();
   require(group->jacksOnly && !group->getParam(beekapoo::Module::WIGGLE_AMOUNT)->visible,"Minimum view must hide parameter knobs");
@@ -1384,6 +1408,12 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   require(group->titleFrame->visible && group->ownFrame->visible,"Minimum layout must keep the logo and its separate module-controls block");
   auto* tinyParent=group->parent;auto tinyPosition=group->box.pos;tinyParent->removeChild(group);group->box.pos=Vec();
   capture(group,output+"/20-jacks-only.png",scale,false);group->box.pos=tinyPosition;tinyParent->addChild(group);
+  bool shortenedModuleCaption=false;
+  for(const auto& label:group->controlLabels)if(!label.abbreviation.empty()) {
+    auto expected=computerscare::type::alternates(beekapoo::labelCase(label.abbreviation,group->appearance.modules),group->appearance.modules);
+    shortenedModuleCaption|=label.readable&&label.lines==std::vector<std::string>{expected};
+  }
+  require(shortenedModuleCaption,"Narrow module blocks must use curated abbreviations when full names cannot fit readably");
   auto* patchInput=mely->getInput(1);APP->event->setDraggedWidget(patchInput,GLFW_MOUSE_BUTTON_LEFT);
   for(auto& port:group->ports)if(!port.input)require(port.face->tinyUp.type==engine::Port::OUTPUT,"Compact output artwork must preserve output type for native drag fading");
   tinyParent->removeChild(group);group->box.pos=Vec();capture(group,output+"/21-panel-patching.png",scale,false);group->box.pos=tinyPosition;tinyParent->addChild(group);
@@ -1424,7 +1454,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   require(group->controls->visible && !group->parameters.empty(),"Near editing must retain the owner's mapped control layer");
   for(auto& p:group->parameters)require(p.knob->visible,"Mapped parameters must remain drawn on Beekapoo itself in Near edit mode");
   realSession->panelButton->action();
-  require(!realSession->showPanel && group->controls->visible && group->frame->visible,"Undocking must preserve the panel controls and frame");
+  require(!realSession->showPanel && group->controls->visible && !group->frame->visible && group->memberFrames.front()->visible,"Undocking must preserve the panel controls and frame");
   realSession->panelButton->action();
   {
     auto* parent=group->parent;auto position=group->box.pos;parent->removeChild(group);group->box.pos=Vec();
@@ -1644,7 +1674,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     wrapper->requestedWidth=c.width;wrapper->layoutControls();wrapper->step();
     for(auto* button:wrapper->actionButtons)if(button->visible)require(inside(button->box,wrapper->frameContent(wrapper->ownFrame)),("Spectrum "+std::to_string(index+1)+": action outside controls face").c_str());
     for(auto* button:wrapper->managementButtons)if(button->visible)require(inside(button->box,wrapper->frameContent(wrapper->titleFrame)),("Spectrum "+std::to_string(index+1)+": management outside header face").c_str());
-    for(int i:{0,1,2,3,4,5,beekapoo::Module::GENERATE_INPUT,beekapoo::Module::GROW_INPUT})if(wrapper->getInput(i)->visible)require(inside(wrapper->getInput(i)->box,wrapper->frameContent(wrapper->ownFrame)),("Spectrum "+std::to_string(index+1)+": CV outside controls face").c_str());
+    for(int i:{beekapoo::Module::ACTIONS_INPUT})if(wrapper->getInput(i)->visible)require(inside(wrapper->getInput(i)->box,wrapper->frameContent(wrapper->ownFrame)),("Spectrum "+std::to_string(index+1)+": CV outside controls face").c_str());
     for(const auto& p:wrapper->parameters)if(p.knob->visible)require(inside(p.knob->box,wrapper->frameContent(wrapper->frame)),("Spectrum "+std::to_string(index+1)+": parameter extends into a perspective wall").c_str());
     for(const auto& p:wrapper->ports)require(inside(p.face->box,wrapper->frameContent(p.input?wrapper->inputFrame:wrapper->outputFrame)),("Spectrum "+std::to_string(index+1)+": jack extends into a perspective wall").c_str());
     auto* tile=new SpectrumTile;tile->box=Rect(Vec((index%4)*620,(index/4)*420),Vec(620,420));
@@ -1873,7 +1903,10 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     if(editing->showPanel)bounds=bounds.expand(jointHost->box);
     Vec screenCenter=(bounds.getCenter()-topLeft)*scroll->getZoom();
     Vec expected(scroll->box.size.x*.5f,(scroll->box.size.y+editing->toolbarHeight)*.5f);
-    require((screenCenter-expected).norm()<1.f,"Edit and Near/Far must center the complete subpatch below the toolbar");
+    float panelLeft=(jointHost->box.pos.x-topLeft.x)*scroll->getZoom();
+    bool horizontal=std::abs(screenCenter.x-expected.x)<1.f ||
+      (editing->showPanel&&std::abs(panelLeft-12.f)<1.f&&screenCenter.x>=expected.x);
+    require(horizontal&&std::abs(screenCenter.y-expected.y)<1.f,"Edit and Near/Far must center below the toolbar while keeping the owner panel on screen");
   };
   requireCentered();
   auto dispatchEditKey=[&](int key,int mods=0,int action=GLFW_PRESS) {
@@ -1958,8 +1991,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   }
   {
     beekapoo::Module fresh;require(fresh.showEditPanel,"Panel preference is per Beek and defaults on");
-    auto* legacy=json_pack("{s:{s:{s:b}}}","group","editing","panel",0);
-    fresh.dataFromJson(legacy);require(!fresh.showEditPanel,"Legacy active edit session preserves hidden Panel preference");json_decref(legacy);
+
   }
   size_t beforeEject=APP->engine->getModuleIds().size();
   WeakPtr<beekapoo::Beekapoo> ejected=jointHost;
@@ -1998,7 +2030,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     if(variant==3||variant==4)wall(oldSpace.pos-Vec(6000,RACK_GRID_HEIGHT),Vec(12000,RACK_GRID_HEIGHT));
     if(variant==4)wall(oldSpace.pos+Vec(-6000,RACK_GRID_HEIGHT),Vec(12000,RACK_GRID_HEIGHT));
     int64_t actionCable=-1;
-    if(variant==0) {auto* driver=add(gainModel,Vec(5000,8*RACK_GRID_HEIGHT));actionCable=connect(driver,owner)->cable->id;}
+    if(variant==0) {auto* driver=add(gainModel,Vec(5000,8*RACK_GRID_HEIGHT));actionCable=connect(driver,owner,beekapoo::Module::ACTIONS_INPUT)->cable->id;}
     owner->ejectAction();
     Rect a=rack->getModule(firstId)->box,b=rack->getModule(secondId)->box;
     require(!rack->getModule(ownerId) && b.pos-a.pos==relative,"Eject must release one cohesive block and preserve its arrangement");

@@ -125,7 +125,7 @@ header hit testing and stable placement across widths, selection with the
 owner included, undo/redo and tooltip cleanup.
 
 `BEEKAPOO_POLYPHONY=1 scripts/preview-module.sh beekapoo --no-build` validates
-native input/output polyphony, attenuation and Eject/Undo persistence, then
+native input/output polyphony and Eject/Undo persistence, then
 renders four different panel widths, alternating light and dark themes.
 
 `BEEKAPOO_LABELS=1 scripts/preview-module.sh beekapoo --no-build` checks compact
@@ -135,10 +135,10 @@ alternating light and dark themes.
 `BEEKAPOO_REGENERATE=1 scripts/preview-module.sh beekapoo --no-build` checks
 exact exposed-control counts (including zero), exterior cable stacks,
 generated/custom names, locks and Undo/Redo. Full Beekapoo checks also test
-logo-based merging alongside Create Beek-A-Poo, including feedback and gains.
+logo-based merging alongside Create Beek-A-Poo, including feedback.
 
 `BEEKAPOO_SECTION_CONTROLS=1 scripts/preview-module.sh beekapoo --no-build` checks
-section re-roll/remove actions, locks, input gains, stacked cables, self-patches
+section re-roll/remove actions, locks, stacked cables, self-patches
 and Undo/Redo, then renders the hover strips at four widths in light/dark.
 
 `BEEKAPOO_COPY_CABLES=1 scripts/preview-module.sh beekapoo --no-build` checks
@@ -157,7 +157,7 @@ writes preferences only in the isolated runner's scratch directory.
 
 `BEEKAPOO_CABLE_STATE=1 scripts/preview-module.sh beekapoo --no-build` checks
 merge/absorb wiring in both directions, native plug positions and visibility,
-stacked polyphonic signal gains, Edit/Near/Far, Eject, Undo/Redo and reload.
+stacked polyphonic signals, Edit/Near/Far, Eject, Undo/Redo and reload.
 It also checks input minus: unpatched-first removal, self-patch folding,
 outside-source protection, locks and native 8vert gain preservation.
 Optionally set `BEEKAPOO_MERGE_PATCH` to an extracted `patch.json` to inspect
@@ -166,10 +166,10 @@ patch is read only. This capture is written as `merged-panel.png`.
 
 `BEEKAPOO_SHARED_INPUTS=1 scripts/preview-module.sh beekapoo --no-build`
 checks Core/stoermelder conversion without custom relays, shared fan-out,
-overlapping input destinations, duplicate stacks, four-channel attenuation,
+overlapping input destinations, duplicate stacks, four-channel signals,
 self-patching, input-minus internalization, silence on unplug/bypass, destination
 removal, native and portable save/load, duplication, both merge paths, Eject and
-Undo/Redo. It renders a shared-input example and uses the real Fundamental 8vert for output sums and retained gains.
+Undo/Redo. It renders a shared-input example and uses the real Fundamental 8vert for output sums and disconnected capture silence.
 
 `BEEKAPOO_SEQUENCE=1 scripts/preview-module.sh beekapoo --no-build` checks native
 live controls, initial Step 1/1, explicit Capture/Update/Recall without autosaving,

@@ -1,6 +1,6 @@
 #pragma once
 // Section actions change exposed controls. Input minus can also fold a
-// self-patch inside, preserving the native stack and any input attenuation.
+// self-patch inside, preserving the native stack.
 void Beekapoo::updateSectionAddButtons(Vec mouse) {
   auto* dragged = APP->event->getDraggedWidget();
   bool resizing = dragged && (dragged == leftHandle || dragged == rightHandle);
@@ -218,9 +218,9 @@ bool Beekapoo::foldSelfPatchedInput(history::ComplexAction* parent) {
   }
   size_t index = candidates[random::u32() % candidates.size()];
   auto& p = ports[index];
-  EjectedInputGains gains(this, p.route >= 0, p.route);
-  if (gains.adapterCount() && !gains.model) {
-    status = "Install VCV Free to preserve input attenuation";
+  ReleasedSharedInputs released(this, p.route >= 0, p.route);
+  if (released.adapterCount() && !released.model) {
+    status = "Install VCV Free to preserve disconnected shared-input silence";
     return false;
   }
   auto* state = beginAction("internalize exposed input");
@@ -233,10 +233,9 @@ bool Beekapoo::foldSelfPatchedInput(history::ComplexAction* parent) {
                      : cw->inputPort == originalPort(p))
       routed.push_back(cw->cable->id);
 
-  // Reuse Eject's native 8vert conversion, but keep the adapter inside.
-  // Unity routes need no module; detachInput reconnects those directly.
-  gains.position = parkingPosition();
-  for (auto* w : gains.install(this, batch, false)) {
+  // Reuse shared-input fan-out; detachInput reconnects the first destination.
+  released.position = parkingPosition();
+  for (auto* w : released.install(this, batch, false)) {
     Vec pos = members.front().position;
     for (const auto& member : members)
       if (auto* child = find(member.id))
@@ -251,10 +250,10 @@ bool Beekapoo::foldSelfPatchedInput(history::ComplexAction* parent) {
   ports.erase(ports.begin() + index);
   for (auto id : routed) {
     panelCableIds.erase(id);
-    attenuatedCableIds.erase(id);
+    routedCableIds.erase(id);
     internalCableIds.insert(id);
   }
-  if (!gains.routes.empty()) compactMembers();
+  if (!released.routes.empty()) compactMembers();
   if (!expanded) pack();
   layoutControls();
   mutation.finish();
@@ -322,7 +321,6 @@ bool Beekapoo::changeExposedControls(int kind, bool reroll,
                p.input == (kind == 1);
       });
       int route = it->route;
-      float gain = inputGain(*it);
       if (auto* source = originalPort(*it))
         source->box.pos = it->originalPosition;
       detachInput(*it);
@@ -331,9 +329,8 @@ bool Beekapoo::changeExposedControls(int kind, bool reroll,
       ports.erase(it);
       if (reroll) {
         auto* replacement = portChoices[i];
-        // Reuse the native input slot and gain. Existing MIDI mappings and
-        // attenuation stay with that panel input when its destination changes.
-        expose(find(replacement->module->id), replacement, route, -1, gain);
+        // Keep the endpoint slot stable when its destination changes.
+        expose(find(replacement->module->id), replacement, route, -1);
       }
     }
   }

@@ -112,7 +112,7 @@ int main() {
   }
   {
     // At 4 HP, three inputs and one output no longer reserve three rows of
-    // removed attenuverters. Compression sacrifices captions before jacks.
+    // extra control rows. Compression sacrifices captions before jacks.
     auto small=beekapoo::compactPanelLayout(60,200,5,3,1);
     assert(small.fits && small.portHeight+small.parameterMinimum+16<=200);
     assert(small.inputColumns==2 && small.outputColumns==1);
@@ -320,6 +320,37 @@ int main() {
   assert(has("Hold - overrides control when patched","Hold"));
   assert(has("Channel #12 frequency","Ch12 Freq"));
   assert(has("Cutoff frequency","Cutoff"));
+  assert(has("Left signal input", "L Sig"));
+  assert(has("Control voltage output", "CV"));
+  assert(has("Highpass", "HP"));
+  assert(has("Lowpass", "LP"));
+  assert(has("Bandpass", "BP"));
+  assert(has("CV Attenuator", "CV Atten"));
+  assert(has("CV Attenuversion", "CV Attv"));
+  assert(has("Root note", "Root"));
+  assert(has("Number of steps", "Steps"));
+  assert(has("Crossfade", "Xfade"));
+  assert(has("Sidechain", "Sidech"));
+  assert(has("Playback speed", "Play Speed"));
+  assert(has("Clock divider", "Clk Div"));
+  assert(has("Full-wave rectified output", "Full Rect"));
+  assert(has("Half-wave rectified output", "Half Rect"));
+  auto stateHas = [](const std::string& state, const std::string& target,
+                     bool binary = false) {
+    auto choices = beekapoo::switchStateAlternatives(state, binary);
+    assert(choices.front() == state);
+    return std::find(choices.begin(), choices.end(), target) != choices.end();
+  };
+  assert(stateHas("Continuous / One-shot", "Cont / 1-Shot"));
+  assert(stateHas("Momentary / Toggle / Latch", "Mom / Tog / Latch"));
+  assert(stateHas("Linear / Exponential / Logarithmic", "Lin / Exp / Log"));
+  assert(stateHas("Track & Hold", "T&H"));
+  assert(stateHas("Pre-fader", "Pre") && stateHas("Post-fader", "Post"));
+  assert(!has("Pre-fader", "Pre"));
+  assert(stateHas("Major / Minor / Chromatic", "Maj / Min / Chrom"));
+  assert(stateHas("Enabled", "On", true) && stateHas("Disabled", "Off", true));
+  assert(!stateHas("Enabled", "On") && !has("Enabled", "On"));
+  assert(stateHas("-5 to +5 volts", "-5 to +5 V"));
   for(const auto& label:beekapoo::labelAliases()) {
     assert(!beekapoo::abbreviatedLabel(label.full).empty());
     // Do not replace dictionary fragments inside an unrelated word.

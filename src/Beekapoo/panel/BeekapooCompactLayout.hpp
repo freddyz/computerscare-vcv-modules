@@ -4,7 +4,7 @@
 
 namespace beekapoo {
 // Pure geometry for the narrow panel. Labels are optional at the physical
-// minimum; neither old attenuverter rows nor label budgets set that minimum.
+// minimum; label budgets do not set that minimum.
 struct CompactPanelLayout {
   int inputColumns = 1, outputColumns = 1;
   float inputWidth = 0, outputWidth = 0;

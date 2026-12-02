@@ -18,7 +18,6 @@ while (($#)); do
     groups) MODULE=groups; PREVIEW_MODE=browser; shift ;;
     phlooper) MODULE=phlooper; shift ;;
     blunch) MODULE=blunch; PREVIEW_MODE=browser; shift ;;
-    patch-abstractor|peekaboo) MODULE=beekapoo; PREVIEW_MODE=browser; shift ;;
     beekapoo|mely-porge|voly-pector|laundry-soup) MODULE=$1; PREVIEW_MODE=browser; shift ;;
     --output) OUTPUT_DIR=$2; shift 2 ;;
     --scale) SCALE=$2; shift 2 ;;
@@ -53,6 +52,14 @@ if [[ "$MODULE" == beekapoo ]]; then
   if [[ ! -f "$FUNDAMENTAL_COPY" || "$FUNDAMENTAL_SOURCE" -nt "$FUNDAMENTAL_COPY" ]]; then
     cp "$FUNDAMENTAL_SOURCE" "$FUNDAMENTAL_COPY"
     install_name_tool -id fnd.dylib "$FUNDAMENTAL_COPY"
+  fi
+  if [[ -n "${BEEKAPOO_AUDIBLE_RULES:-}" ]]; then
+    AUDIBLE_SOURCE="$RACK_PREVIEW_DIR/plugins/AudibleInstruments/plugin.dylib"
+    AUDIBLE_COPY="$REPO_DIR/build/previews/audible-preview.dylib"
+    if [[ ! -f "$AUDIBLE_COPY" || "$AUDIBLE_SOURCE" -nt "$AUDIBLE_COPY" ]]; then
+      cp "$AUDIBLE_SOURCE" "$AUDIBLE_COPY"
+      install_name_tool -id audible-preview.dylib "$AUDIBLE_COPY"
+    fi
   fi
 fi
 if [[ $BUILD_PLUGIN == 1 ]]; then

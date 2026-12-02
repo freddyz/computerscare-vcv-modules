@@ -30,7 +30,7 @@ Beekapoo::CableRole Beekapoo::cableRole(const engine::Cable* cable) const {
 }
 bool Beekapoo::reconcileCablePresentation() {
   if (cableMutationDepth()) return false;
-  std::set<int64_t> current, attenuated;
+  std::set<int64_t> current, routed;
   bool changed = false;
   for (auto* cw : homeRack->getCompleteCables()) {
     if (discardInvalidBridge(cw)) continue;
@@ -39,7 +39,7 @@ bool Beekapoo::reconcileCablePresentation() {
     // A native drag/Undo can complete a panel loopback without passing
     // through PortFace::onDragDrop. Infer only genuinely exposed endpoints.
     auto* route = inputRoute(c);
-    if (route) attenuated.insert(c->id);
+    if (route) routed.insert(c->id);
     bool mappedInput =
         route || panelEndpoint(c->inputModule->id, c->inputId, true);
     bool mappedOutput = panelEndpoint(c->outputModule->id, c->outputId, false);
@@ -50,7 +50,7 @@ bool Beekapoo::reconcileCablePresentation() {
     if (role == CableRole::Unrelated) continue;
     changed |= !knownCableIds.count(c->id);
     if (role == CableRole::Internal) {
-      // Repair old merge snapshots too. Keeping a gain route does not mean
+      // Repair old merge snapshots too. Keeping a shared route does not mean
       // that its source has a front-panel jack.
       changed |= panelCableIds.erase(c->id) != 0;
       changed |= internalCableIds.insert(c->id).second;
@@ -63,9 +63,9 @@ bool Beekapoo::reconcileCablePresentation() {
     showPlugs(cw, visible);
   }
   knownCableIds = std::move(current);
-  changed |= attenuatedCableIds != attenuated;
-  attenuatedCableIds = std::move(attenuated);
-  for (auto* ids : {&panelCableIds, &internalCableIds, &attenuatedCableIds})
+  changed |= routedCableIds != routed;
+  routedCableIds = std::move(routed);
+  for (auto* ids : {&panelCableIds, &internalCableIds, &routedCableIds})
     for (auto it = ids->begin(); it != ids->end();)
       if (!knownCableIds.count(*it)) {
         it = ids->erase(it);

@@ -94,8 +94,7 @@ void testBeekNameEditor(const std::string& output,float scale,Add add,Require re
     auto* data=m->dataToJson();beekapoo::Module restored;restored.dataFromJson(data);
     require(restored.hasCustomPatchName()&&restored.displayPatchName(5)==exact,"Patch/preset reload must preserve the exact custom title");
     restored.setPatchName("random replacement");require(restored.getPatchName()==exact,"Automatic names must never replace custom titles");
-    json_object_del(data,"customName");restored.dataFromJson(data);
-    require(restored.hasCustomPatchName(),"Legacy names must be preserved conservatively");json_decref(data);
+    json_decref(data);
   }
   owner->saveBeek(output+"/runtime/name-preservation.vcv");
   owner->rename("keep THIS name");

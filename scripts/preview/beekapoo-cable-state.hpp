@@ -64,10 +64,10 @@ void testBeekCableState(const std::string& output,float scale,Add add,Require re
   auto compare=[&](const std::map<int64_t,std::vector<float>>& before) {
     auto after=gainInputs();require(before.size()==after.size(),"Merge must retain all original processing modules");
     for(const auto& item:before)for(size_t i=0;i<item.second.size();++i)
-      require(std::abs(item.second[i]-after.at(item.first)[i])<.0001f,"Merge/edit/reload/eject must preserve polyphony and attenuated stacked signal values");
+      require(std::abs(item.second[i]-after.at(item.first)[i])<.0001f,"Merge/edit/reload/eject must preserve polyphony and stacked signal values");
   };
   // Both absorption directions, two/three owners, Create Beek, non-unity,
-  // negative, zero and unity gains. Duplicate source cables remain distinct.
+  // independent shared routes. Duplicate source cables remain distinct.
   for(int scenario=0;scenario<12;++scenario) {
     rack->clear();APP->history->clear();
     std::vector<Owner*> owners;std::vector<int64_t> ownerIds,sourceIds,childIds,publicWires,hiddenWires;
@@ -77,7 +77,7 @@ void testBeekCableState(const std::string& output,float scale,Add add,Require re
       auto* owner=static_cast<Owner*>(add(modelBeekapooPreview,Vec(n*600+240,0)));
       rack->deselectAll();rack->select(source,true);rack->select(child,true);owner->collapse();
       owner->expose(child,child->getInput(1));owner->expose(source,source->getOutput(0));owner->exposeParameter(source->module->id,0);
-      float gains[]={.37f,-.61f,0.f,1.f};legacyBeekGain(owner,owner->ports.front())->setImmediateValue(gains[(scenario+n)%4]);
+      routeBeekInput(owner,owner->ports.front());
       owners.push_back(owner);ownerIds.push_back(owner->module->id);sourceIds.push_back(source->module->id);childIds.push_back(child->module->id);
     }
     auto* ordinary=add(model,Vec(2600,0));auto ordinaryId=ordinary->module->id;
@@ -118,44 +118,44 @@ void testBeekCableState(const std::string& output,float scale,Add add,Require re
     std::set<int64_t> internalBefore;
     for(auto* cw:rack->getCompleteCables())if(combined->cableRole(cw->cable)==Owner::CableRole::Internal)internalBefore.insert(cw->cable->id);
     combined->disconnectPanelAction();settle();
-    for(auto cable:internalBefore)require(rack->getCable(cable),"Disconnect panel cables must keep hidden attenuated routes");
+    for(auto cable:internalBefore)require(rack->getCable(cable),"Disconnect panel cables must keep hidden shared routes");
     for(auto cable:publicWires)require(!rack->getCable(cable),"Disconnect panel cables must remove visible feedback and boundary connections");
     APP->history->undo();verify();
     combined->ejectAction();settle();compare(before);
     APP->history->undo();verify();APP->history->redo();settle();compare(before);
   }
   rack->clear();APP->history->clear();
-  // Ordinary-source absorption must not bypass the attenuverter, including
+  // Ordinary-source absorption must preserve signals, including
   // mixed stacks with sources that remain outside the group.
-  for(float gain:{-.6f,0.f,.4f}) {
+  for(int trial=0;trial<1;++trial) {
     auto* child=add(model,Vec());auto id=child->module->id;
     auto* first=add(model,Vec(500,0));auto* last=add(model,Vec(600,0));
     auto* owner=static_cast<Owner*>(add(modelBeekapooPreview,Vec(200,0)));
     rack->deselectAll();rack->select(child,true);owner->collapse();owner->expose(child,child->getInput(1));
-    legacyBeekGain(owner,owner->ports.front())->setImmediateValue(gain);
+    routeBeekInput(owner,owner->ports.front());
     wire(first->getOutput(0),owner->findPort(owner->ports.front()));wire(last->getOutput(0),owner->findPort(owner->ports.front()));settle();auto before=gainInputs();
     for(auto* source:{first,last}) {
       rack->deselectAll();rack->select(source,true);owner->addSelection();settle();compare(before);
-      require(owner->exposed(owner->find(id)->getInput(1)),"Non-unity attenuation remains available until explicitly removed");
+      require(owner->exposed(owner->find(id)->getInput(1))==(source==first),"Only externally connected inputs remain exposed after absorption");
       APP->history->undo();settle();compare(before);APP->history->redo();settle();compare(before);
     }
     reload();compare(before);rack->clear();APP->history->clear();
   }
   {
     // Duplicate immediately after connecting, with no UI tick to refresh the
-    // cached group JSON. The portable graph must carry its own gain intent.
+    // cached group JSON. The portable graph must carry its own route intent.
     auto* source=add(model,Vec());source->module->params[0].setValue(.5f);
     auto* target=add(model,Vec(90,0));
     auto* owner=static_cast<Owner*>(add(modelBeekapooPreview,Vec(240,0)));
     rack->deselectAll();rack->select(source,true);rack->select(target,true);owner->collapse();
-    owner->expose(target,target->getInput(1));legacyBeekGain(owner,owner->ports.front())->setImmediateValue(.42f);
+    owner->expose(target,target->getInput(1));routeBeekInput(owner,owner->ports.front());
     wire(source->getOutput(0),owner->findPort(owner->ports.front()));
     owner->duplicateAction(false);settle();
     Owner* copy=nullptr;for(auto* w:rack->getModules())if(auto* o=dynamic_cast<Owner*>(w))if(o!=owner)copy=o;
     require(copy,"Immediate duplicate must create a group");
     for(auto* o:{owner,copy}) {
       const auto& p=o->ports.front();auto* child=o->find(p.id);
-      for(int ch=0;ch<4;++ch)require(std::abs(child->module->inputs[1].getVoltage(ch)-.21f*(ch+1))<.0001f,"Immediate duplication must preserve hidden input gain routes");
+      for(int ch=0;ch<4;++ch)require(std::abs(child->module->inputs[1].getVoltage(ch)-.5f*(ch+1))<.0001f,"Immediate duplication must preserve input routes");
     }
     APP->history->undo();settle();APP->history->redo();settle();
     rack->clear();APP->history->clear();
@@ -180,7 +180,7 @@ void testBeekCableState(const std::string& output,float scale,Add add,Require re
     for(auto id:ids)require(rack->getCable(id),"Saved patch repair must retain every native cable ID");
     for(auto* w:rack->getModules())if(auto* o=dynamic_cast<Owner*>(w)) {
       int hidden=0;for(auto* cw:rack->getCompleteCables())if(o->inputRoute(cw->cable)&&!cw->visible)++hidden;
-      require(hidden>=2,"Reported sequencer CV 2/3 cables must become hidden internal gain routes");
+      require(hidden>=2,"Reported sequencer CV 2/3 cables must become hidden internal routes");
       struct RackShot : widget::Widget {
         app::RackWidget* rack;Vec origin;
         void draw(const DrawArgs& args) override {
@@ -197,5 +197,5 @@ void testBeekCableState(const std::string& output,float scale,Add add,Require re
     reload();
   }
   rack->clear();APP->history->clear();
-  std::puts("Cable presentation: bidirectional/three-owner merges, self/stacked connections, native plugs/positions, signal gains, edit/near/far, eject, reload and Undo/Redo passed");
+  std::puts("Cable presentation: bidirectional/three-owner merges, self/stacked connections, native plugs/positions, signal values, edit/near/far, eject, reload and Undo/Redo passed");
 }

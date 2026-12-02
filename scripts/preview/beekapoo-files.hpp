@@ -308,7 +308,7 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
   wire(sample,P::OUT_L,gain,0);wire(gain,0,outside,0);
   rack->deselectAll();rack->select(sample,true);rack->select(gain,true);owner->collapse();
   owner->exposeParameter(sampleId,P::LENGTH);owner->toggleRandomLock(sampleId,P::LENGTH);owner->requestedWidth=240;owner->layoutControls();owner->saveGroup();
-  owner->expose(gain,gain->getOutput(1));wire(gain,1,owner,5);
+  owner->expose(gain,gain->getOutput(1));wire(gain,1,owner,beekapoo::Module::ACTIONS_INPUT);
   auto path=output+"/shared-beek.vcv";
   auto patchPath=APP->patch->path;auto historyIndex=APP->history->actionIndex;
   owner->saveBeek(path);
@@ -394,7 +394,7 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
     auto* wires=json_object_get(file.root,"cables");
     for(size_t i=json_array_size(wires);i-- >0;) {
       auto* c=json_array_get(wires,i);
-      if(json_integer_value(json_object_get(c,"inputModuleId"))==ownerId&&json_integer_value(json_object_get(c,"inputId"))==5)json_array_remove(wires,i);
+      if(json_integer_value(json_object_get(c,"inputModuleId"))==ownerId&&json_integer_value(json_object_get(c,"inputId"))==beekapoo::Module::ACTIONS_INPUT)json_array_remove(wires,i);
     }
     int64_t looseId=0;while(file.modules.count(looseId))++looseId;
     auto* loose=json_deep_copy(file.modules.at(secondChildId));json_object_set_new(loose,"id",json_integer(looseId));
@@ -421,12 +421,12 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
       }
       require(names.size()==6,"Labels on separate Beeks must not overwrite each other");
     };
-    auto port=[&](json_t* group,int64_t child,int input,float gain,bool shared) {
-      auto* p=json_pack("{s:I,s:i,s:b,s:i,s:f}","module",json_int_t(child),"port",input,"input",true,"route",0,"gain",double(gain));
+    auto port=[&](json_t* group,int64_t child,int input,bool shared) {
+      auto* p=json_pack("{s:I,s:i,s:b,s:i}","module",json_int_t(child),"port",input,"input",true,"route",0);
       if(shared){json_object_set_new(p,"shared",json_integer(731));json_object_set_new(p,"targets",json_pack("[{s:I,s:i,s:I}]","module",json_int_t(child),"port",1,"bridge",json_int_t(-1)));}
       json_array_append_new(json_object_get(group,"ports"),p);
     };
-    port(firstGroup,firstGain,2,.5f,false);port(secondGroup,secondChildId,0,-.5f,true);
+    port(firstGroup,firstGain,2,false);port(secondGroup,secondChildId,0,true);
     auto cable=[&](int64_t from,int out,int64_t to,int in) {
       json_array_append_new(wires,json_pack("{s:I,s:I,s:i,s:I,s:i,s:s}","id",json_int_t(900000+json_array_size(wires)),"outputModuleId",json_int_t(from),"outputId",out,"inputModuleId",json_int_t(to),"inputId",in,"color","#30a070"));
     };
@@ -452,7 +452,6 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
         for(auto* c:rack->getCompleteCables())if(c->cable->inputModule==receiver->module&&c->cable->inputId==beekapoo::Module::inputBase+p.route)++incoming;
         bool shared=p.shared.key>=0;
         if(incoming!=(shared?2:3)) throw std::runtime_error("Whole-patch route count: phase="+std::to_string(verification)+" route="+std::to_string(p.route)+" shared="+std::to_string(shared)+" incoming="+std::to_string(incoming));
-        require(std::abs(receiver->inputGain(p)-(shared?-.5f:.5f))<.0001f,"Merged legacy input routes must retain independent gains");
         require(!shared||p.shared.extra.size()==1,"Shared input fanout must survive the merge");
       }
       require(routes==2,"Equal route numbers in separate Beeks must become distinct routes");
@@ -463,7 +462,7 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
       }
       engine::Module::ProcessArgs args{48000.f,1.f/48000.f,0};engine->process(args);
       for(const auto& p:receiver->ports)if(p.route>=0)for(int ch=0;ch<4;++ch)
-        require(std::abs(engine->outputs[p.route].getVoltage(ch)-(ch+1)*receiver->inputGain(p))<.0001f,"Merged input routes must preserve independent gains for every polyphonic voice");
+        require(std::abs(engine->outputs[p.route].getVoltage(ch)-(ch+1))<.0001f,"Merged input routes must preserve every polyphonic voice");
       checkBeekCablePresentation(require);
     };
     verify();require(APP->history->actionIndex==history+1,"Entire patch replacement must be one Undo action");

@@ -8,7 +8,7 @@ void testBeekSharedInputs(const std::string& output, float scale, Add add, Requi
     auto* c=new engine::Cable;c->outputModule=from->module;c->outputId=from->portId;c->inputModule=to->module;c->inputId=to->portId;
     APP->engine->addCable(c);auto* cw=new app::CableWidget;cw->setCable(c);rack->addCable(cw);return c->id;
   };
-  for(float gain:{1.f,-.6f,0.f}) for(int merge:{0,1,2}) {
+  for(int merge:{0,1,2}) {
     rack->clear();APP->history->clear();
     auto* seed=add(model,Vec());
     auto* nodes=json_array();auto* cables=json_array();
@@ -20,7 +20,7 @@ void testBeekSharedInputs(const std::string& output, float scale, Add add, Requi
       json_array_append_new(cables,json_pack("{s:i,s:i,s:i,s:i,s:i}","id",id,"outputModuleId",from,"outputId",out,"inputModuleId",to,"inputId",in));
     };
     // Input 1 fans out, with a duplicate destination cable. Input 2 shares
-    // the first destination but must remain an independent gain/control.
+    // the first destination but must remain an independent input.
     connect(1,17,0,100,1);connect(2,17,0,101,1);connect(3,17,0,101,1);
     connect(4,17,1,100,1);
     connect(5,100,0,17,0);connect(6,101,0,17,1);
@@ -38,8 +38,8 @@ void testBeekSharedInputs(const std::string& output, float scale, Add add, Requi
     };
     require(input(1)&&input(2)&&input(1)->shared.extra.size()==2,"One input must retain every destination, including duplicate connections");
     auto firstTarget=input(1)->id;
-    legacyBeekGain(owner,*input(1))->setImmediateValue(gain);
-    legacyBeekGain(owner,*input(2))->setImmediateValue(.25f);
+    routeBeekInput(owner,*input(1));
+    routeBeekInput(owner,*input(2));
     auto* first=add(model,Vec(1200,0));first->module->params[0].setValue(.4f);
     auto* second=add(model,Vec(1300,0));second->module->params[0].setValue(.7f);
     auto* other=add(model,Vec(1400,0));other->module->params[0].setValue(.8f);
@@ -58,10 +58,10 @@ void testBeekSharedInputs(const std::string& output, float scale, Add add, Requi
       for(auto id:children) {
         auto* m=APP->engine->getModule(id);require(m,"Every original processing module must survive");
         auto& in=m->inputs[1];require(in.getChannels()==4,"Shared input retains all four channels");
-        float value=id==firstTarget?total*gain+.2f:2.f*total*gain;
+        float value=id==firstTarget?total+.8f:2.f*total;
         for(int ch=0;ch<4;++ch) {
           if(std::abs(in.getVoltage(ch)-value*(ch+1))>=.0001f) {
-            std::fprintf(stderr,"shared signals gain=%g merge=%d stage=%s target=%lld actual=%g expected=%g\n",gain,merge,stage.c_str(),(long long)id,in.getVoltage(ch),value*(ch+1));
+            std::fprintf(stderr,"shared signals merge=%d stage=%s target=%lld actual=%g expected=%g\n",merge,stage.c_str(),(long long)id,in.getVoltage(ch),value*(ch+1));
             auto* snapshot=APP->engine->toJson();rack->mergeJson(snapshot);json_dump_file(snapshot,(output+"/failed-shared.json").c_str(),JSON_INDENT(2));json_decref(snapshot);
           }
           require(std::abs(in.getVoltage(ch)-value*(ch+1))<.0001f,"Shared fan-out, duplicate stacks and independent overlapping mappings must preserve voltages");
@@ -78,7 +78,7 @@ void testBeekSharedInputs(const std::string& output, float scale, Add add, Requi
     for(const auto& p:clone->ports)if(p.input) {
       require(p.shared.key!=input(p.shared.extra.empty()?2:1)->shared.key,"Copies get independent shared mapping identities");
       if(!p.shared.extra.empty()) {
-        for(const auto& to:p.shared.extra)require(std::abs(APP->engine->getModule(to.id)->inputs[1].getVoltage(3)-12.f*gain)<.0001f,"Duplicate restores all fan-out destinations and gain");
+        for(const auto& to:p.shared.extra)require(std::abs(APP->engine->getModule(to.id)->inputs[1].getVoltage(3)-12.f)<.0001f,"Duplicate restores all fan-out destinations");
       }
     }
     APP->history->undo();signals();APP->history->redo();signals();APP->history->undo();signals();
@@ -125,13 +125,13 @@ void testBeekSharedInputs(const std::string& output, float scale, Add add, Requi
         auto& in=APP->engine->getModule(importedChildren[i])->inputs[1];
         if(!(in.getChannels()>0 && std::abs(in.getVoltage()-expected*(i+1))<.0001f)) {
           auto* snapshot=APP->engine->toJson();rack->mergeJson(snapshot);json_dump_file(snapshot,(output+"/failed-shared.json").c_str(),JSON_INDENT(2));json_decref(snapshot);
-          std::fprintf(stderr,"shared check gain=%g merge=%d step=%d target=%zu channels=%d actual=%g expected=%g\n",gain,merge,importedCheck,i,in.getChannels(),in.getVoltage(),expected*(i+1));}
+          std::fprintf(stderr,"shared check merge=%d step=%d target=%zu channels=%d actual=%g expected=%g\n",merge,importedCheck,i,in.getChannels(),in.getVoltage(),expected*(i+1));}
         require(in.getChannels()>0 && std::abs(in.getVoltage()-expected*(i+1))<.0001f,"Portable self-patch and shared silence preserve target signals");
       }
     };
-    importedSignals(gain);
+    importedSignals(1.f);
     require(imported->foldSelfPatchedInput(),"Shared self-only input supports minus/internalize");
-    importedSignals(gain);APP->history->undo();importedSignals(gain);APP->history->redo();importedSignals(gain);APP->history->undo();importedSignals(gain);
+    importedSignals(1.f);APP->history->undo();importedSignals(1.f);APP->history->redo();importedSignals(1.f);APP->history->undo();importedSignals(1.f);
     for(auto* cw:rack->getCompleteCables())if(cw->cable->inputModule==imported->module && imported->contains(cw->cable->outputModule)) {rack->removeCable(cw);delete cw;}
     importedSignals(0.f);
     auto* bm=static_cast<beekapoo::Module*>(imported->module);
@@ -172,5 +172,5 @@ void testBeekSharedInputs(const std::string& output, float scale, Add add, Requi
   shown->requestedWidth=240;shown->layoutControls();shown->saveGroup();
   renderGeneratedBeekRow(shown,output+"/shared-input-example.png",scale);
   rack->clear();APP->history->clear();
-  std::puts("Shared inputs: fan-out, overlapping targets, duplicate stacks, polyphonic gains, self-patches, shared-input minus, silence/bypass, destination removal, Edit, native/portable save-load, duplication, both merges, eject and Undo/Redo passed");
+  std::puts("Shared inputs: fan-out, overlapping targets, duplicate stacks, polyphonic signals, self-patches, shared-input minus, silence/bypass, destination removal, Edit, native/portable save-load, duplication, both merges, eject and Undo/Redo passed");
 }

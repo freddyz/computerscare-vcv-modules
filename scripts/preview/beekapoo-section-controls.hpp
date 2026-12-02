@@ -60,17 +60,12 @@ void testBeekSectionControls(const std::string& output, float scale, Add add, Re
   connect(child->getOutput(2), other->getInput(3)); // internal wire survives hiding
   owner->pack(); owner->step();
   for (auto& p : owner->ports)
-    if (p.input) legacyBeekGain(owner,p)->setValue(-.5f + p.route * .23f);
+    if (p.input) routeBeekInput(owner,p);
   owner->saveGroup();
   auto sets = [&] {
     std::array<std::set<Key>, 3> result;
     for (const auto& p : owner->parameters) result[0].insert({p.id, p.paramId});
     for (auto& p : owner->ports) result[p.input ? 1 : 2].insert({p.id, p.portId});
-    return result;
-  };
-  auto gains = [&] {
-    std::map<int, float> result;
-    for (auto& p : owner->ports) if (p.input) result[p.route] = legacyBeekGain(owner,p)->getValue();
     return result;
   };
   auto wires = [&] {
@@ -82,7 +77,7 @@ void testBeekSectionControls(const std::string& output, float scale, Add add, Re
     return result;
   };
   std::string phase = "initial";
-  auto savedWires = wires(); auto savedGains = gains();
+  auto savedWires = wires();
   auto verify = [&] {
     owner = dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(ownerId));
     if (!owner || wires() != savedWires) {
@@ -110,9 +105,8 @@ void testBeekSectionControls(const std::string& output, float scale, Add add, Re
     require(after[kind] != before[kind] && after[kind].size() == before[kind].size(), "Dice must change the exposed choices while retaining their count");
     for (int otherKind = 0; otherKind < 3; ++otherKind)
       if (kind != otherKind) require(before[otherKind] == after[otherKind], "Dice must affect only its own section");
-    require(gains() == savedGains, "Re-rolling inputs must retain their native gain slots and values");
-    phase = "undo dice " + std::to_string(kind); APP->history->undo(); owner->step(); verify(); require(sets() == before && gains() == savedGains, "Undo dice restores the exact mappings and gains");
-    phase = "redo dice " + std::to_string(kind); APP->history->redo(); owner->step(); verify(); require(sets() == after && gains() == savedGains, "Redo dice restores the same roll");
+    phase = "undo dice " + std::to_string(kind); APP->history->undo(); owner->step(); verify(); require(sets() == before, "Undo dice restores the exact mappings");
+    phase = "redo dice " + std::to_string(kind); APP->history->redo(); owner->step(); verify(); require(sets() == after, "Redo dice restores the same roll");
     phase = "minus " + std::to_string(kind); before = sets(); owner->sectionRemoveButtons[kind]->action(); after = sets(); verify();
     require(after[kind].size() + 1 == before[kind].size(), "Minus removes exactly one eligible control");
     for (int otherKind = 0; otherKind < 3; ++otherKind)
@@ -120,7 +114,7 @@ void testBeekSectionControls(const std::string& output, float scale, Add add, Re
     require(!owner->rerollExposedControls(kind), "Patched/locked-only section cannot be re-rolled");
     // Input minus can now fold the remaining self-patch (covered separately).
     if(kind!=1) require(!owner->removeExposedControl(kind), "Protected-only section must be a no-op");
-    APP->history->undo(); owner->step(); verify(); require(sets() == before && gains() == savedGains, "Undo minus restores mappings and gains in one step");
+    APP->history->undo(); owner->step(); verify(); require(sets() == before, "Undo minus restores mappings in one step");
   }
   rack->clear(); APP->history->clear();
   for (int example = 0; example < 4; ++example) {
@@ -230,5 +224,5 @@ void testBeekSectionControls(const std::string& output, float scale, Add add, Re
   for(auto& saved:snapshots)json_decref(saved.second);
   std::printf("Parameter plus: all %zu Fundamental controls, momentary buttons, locks, exhaustion, values and Undo/Redo passed\n",all.size());
   rack->clear(); APP->history->clear();
-  std::puts("Section dice/minus: counts, choice changes, locks, native values, stacked/self-patched cables, attenuverter IDs/gains, Undo/Redo and compact hover strips passed");
+  std::puts("Section dice/minus: counts, choice changes, locks, native values, stacked/self-patched cables, Undo/Redo and compact hover strips passed");
 }

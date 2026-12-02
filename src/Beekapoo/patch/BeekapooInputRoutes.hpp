@@ -31,15 +31,13 @@ void Beekapoo::rewireInput(app::CableWidget* cw, app::PortWidget* target) {
   cw->cable = nullptr;
   cw->setCable(c);
 }
-void Beekapoo::attachInput(Port& p, int preferred, int64_t bridge, float gain) {
+void Beekapoo::attachInput(Port& p, int preferred, int64_t bridge) {
   auto* m = getModule<Module>();
   auto* target = originalPort(p);
   if (!m || !target) return;
   // New ordinary inputs are presentation only: no extra cable, engine
-  // module hop, connected-state change or latency. Retain old routes when
-  // loading a patch so its sound and existing MIDI targets remain intact.
-  if (preferred < 0 && gain == 1.f && p.shared.key < 0 &&
-      p.shared.extra.empty()) {
+  // module hop, connected-state change or latency.
+  if (preferred < 0 && p.shared.key < 0 && p.shared.extra.empty()) {
     p.face->source = target;
     return;
   }
@@ -61,12 +59,6 @@ void Beekapoo::attachInput(Port& p, int preferred, int64_t bridge, float gain) {
                           ? (info ? info->getName() : "Input")
                           : p.shared.label;
   m->configInput(Module::inputBase + slot, label);
-  m->getParamQuantity(Module::INPUT_GAIN_BASE + slot)->name =
-      label + " attenuverter";
-  // Preserve the removed knob's smoothing for legacy MIDI mappings.
-  m->getParamQuantity(Module::INPUT_GAIN_BASE + slot)->smoothEnabled = true;
-  // Cancel any old smoothing target when restoring/reusing this native slot.
-  m->getParamQuantity(Module::INPUT_GAIN_BASE + slot)->setImmediateValue(gain);
   p.face->source = getInput(Module::inputBase + slot);
   // Existing internal wires stay direct. Only exterior sources pass through
   // the saved/shared route, alongside internal sources at the native sum.
@@ -75,13 +67,13 @@ void Beekapoo::attachInput(Port& p, int preferred, int64_t bridge, float gain) {
                            : (cw->cable->inputModule == target->module &&
                               cw->cable->inputId == target->portId &&
                               (!contains(cw->cable->outputModule) ||
-                               attenuatedCableIds.count(cw->cable->id)))) &&
+                               routedCableIds.count(cw->cable->id)))) &&
         cw->cable->outputModule != m)
       rewireInput(cw, p.face->source.get());
   for (auto* cw : homeRack->getCompleteCables())
     if (cw->cable->inputModule == m &&
         cw->cable->inputId == Module::inputBase + slot)
-      attenuatedCableIds.insert(cw->cable->id);
+      routedCableIds.insert(cw->cable->id);
   std::set<int64_t> connected;
   auto connect = [&](app::PortWidget* to, int64_t preferredId) {
     app::CableWidget* found = nullptr;
@@ -164,18 +156,18 @@ void Beekapoo::syncInputCables(bool editing) {
     for (auto* cw : cables) {
       auto* c = cw->cable;
       // Native editing/Undo can connect an exterior cable directly to the
-      // original jack. Retain its ID and route it through the attenuverter.
+      // original jack. Retain its ID and route it through the shared input.
       if (p.targets(c->inputModule->id, c->inputId) &&
           c->outputModule != module &&
           (p.shared.key >= 0 ? p.shared.incoming.count(c->id) != 0
                              : (!contains(c->outputModule) ||
-                                attenuatedCableIds.count(c->id) != 0)))
+                                routedCableIds.count(c->id) != 0)))
         rewireInput(cw, proxy);
       if (c->inputModule == module && c->inputId == proxy->portId) {
         // Keep Rack's widget/engine identities consistent. In Edit, position
         // this invisible endpoint at the original jack, without reparenting it.
         cw->inputPort = proxy;
-        attenuatedCableIds.insert(c->id);
+        routedCableIds.insert(c->id);
       }
     }
   }
@@ -208,11 +200,11 @@ void Beekapoo::withInputCablePresentation(app::PortWidget* target,
   action();
 }
 
-// Releasing a live destination retains its branch and attenuation as native
+// Releasing a live destination retains its branch as native
 // cables. The other destinations continue to use the existing shared input.
 bool Beekapoo::releaseSharedInputs(const std::set<int64_t>& removed,
                                    history::ComplexAction* batch) {
-  EjectedInputGains gains(this, false);
+  ReleasedSharedInputs released(this, false);
   std::set<size_t> split;
   for (const auto& p : ports) {
     if (p.shared.key < 0) continue;
@@ -226,27 +218,27 @@ bool Beekapoo::releaseSharedInputs(const std::set<int64_t>& removed,
                                       }),
                        destinations.end());
     if (destinations.empty()) continue;
-    EjectedInputGains one(this, true, p.route);
+    ReleasedSharedInputs one(this, true, p.route);
     if (one.adapterCount() && !one.model) {
-      status = "Install VCV Free to preserve input attenuation";
+      status = "Install VCV Free to preserve disconnected shared-input silence";
       return false;
     }
-    if (one.routes.empty()) continue;  // one unity destination: normal detach
+    if (one.routes.empty()) continue;  // one destination: normal detach
     if (one.model) {
-      gains.model = one.model;
-      gains.moduleWidth = one.moduleWidth;
+      released.model = one.model;
+      released.moduleWidth = one.moduleWidth;
     }
     auto route = one.routes.front();
     route.target = destinations.front().id;
     route.input = destinations.front().port;
     route.extra.assign(destinations.begin() + 1, destinations.end());
-    if (destinations.size() < count) split.insert(gains.routes.size());
-    gains.routes.push_back(std::move(route));
+    if (destinations.size() < count) split.insert(released.routes.size());
+    released.routes.push_back(std::move(route));
   }
   // Copy the incoming stack only when some destinations remain inside.
   // The original cable IDs and shared input must remain untouched there.
   for (auto index : split) {
-    auto& route = gains.routes[index];
+    auto& route = released.routes[index];
     std::vector<int64_t> copies;
     for (auto id : route.cables)
       if (auto* original = homeRack->getCable(id)) {
@@ -267,8 +259,8 @@ bool Beekapoo::releaseSharedInputs(const std::set<int64_t>& removed,
       }
     route.cables = std::move(copies);
   }
-  gains.position = box.pos + Vec(box.size.x, 0);
-  for (auto* w : gains.install(this, batch, false))
+  released.position = box.pos + Vec(box.size.x, 0);
+  for (auto* w : released.install(this, batch, false))
     homeRack->setModulePosNearest(w, w->box.pos);
   return true;
 }

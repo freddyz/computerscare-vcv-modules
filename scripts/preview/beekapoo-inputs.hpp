@@ -3,7 +3,7 @@ template<class Add,class Require>
 void testBeekInputRoutes(Add add,Require require) {
   auto* rack=APP->scene->rack;rack->clear();APP->history->clear();
   static_assert(beekapoo::Module::inputBase==6,"Saved exposed inputs start at port 6");
-  static_assert(beekapoo::Module::GENERATE_INPUT>=beekapoo::Module::inputBase+beekapoo::Module::routeCapacity,"Actions must not reuse saved exposed-input IDs");
+  static_assert(beekapoo::Module::ACTIONS_INPUT>=beekapoo::Module::inputBase+beekapoo::Module::routeCapacity,"Actions must not reuse saved exposed-input IDs");
   auto* model=plugin::getModel("computerscare","demo-gain");
   auto wire=[&](app::ModuleWidget* from,int out,app::ModuleWidget* to,int in) {
     auto* c=new engine::Cable;c->outputModule=from->module;c->outputId=out;c->inputModule=to->module;c->inputId=in;
@@ -15,10 +15,10 @@ void testBeekInputRoutes(Add add,Require require) {
   wire(a,0,b,0);auto c1=wire(s1,0,a,0),c2=wire(s2,0,a,0),c3=wire(s3,0,a,0);
   auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(600,0)));
   rack->deselectAll();rack->select(a,true);rack->select(b,true);owner->groupAction(true);owner->step();
-  for(auto& p:owner->ports)if(p.input)legacyBeekGain(owner,p);
+  for(auto& p:owner->ports)if(p.input)routeBeekInput(owner,p);
   APP->engine->stepBlock(64);float expected=b->module->outputs[0].getVoltage();
   require(expected==3,"Three incoming native cables must sum before absorption");
-  owner->expose(a,a->getInput(1));legacyBeekGain(owner,owner->ports.back());
+  owner->expose(a,a->getInput(1));routeBeekInput(owner,owner->ports.back());
   int routedInput=-1;for(const auto& p:owner->ports)if(p.id==aId&&p.input&&p.portId==1)routedInput=6+p.route;
   for(int repeat=0;repeat<2;++repeat) {
     APP->engine->stepBlock(64);
@@ -32,7 +32,7 @@ void testBeekInputRoutes(Add add,Require require) {
   auto* originalInput=owner->find(aId)->getInput(0);
   auto originalCenter=[&](app::PortWidget* port){return port->getRelativeOffset(port->box.size*.5f,rack);};
   for(auto id:{c1,c2,c3})require((rack->getCable(id)->getInputPos()-originalCenter(originalInput)).norm()<.01f,"Edit must draw all incoming cables at the original module jack");
-  require(APP->engine->getCable(c1)->inputModule==owner->module,"Edit presentation must retain the native attenuator routing");
+  require(APP->engine->getCable(c1)->inputModule==owner->module,"Edit presentation must retain the native input routing");
   APP->engine->stepBlock(64);require(owner->find(bId)->module->outputs[0].getVoltage()==expected,"Edit must preserve incoming signal and summing");
   {
     auto* session=static_cast<beekapoo::RackEditSession*>(owner->editSession.get());
@@ -61,7 +61,7 @@ void testBeekInputRoutes(Add add,Require require) {
   rack->deselectAll();rack->select(s1,true);rack->select(s2,true);owner->addSelection();owner->step();
   require(owner->members.size()==4,"Both incoming modules must join the subpatch");
   require(APP->engine->getCable(c1)->inputModule->id==aId && APP->engine->getCable(c2)->inputModule->id==aId,"Newly internal sources must route directly to their original destination");
-  require(APP->engine->getCable(c3)->inputModule==owner->module,"The outside source must retain its exposed attenuated input");
+  require(APP->engine->getCable(c3)->inputModule==owner->module,"The outside source must retain its exposed input");
   require(!rack->getCable(c1)->visible&&!rack->getCable(c2)->visible&&rack->getCable(c3)->visible,"Only the remaining exterior cable should be visible");
   APP->engine->stepBlock(64);require(b->module->outputs[0].getVoltage()==expected,"Absorption must preserve summed signal values");
   APP->history->undo();owner->step();
@@ -91,9 +91,9 @@ void testBeekInputRoutes(Add add,Require require) {
   auto* state=owner->getModule<beekapoo::Module>();
   int route=owner->ports.front().route;
   for(const auto& p:owner->ports)if(p.route>=0){route=p.route;break;}
-  require(route>=0,"Reload fixture needs an attenuated input");
+  require(route>=0,"Reload fixture needs an routed input");
   state->inputs[6+route].channels=0;state->process({});
-  require(state->outputs[route].getChannels()==0,"Unpatched attenuator must not defeat normalization");
+  require(state->outputs[route].getChannels()==0,"Unpatched route must not defeat normalization");
   state->inputs[6+route].channels=2;state->inputs[6+route].setVoltage(3,0);state->inputs[6+route].setVoltage(-4,1);state->process({});
   require(state->outputs[route].getChannels()==2&&state->outputs[route].getVoltage(0)==3&&state->outputs[route].getVoltage(1)==-4,"Connecting after an unpatched interval must immediately restore all signal channels");
   std::set<int64_t> beforeIds;for(const auto& member:owner->members)beforeIds.insert(member.id);
@@ -109,5 +109,5 @@ void testBeekInputRoutes(Add add,Require require) {
   std::set<int64_t> afterIds;for(const auto& member:owner->members)afterIds.insert(member.id);
   require(beforeIds==afterIds,"Reload must preserve members while an old input receives audio");
   rack->clear();APP->history->clear();
-  std::puts("Beek input attenuverters, stacked-source absorption, Undo/Redo, native self-patching and patch reload passed");
+  std::puts("Beek input routes, stacked-source absorption, Undo/Redo, native self-patching and patch reload passed");
 }

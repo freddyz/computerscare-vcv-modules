@@ -35,14 +35,31 @@ void testBeekKeyboard(const std::string& output, float scale, Add add, Require r
     owner->onHoverKey(e);
   };
   require(!owner->keyboardBlocked(), "Keyboard is available over Beek");
-  require(owner->shortcutButton(KeyAction::WiggleAll)==owner->actionButtons[3] && owner->shortcutButton(KeyAction::RandomAll)==owner->actionButtons[4], "Q/T address all controls");
-  require(owner->shortcutButton(KeyAction::WiggleExposed)==owner->actionButtons[0] && owner->shortcutButton(KeyAction::RandomExposed)==owner->actionButtons[1], "W/R address exposed controls");
+  require(owner->shortcutButton(KeyAction::WiggleAll)==owner->actionButtons[3] && owner->shortcutButton(KeyAction::RandomAll)==owner->actionButtons[4], "W/T address all controls");
+  require(owner->shortcutButton(KeyAction::WiggleExposed)==owner->actionButtons[0] && owner->shortcutButton(KeyAction::RandomExposed)==owner->actionButtons[1], "Q/R address exposed controls");
   for(auto action : {KeyAction::WiggleAll, KeyAction::WiggleExposed, KeyAction::RandomAll, KeyAction::RandomExposed}) {
     auto* button=owner->shortcutButton(action);auto original=button->action;int calls=0;
     button->action=[&]{++calls;};
     for(const auto& binding:beekapoo::keyBindings())if(binding.action==action){key(binding.key);key(binding.key,GLFW_REPEAT);}
     require(calls==1,"Random/wiggle keys dispatch once to the correct button");button->action=original;
   }
+  const int actionIds[]={0,3,1,4};
+  const int keys[]={GLFW_KEY_Q,GLFW_KEY_W,GLFW_KEY_R,GLFW_KEY_T};
+  for(float width:{45.f,60.f,75.f,90.f,105.f,120.f,150.f,240.f,255.f,330.f,540.f}) {
+    owner->requestedWidth=width;owner->layoutControls();
+    float previousX=-1,previousY=-1;
+    for(int channel=0;channel<4;++channel) {
+      require(Module::polyAction(channel)==actionIds[channel],"Q/W/R/T and CV channels must use the same action order");
+      auto* button=owner->actionButtons[actionIds[channel]];
+      for(const auto& binding:beekapoo::keyBindings())if(binding.key==keys[channel]&&binding.mods==0)
+        require(owner->shortcutButton(binding.action)==button,"Each Q/W/R/T key must address its matching CV action");
+      require(button->help().find("Actions CV ch "+std::to_string(channel+1))!=std::string::npos,"Button tooltip must report the matching channel");
+      if(!button->visible)continue;
+      require(button->box.pos.y>previousY||(button->box.pos.y==previousY&&button->box.pos.x>previousX),"Visible action buttons must retain Q/W/R/T reading order at every width");
+      previousX=button->box.pos.x;previousY=button->box.pos.y;
+    }
+  }
+  owner->requestedWidth=330;owner->layoutControls();
   auto before = owner->sequence.steps.size();
   key(GLFW_KEY_N);key(GLFW_KEY_N, GLFW_REPEAT);key(GLFW_KEY_N, GLFW_RELEASE);
   require(owner->sequence.steps.size()==before+1, "Capture New fires once per key press");

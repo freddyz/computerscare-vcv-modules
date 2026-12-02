@@ -72,18 +72,20 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
     require(m.pendingActions.exchange(0)==1,"Mono CV must only wiggle exposed parameters, never broadcast to other actions");
     cv.channels=0;m.process(args);
     m.inputs[1].setVoltage(10);m.process(args);
-    require(m.pendingActions.exchange(0)==2,"Existing single-action CV ports must remain compatible");
+    require(m.pendingActions.exchange(0)==0,"Reserved input slots must not trigger actions");
   }
   {
-    beekapoo::Module old;old.model=modelBeekapooPreview;
-    old.params[beekapoo::Module::WIGGLE_RANGE].setValue(.2f);
-    old.params[beekapoo::Module::RANDOM_RANGE].setValue(.5f);
-    old.params[beekapoo::Module::RANDOM_PROBABILITY].setValue(.3f);
-    auto* saved=old.toJson();json_object_del(json_object_get(saved,"data"),"separateRandomControls");
+    beekapoo::Module state;state.model=modelBeekapooPreview;
+    for(int id:{beekapoo::Module::RANDOM_PROBABILITY,beekapoo::Module::WIGGLE_PROBABILITY})
+      require(state.params[id].getValue()==.5f&&state.getParamQuantity(id)->getDefaultValue()==.5f,"Both probabilities start and reset to 50 percent");
+    state.params[beekapoo::Module::WIGGLE_RANGE].setValue(.2f);
+    state.params[beekapoo::Module::RANDOM_RANGE].setValue(.5f);
+    state.params[beekapoo::Module::RANDOM_PROBABILITY].setValue(.3f);
+    state.params[beekapoo::Module::WIGGLE_PROBABILITY].setValue(.7f);
+    auto* saved=state.toJson();
     beekapoo::Module restored;restored.model=modelBeekapooPreview;restored.fromJson(saved);json_decref(saved);
-    require(std::abs(restored.params[beekapoo::Module::WIGGLE_RANGE].getValue()-.1f)<.00001f&&restored.params[beekapoo::Module::WIGGLE_PROBABILITY].getValue()==.3f,"Old shared controls must migrate to the same effective wiggle range and chance");
-    saved=restored.toJson();restored.fromJson(saved);json_decref(saved);
-    require(std::abs(restored.params[beekapoo::Module::WIGGLE_RANGE].getValue()-.1f)<.00001f,"Separate controls must not be migrated twice");
+    for(int id:{beekapoo::Module::WIGGLE_RANGE,beekapoo::Module::RANDOM_RANGE,beekapoo::Module::RANDOM_PROBABILITY,beekapoo::Module::WIGGLE_PROBABILITY})
+      require(restored.params[id].getValue()==state.params[id].getValue(),"Independent random controls survive save and reload unchanged");
   }
   {
     beekapoo::Beekapoo browser(nullptr);
@@ -135,7 +137,6 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
     occupied.push_back(owner->getInput(beekapoo::Module::ACTIONS_INPUT));
     if(owner->stepSelector->visible)occupied.push_back(owner->stepSelector);
     for(auto* b:owner->sequenceButtons)if(b->visible)occupied.push_back(b);
-    require(!owner->getParam(beekapoo::Module::SEQUENCE_SCAN),"Manual Scan knob is absent at every width");
     for(size_t i=0;i<occupied.size();++i) {
       auto b=occupied[i]->box;
       require(b.pos.x>=0&&b.pos.y>=0&&b.getRight()<=owner->box.size.x&&b.getBottom()<=380,"Compact controls must stay on the panel");

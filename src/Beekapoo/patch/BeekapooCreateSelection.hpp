@@ -3,39 +3,36 @@
 // the released modules. Module/cable IDs survive, including stacked inputs
 // and feedback patched through the previous panels. One Undo restores all.
 // Snapshot controls and routing before changing membership. Both entry points
-// (Create Beek and logo absorption) restore the same independent gain routes
+// (Create Beek and logo absorption) restore the same independent shared routes
 // and panel intent, then classify cables against the final membership.
 struct MergedControls {
   struct Mapping {
     int64_t id;
     int port;
     bool input;
-    float gain;
     Beekapoo::SharedInput shared;
   };
   CustomLabels labels;
   std::vector<Mapping> mappings;
   std::set<std::pair<int64_t, int>> parameters, locks;
-  std::set<int64_t> panels, attenuated;
+  std::set<int64_t> panels, routed;
   void collect(Beekapoo* owner) {
     labels.insert(owner->customLabels.begin(), owner->customLabels.end());
     for (const auto& p : owner->parameters)
       parameters.insert({p.id, p.paramId});
     locks.insert(owner->randomLocks.begin(), owner->randomLocks.end());
     panels.insert(owner->panelCableIds.begin(), owner->panelCableIds.end());
-    attenuated.insert(owner->attenuatedCableIds.begin(),
-                      owner->attenuatedCableIds.end());
+    routed.insert(owner->routedCableIds.begin(), owner->routedCableIds.end());
     for (const auto& p : owner->ports) {
       auto shared = p.shared;
       shared.incoming.clear();
       for (auto* cw : owner->homeRack->getCompleteCables())
         if (owner->inputRoute(cw->cable) == &p)
           shared.incoming.insert(cw->cable->id);
-      mappings.push_back(
-          {p.id, p.portId, p.input, owner->inputGain(p), shared});
+      mappings.push_back({p.id, p.portId, p.input, shared});
     }
     for (auto* cw : owner->homeRack->getCompleteCables()) {
-      if (owner->inputRoute(cw->cable)) attenuated.insert(cw->cable->id);
+      if (owner->inputRoute(cw->cable)) routed.insert(cw->cable->id);
       if (owner->cableRole(cw->cable) == Beekapoo::CableRole::Panel)
         panels.insert(cw->cable->id);
     }
@@ -44,7 +41,7 @@ struct MergedControls {
     owner->customLabels.insert(labels.begin(), labels.end());
     owner->randomLocks.insert(locks.begin(), locks.end());
     owner->panelCableIds.insert(panels.begin(), panels.end());
-    owner->attenuatedCableIds.insert(attenuated.begin(), attenuated.end());
+    owner->routedCableIds.insert(routed.begin(), routed.end());
     for (const auto& p : parameters) owner->exposeParameter(p.first, p.second);
     for (const auto& p : mappings)
       if (auto* w = owner->find(p.id)) {
@@ -63,16 +60,9 @@ struct MergedControls {
             } else
               ++it;
           }
-          owner->expose(w, source, -1, -1, p.gain, p.shared);
+          owner->expose(w, source, -1, -1, p.shared);
         } else if (source)
           owner->expose(w, source);
-        for (auto& mapped : owner->ports)
-          if (mapped.id == p.id && mapped.input && p.input &&
-              mapped.portId == p.port && mapped.shared.key == p.shared.key &&
-              p.gain != owner->inputGain(mapped)) {
-            owner->detachInput(mapped);
-            owner->attachInput(mapped, -1, -1, p.gain);
-          }
       }
   }
 };
@@ -157,7 +147,8 @@ inline void createSelectedGroup() {
 
 // Absorb other containers into this owner instead of creating a replacement.
 // Their native Eject transactions preserve IDs; re-exposure restores input
-// gains, locks and feedback, including connections between the old panels.
+// shared inputs, locks and feedback, including connections between the old
+// panels.
 void Beekapoo::mergeSelection() {
   auto* rack = homeRack;
   std::vector<int64_t> owners;

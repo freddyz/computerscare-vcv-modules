@@ -12,8 +12,7 @@ void testBeekInputMinus(Add add, Require require) {
     auto* cw = new app::CableWidget; cw->setCable(c); rack->addCable(cw);
     return c->id;
   };
-  for (int scenario=0;scenario<5;++scenario) for (bool edit : {false, true}) {
-    const float gains[]={1.f,1.f,.37f,-.6f,0.f};float gain=gains[scenario];
+  for (int scenario=0;scenario<2;++scenario) for (bool edit : {false, true}) {
     rack->clear(); APP->history->clear();
     auto* source = add(model, Vec());
     auto* second = add(model, Vec(90,0));
@@ -36,12 +35,12 @@ void testBeekInputMinus(Add add, Require require) {
       return static_cast<app::PortWidget*>(nullptr);
     };
     for (auto& p : owner->ports) if (scenario && p.input && p.portId==1)
-      legacyBeekGain(owner,p)->setImmediateValue(gain);
+      routeBeekInput(owner,p);
     std::vector<int64_t> routes;
     routes.push_back(wire(source->getOutput(0),proxy(1)));
     routes.push_back(wire(source->getOutput(0),proxy(1))); // duplicate source stack
     routes.push_back(wire(second->getOutput(0),proxy(1)));
-    auto direct = wire(second->getOutput(0),target->getInput(1)); // bypasses gain
+    auto direct = wire(second->getOutput(0),target->getInput(1)); // direct internal cable
     owner->internalCableIds.insert(direct);
     auto outbound = wire(source->getOutput(0),outside->getInput(1));
     std::string phase="initial";
@@ -50,7 +49,7 @@ void testBeekInputMinus(Add add, Require require) {
       APP->engine->stepBlock(256);
       owner=dynamic_cast<Owner*>(rack->getModule(ownerId));
       target=owner->find(targetId);
-      try {checkBeekCablePresentation(require);} catch(...) {std::fprintf(stderr,"Input minus gain %.2f edit %d phase %s\n",gain,edit,phase.c_str());throw;}
+      try {checkBeekCablePresentation(require);} catch(...) {std::fprintf(stderr,"Input minus route %d edit %d phase %s\n",scenario,edit,phase.c_str());throw;}
     };
     settle();
     if(edit) { owner->editSubpatch(); settle(); }
@@ -60,7 +59,7 @@ void testBeekInputMinus(Add add, Require require) {
       settle();
       require(target->module->inputs[1].getChannels()==4,"Input minus retains polyphony");
       for(int ch=0;ch<4;++ch)
-        require(std::abs(target->module->inputs[1].getVoltage(ch)-expected[ch])<.0001f,"Input minus preserves stacked signals, negative/zero gain and direct internal inputs");
+        require(std::abs(target->module->inputs[1].getVoltage(ch)-expected[ch])<.0001f,"Input minus preserves stacked signals, direct internal inputs");
       require(owner->ports.size()>=2 && owner->exposed(source->getOutput(0)) && owner->exposed(second->getOutput(0)),"Input minus keeps every exposed output");
       require(rack->getCable(direct)&&rack->getCable(outbound),"Unrelated internal and outside cables survive");
       for(auto id:routes) require(rack->getCable(id),"Each stacked self-patch retains its cable ID");
@@ -71,7 +70,7 @@ void testBeekInputMinus(Add add, Require require) {
     auto verifyCompact=[&] {
       settle();
       require(owner->ports.size()==1&&!owner->ports.front().input&&owner->ports.front().id==source->module->id,"Compact retains the externally connected output only");
-      for(int ch=0;ch<4;++ch)require(std::abs(target->module->inputs[1].getVoltage(ch)-expected[ch])<.0001f,"Compact preserves stacked polyphonic signals and legacy attenuation");
+      for(int ch=0;ch<4;++ch)require(std::abs(target->module->inputs[1].getVoltage(ch)-expected[ch])<.0001f,"Compact preserves stacked polyphonic signals");
       for(auto id:routes)require(rack->getCable(id)&&owner->internalCableIds.count(id),"Compact internalizes each self-patch without removing its cable");
       require(rack->getCable(outbound)&&rack->getCable(direct),"Compact preserves outside and internal cables");
     };
@@ -100,12 +99,12 @@ void testBeekInputMinus(Add add, Require require) {
     auto verifyFolded = [&] {
       verifySignal();
       require(owner->ports.size()+1==before&&!proxy(1),"Fold removes exactly one exposed input");
-      require(owner->members.size()==size_t(gain==1.f?3:4),"Only non-unity gain adds an 8vert inside the Beek");
+      require(owner->members.size()==size_t(3),"Folding inputs must not add processing modules");
       for(auto id:routes) require(owner->internalCableIds.count(id)&&!owner->panelCableIds.count(id),"Folded cables are internal, never dangling panel wires");
     };
     verifyFolded();
     for(int n=0;n<2;++n) {
-      phase="undo fold";APP->history->undo();verifySignal();require(proxy(1)&&owner->members.size()==3,"Undo fold restores gain mapping and removes adapter");
+      phase="undo fold";APP->history->undo();verifySignal();require(proxy(1)&&owner->members.size()==3,"Undo fold restores input mapping");
       phase="redo fold";APP->history->redo();verifyFolded();
     }
     auto* saved=APP->engine->toJson();rack->mergeJson(saved);
@@ -114,5 +113,5 @@ void testBeekInputMinus(Add add, Require require) {
     settle();source=owner->find(sourceId);second=owner->find(secondId);verifyFolded();
   }
   rack->clear();APP->history->clear();
-  std::puts("Input minus: unpatched priority, self/duplicate stacks, outside-source protection, locks, four-channel gains, edit, Undo/Redo and reload passed");
+  std::puts("Input minus: unpatched priority, self/duplicate stacks, outside-source protection, locks, four-channel signals, edit, Undo/Redo and reload passed");
 }

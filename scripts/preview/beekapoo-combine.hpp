@@ -13,7 +13,7 @@ void testBeekCombine(Add add, Require require, plugin::Model* gainModel) {
       rack->deselectAll(); rack->select(a,true); rack->select(b,true); owner->collapse();
       owner->exposeParameter(a->module->id,3);
       owner->expose(a,a->getInput(0)); owner->expose(b,b->getOutput(0));
-      for (auto& p:owner->ports) if(p.input) legacyBeekGain(owner,p)->setImmediateValue(.37f);
+      for (auto& p:owner->ports) if(p.input) routeBeekInput(owner,p);
       owner->saveGroup(); return owner;
     };
     auto* first=make(0); auto firstId=first->module->id;
@@ -77,8 +77,6 @@ void testBeekCombine(Add add, Require require, plugin::Model* gainModel) {
       require(combined->randomLocks==expectedLocks,"Merges preserve sequence locks through Undo/Redo");
       require(actual==expected&&graph()==before,"Combine must preserve module IDs, stacked cables, cross-Beek cables, loopbacks and exterior wires");
       require(rack->getModule(outsideId)&&!combined->contains(outside->module),"Unselected modules must remain outside");
-      int gains=0;for(const auto& p:combined->ports)if(p.input&&std::abs(combined->module->params[beekapoo::Module::INPUT_GAIN_BASE+p.route].getValue()-.37f)<.001f)++gains;
-      require(gains>=(second?2:1),"Combine must retain exposed input gains");
       APP->history->undo();
       require((absorb || !rack->getModule(combinedId))&&rack->getModule(firstId)&&(!second||rack->getModule(secondId))&&graph()==before,"One Undo must restore every original Beek and connection");
       APP->history->redo();combined=dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(combinedId));
@@ -86,5 +84,5 @@ void testBeekCombine(Add add, Require require, plugin::Model* gainModel) {
     }
   }
   rack->clear();APP->history->clear();
-  std::puts("Combine Beeks: ordinary/Beek mixtures, stacked cables, loopbacks, inter-Beek wiring, gains and repeated Undo/Redo passed");
+  std::puts("Combine Beeks: ordinary/Beek mixtures, stacked cables, loopbacks, inter-Beek wiring and repeated Undo/Redo passed");
 }

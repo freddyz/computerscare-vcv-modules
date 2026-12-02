@@ -5,9 +5,12 @@ template<class Require>
 void testBeekDefinitions(Require require) {
   using namespace beekapoo;
   const auto& definitions = generated::definitions();
-  require(definitions.size()==23,"Expected the deliberately limited Fundamental definitions");
+  require(std::count_if(definitions.begin(), definitions.end(), [](const beekapoo_definitions::Table::value_type& entry) {
+    return entry.first.first == "Fundamental";
+  }) == 23, "Expected the deliberately limited Fundamental definitions");
   require(!definitions.count({"Fundamental","Split"})&&!definitions.count({"Core","MIDIToCVInterface"}),"Uncertain and Core definitions must be omitted");
   for(const auto& entry:definitions) {
+    if (entry.first.first != "Fundamental") continue;
     auto* model=plugin::getModel(entry.first.first,entry.first.second);
     require(model&&!model->hidden,"Every bundled definition must name an installed visible Fundamental model");
     std::unique_ptr<engine::Module> module(model->createModule());
@@ -101,4 +104,73 @@ void testBeekDefinitions(Require require) {
   json_object_set_new(input,"requiresInputs",json_pack("[[i]]",0));
   require(rejects(),"Circular requirements must fail");
   json_decref(root);
+}
+
+template <class Add, class Require>
+void testBeekAudibleDefinitions(Add add, Require require) {
+  using namespace beekapoo;
+  const auto pluginPath = asset::system("plugins/AudibleInstruments");
+  const auto libraryPath = asset::plugin(pluginInstance, "build/previews/audible-preview.dylib");
+  void* library = dlopen(libraryPath.c_str(), RTLD_NOW | RTLD_LOCAL | RTLD_FIRST);
+  if (!library) throw std::runtime_error(dlerror());
+  DEFER({ dlclose(library); });
+  plugin::Plugin audible;
+  audible.path = pluginPath;
+  auto* manifest = json_load_file((pluginPath + "/plugin.json").c_str(), 0, nullptr);
+  require(manifest, "Audible Instruments manifest must be available");
+  DEFER({ json_decref(manifest); });
+  auto init = reinterpret_cast<void (*)(plugin::Plugin*)>(dlsym(library, "init"));
+  require(init, "Audible Instruments init must be available");
+  audible.fromJson(manifest);
+  init(&audible);
+  audible.modulesFromJson(json_object_get(manifest, "modules"));
+  plugin::plugins.push_back(&audible);
+  DEFER({ APP->scene->rack->clear(); APP->history->clear(); plugin::plugins.pop_back(); });
+
+  auto& sets = moduleSets().sets;
+  sets.push_back({"audible-definition-preview", "Audible Instruments", {}, {}});
+  DEFER({ sets.pop_back(); });
+  for (const auto& entry : generated::definitions()) {
+    if (entry.first.first != audible.slug) continue;
+    auto* model = plugin::getModel(entry.first.first, entry.first.second);
+    require(model && !model->hidden, "An Audible recipe must refer to a native module");
+    std::unique_ptr<engine::Module> module(model->createModule());
+    require(generated::validDefinition(entry.second, module.get()),
+            ("Invalid Audible Instruments native IDs/ranges: " + model->slug).c_str());
+    sets.back().modules.insert({audible.slug, model->slug});
+    if (entry.second.initialData.empty()) continue;
+    auto* data = json_loads(entry.second.initialData.c_str(), 0, nullptr);
+    module->dataFromJson(data);
+    auto* serialized = module->dataToJson();
+    const char* key;
+    json_t* value;
+    json_object_foreach(data, key, value) {
+      require(json_equal(value, json_object_get(serialized, key)),
+              ("Native mode failed to round-trip: " + model->slug + "/" + key).c_str());
+    }
+    json_decref(serialized);
+    json_decref(data);
+  }
+  require(sets.back().modules.size() == 17, "Expected the curated Audible Instruments inventory");
+  for (bool growth : {false, true}) {
+    generated::Catalog catalog(sets.back().id, growth);
+    std::set<std::string> slugs;
+    for (auto* model : catalog.models) slugs.insert(model->slug);
+    require(slugs.count("Kinks") && !slugs.count("Shades") &&
+                !slugs.count("Marbles") && !slugs.count("Blinds"),
+            "Random generation must include Kinks and skip the three disabled models");
+  }
+  auto* rack = APP->scene->rack;
+  for (int attempt = 0; attempt < 6; ++attempt) {
+    auto* patch = generated::plan(5, nullptr, sets.back().id);
+    require(patch, "Audible Instruments must generate a connected patch");
+    auto* owner = static_cast<Beekapoo*>(add(modelBeekapooPreview, Vec(300, 0)));
+    bool imported = owner->importContents(patch);
+    json_decref(patch);
+    require(imported && owner->members.size() == 5,
+            "Generated Audible Instruments patch must instantiate in Rack");
+    rack->clear();
+    APP->history->clear();
+  }
+  std::puts("Audible Instruments: native recipe IDs/ranges, mode round trips and generated patch creation passed");
 }

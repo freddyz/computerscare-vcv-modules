@@ -31,6 +31,7 @@
 #include "Beekapoo/panel/BeekapooLabels.hpp"
 #include "Beekapoo/panel/BeekapooLayout.hpp"
 #include "Beekapoo/panel/BeekapooModuleLayout.hpp"
+#include "Beekapoo/panel/BeekapooModuleNames.hpp"
 #include "Beekapoo/panel/BeekapooParamLayout.hpp"
 #include "Beekapoo/panel/BeekapooPortLayout.hpp"
 #include "Beekapoo/panel/BeekapooPreferences.hpp"
@@ -184,24 +185,22 @@ struct Module : engine::Module {
   enum {
     WIGGLE_AMOUNT,
     SHOW_CABLE_OPACITY,
-    INPUT_GAIN_BASE,
-    RANDOM_RANGE = INPUT_GAIN_BASE + routeCapacity,
+    // Keep published control IDs stable; unused slots are not controls.
+    RANDOM_RANGE = 514,
     RANDOM_PROBABILITY,
     WIGGLE_PROBABILITY,
-    SEQUENCE_SCAN,  // Reserved legacy manual Scan slot; never reuse its ID.
     PARAM_COUNT,
     WIGGLE_RANGE = WIGGLE_AMOUNT
   };
   // Already saved by users: never insert actions before these route IDs.
   static constexpr int inputBase = 6;
-  static constexpr int GENERATE_INPUT = inputBase + routeCapacity;
-  static constexpr int GROW_INPUT = GENERATE_INPUT + 1;
-  static constexpr int ACTIONS_INPUT = GROW_INPUT + 1;
+  static constexpr int ACTIONS_INPUT =
+      520;  // Published port ID; do not renumber.
   static constexpr int CLOCK_CHANNEL = 6;
   static constexpr int RESET_CHANNEL = 7;
   static constexpr int SCAN_CHANNEL = 8;
   static int polyAction(int channel) {
-    const int actions[] = {0, 1, 3, 4, 6, 7};
+    const int actions[] = {0, 3, 1, 4, 6, 7};
     return actions[channel];
   }
   std::atomic<uint64_t> activeInputs[routeCapacity / 64]{};
@@ -220,7 +219,6 @@ struct Module : engine::Module {
     else
       activeInputs[route / 64].fetch_and(~bit, std::memory_order_release);
   }
-  dsp::SchmittTrigger actionTriggers[8];
   dsp::SchmittTrigger polyActionTriggers[6];
   std::atomic<unsigned> pendingActions{0};
   std::atomic<unsigned> pendingHistory{0};
@@ -280,6 +278,13 @@ struct Module : engine::Module {
       playingStep.store(-1);
       return;
     }
+    // One step is a live patch, not a sequence. Only an explicit request
+    // from deleting the playing step may restore the remaining snapshot.
+    if (count == 1 && request < 0) {
+      playingStep.store(0);
+      lastScanStep = -2;
+      return;
+    }
     int scan = scanStep(voltage(SCAN_CHANNEL), count);
     bool scanned = scanning && actions.getChannels() > SCAN_CHANNEL;
     if (!scanning) {
@@ -311,12 +316,12 @@ struct Module : engine::Module {
   Module() {
     generationSet = moduleSets().defaultId;
     config(PARAM_COUNT, ACTIONS_INPUT + 1, routeCapacity, 0);
+    for (int i = SHOW_CABLE_OPACITY + 1; i < RANDOM_RANGE; ++i) {
+      configParam(i, -INFINITY, INFINITY, 0.f, "Unused");
+      getParamQuantity(i)->randomizeEnabled = false;
+      getParamQuantity(i)->resetEnabled = false;
+    }
     for (int i = 0; i < routeCapacity; ++i) {
-      // Reserved for older patches and their MIDI mappings. New ordinary
-      // input exposures use the child jack directly and allocate no gain.
-      configParam(INPUT_GAIN_BASE + i, -1.f, 1.f, 1.f, "Input attenuverter",
-                  "%", 0, 100);
-      getParamQuantity(INPUT_GAIN_BASE + i)->randomizeEnabled = false;
       configInput(inputBase + i, "Exposed input");
       configOutput(i, "Exposed input connection");
       configBypass(inputBase + i, i);
@@ -325,9 +330,9 @@ struct Module : engine::Module {
     getParamQuantity(WIGGLE_AMOUNT)->randomizeEnabled = false;
     configParam(RANDOM_RANGE, 0.f, 1.f, 1.f, "Randomize range", "%", 0.f,
                 100.f);
-    configParam(RANDOM_PROBABILITY, 0.f, 1.f, 1.f, "Randomize probability", "%",
+    configParam(RANDOM_PROBABILITY, 0.f, 1.f, .5f, "Randomize probability", "%",
                 0.f, 100.f);
-    configParam(WIGGLE_PROBABILITY, 0.f, 1.f, 1.f, "Wiggle probability", "%",
+    configParam(WIGGLE_PROBABILITY, 0.f, 1.f, .5f, "Wiggle probability", "%",
                 0.f, 100.f);
     getParamQuantity(WIGGLE_PROBABILITY)->randomizeEnabled = false;
     getParamQuantity(RANDOM_RANGE)->randomizeEnabled = false;
@@ -336,17 +341,9 @@ struct Module : engine::Module {
                 100.f);
     getParamQuantity(SHOW_CABLE_OPACITY)->randomizeEnabled = false;
     getParamQuantity(SHOW_CABLE_OPACITY)->resetEnabled = false;
-    const char* names[] = {"Wiggle exposed",     "Randomize exposed",
-                           "Initialize exposed", "Wiggle all",
-                           "Randomize all",      "Initialize all"};
-    for (int i = 0; i < 6; ++i) configInput(i, names[i]);
-    configInput(GENERATE_INPUT, "Generate new subpatch");
-    configInput(GROW_INPUT, "Grow subpatch");
     configInput(ACTIONS_INPUT, "Actions");
-    configParam(SEQUENCE_SCAN, 0.f, 10.f, 0.f, "Unused legacy Scan");
-    getParamQuantity(SEQUENCE_SCAN)->randomizeEnabled = false;
   }
-  void processInputRoutes(bool bypass) {
+  void processInputRoutes() {
     for (int block = 0; block < routeCapacity / 64; ++block) {
       uint64_t bits = activeInputs[block].load(std::memory_order_acquire);
       uint64_t silent = silentInputs[block].load(std::memory_order_acquire);
@@ -368,23 +365,20 @@ struct Module : engine::Module {
         // This active route has a real bridge cable, so reconnect it first.
         if (!output.channels) output.channels = 1;
         output.setChannels(channels);
-        float gain = bypass ? 1.f : params[INPUT_GAIN_BASE + route].getValue();
         for (int c = 0; c < channels; c += 4)
-          output.setVoltageSimd(input.getVoltageSimd<simd::float_4>(c) * gain,
-                                c);
+          output.setVoltageSimd(input.getVoltageSimd<simd::float_4>(c), c);
       }
     }
   }
-  void processBypass(const ProcessArgs&) override { processInputRoutes(true); }
+  void processBypass(const ProcessArgs&) override { processInputRoutes(); }
   void process(const ProcessArgs&) override {
-    processInputRoutes(false);
+    processInputRoutes();
     // Rebuilding the panel publishes intermediate banks. They must never
     // advance playback or queue random actions while the saved group loads.
     if (restoringSequence.load(std::memory_order_acquire)) return;
     if (resetSequenceTransport.exchange(false)) {
       sequenceClock.reset();
       sequenceReset.reset();
-      for (auto& trigger : actionTriggers) trigger.reset();
       for (auto& trigger : polyActionTriggers) trigger.reset();
       lastScanStep = -2;
     }
@@ -396,12 +390,6 @@ struct Module : engine::Module {
                   : 0.f))
         pendingActions.fetch_or(1u << polyAction(ch),
                                 std::memory_order_relaxed);
-    for (int i = 0; i < 8; ++i)
-      if (actionTriggers[i].process(inputs[i < 6    ? i
-                                           : i == 6 ? GENERATE_INPUT
-                                                    : GROW_INPUT]
-                                        .getVoltage()))
-        pendingActions.fetch_or(1u << i, std::memory_order_relaxed);
   }
   // Rack invokes these while holding its engine lock. Apply child changes
   // from the UI step, after that lock is released, using native bypassModule.
@@ -438,13 +426,9 @@ struct Module : engine::Module {
                         json_boolean(showEditPanel.load()));
     json_object_set_new(root, "name", json_string(patchName.c_str()));
     json_object_set_new(root, "customName", json_boolean(customPatchName));
-    json_object_set_new(root, "separateRandomControls", json_true());
     json_object_set_new(root, "generationSet",
                         json_string(generationSet.c_str()));
     if (group) {
-      // Structure is cached, but knob values belong to native parameters.
-      // Knob drags/MIDI don't call saveGroup(); never export an old gain from
-      // that cache into a patch, duplicate, or structural Undo snapshot.
       auto* snapshot = json_deep_copy(group);
       if (auto* sequence = json_object_get(snapshot, "sequence")) {
         auto bank = std::atomic_load(&sequenceBank);
@@ -454,19 +438,6 @@ struct Module : engine::Module {
         json_object_set_new(sequence, "steps", steps);
         json_object_set_new(sequence, "playing",
                             json_integer(playingStep.load()));
-      }
-      auto* ports = json_object_get(snapshot, "ports");
-      for (size_t i = 0; i < json_array_size(ports); ++i) {
-        auto* port = json_array_get(ports, i);
-        auto* route = json_object_get(port, "route");
-        if (!json_is_true(json_object_get(port, "input")) ||
-            !json_is_integer(route))
-          continue;
-        int slot = json_integer_value(route);
-        if (slot >= 0 && slot < routeCapacity)
-          json_object_set_new(
-              port, "gain",
-              json_real(getParamQuantity(INPUT_GAIN_BASE + slot)->getValue()));
       }
       json_object_set_new(root, "group", snapshot);
     }
@@ -484,9 +455,6 @@ struct Module : engine::Module {
     std::lock_guard<std::mutex> lock(stateMutex);
     freshDefault = false;
     auto* panel = json_object_get(root, "showEditPanel");
-    if (!panel)
-      panel = json_object_get(
-          json_object_get(json_object_get(root, "group"), "editing"), "panel");
     showEditPanel.store(!json_is_false(panel));
     restoringSequence.store(true, std::memory_order_release);
     requestedStep.store(-1);
@@ -495,14 +463,6 @@ struct Module : engine::Module {
     pendingActions.store(0);
     pendingHistory.store(0);
     publishSequence(SequenceBank());
-    // Older patches shared the probability and multiplied the wiggle amount
-    // by random range. Preserve their effective settings once on load.
-    if (!json_is_true(json_object_get(root, "separateRandomControls"))) {
-      params[WIGGLE_RANGE].setValue(params[WIGGLE_RANGE].getValue() *
-                                    params[RANDOM_RANGE].getValue());
-      params[WIGGLE_PROBABILITY].setValue(
-          params[RANDOM_PROBABILITY].getValue());
-    }
     auto* set = json_string_value(json_object_get(root, "generationSet"));
     generationSet = set && *set ? set : "fundamental";
     auto* theme = json_object_get(root, "panelTheme");
@@ -511,10 +471,7 @@ struct Module : engine::Module {
                          : 0);
     auto* name = json_string_value(json_object_get(root, "name"));
     patchName = name ? name : "";
-    auto* custom = json_object_get(root, "customName");
-    // Older patches did not distinguish generated names from user edits.
-    // Preserve their existing names rather than risk losing a manual title.
-    customPatchName = custom ? json_is_true(custom) : !patchName.empty();
+    customPatchName = json_is_true(json_object_get(root, "customName"));
     json_decref(group);
     auto* width = json_object_get(root, "panelWidth");
     float value =
@@ -860,30 +817,41 @@ struct ExposedSwitch : app::Switch {
       LetteredFace::draw(args);
       labelContext = nullptr;
     }
-    std::string momentarySource, momentaryText;
-    std::vector<std::string> momentaryAlternatives;
-    unsigned momentarySeed = 0;
+    std::string fittedSource, fittedText;
+    std::vector<std::string> fittedAlternatives;
+    unsigned fittedSeed = 0;
+    bool fittedBinary = false, fittedMomentary = false;
     float fittedWidth = -1, fittedHeight = -1, fittedScale = -1;
     std::string displayLabel() override {
-      if (!control->momentary) return LetteredFace::displayLabel();
       auto full = label();
-      if (full != momentarySource || shapeSeed != momentarySeed ||
-          momentaryAlternatives.empty()) {
-        momentarySource = full;
-        momentarySeed = shapeSeed;
-        momentaryAlternatives.clear();
-        for (const auto& candidate : labelAlternatives(full))
-          momentaryAlternatives.push_back(
+      auto* q = control->getParamQuantity();
+      bool binary = q && q->getMaxValue() - q->getMinValue() <= 1.f;
+      if (full != fittedSource || shapeSeed != fittedSeed ||
+          binary != fittedBinary || control->momentary != fittedMomentary ||
+          fittedAlternatives.empty()) {
+        fittedSource = full;
+        fittedSeed = shapeSeed;
+        fittedBinary = binary;
+        fittedMomentary = control->momentary;
+        fittedAlternatives.clear();
+        auto alternatives = control->momentary
+                                ? labelAlternatives(full)
+                                : switchStateAlternatives(full, binary);
+        for (const auto& candidate : alternatives)
+          fittedAlternatives.push_back(
               computerscare::type::alternates(candidate, shapeSeed));
         fittedWidth = -1;
       }
+      if (fittedAlternatives.size() <= 1) return LetteredFace::displayLabel();
       auto* vg = labelContext ? labelContext : APP->window->vg;
-      // Choose one wording that fits both states, so pressing never changes
-      // the abbreviation. Measure in the renderer's actual zoom/context.
-      auto area = labelArea(geometry(false));
-      auto down = labelArea(geometry(true));
-      area.size.x = std::min(area.size.x, down.size.x);
-      area.size.y = std::min(area.size.y, down.size.y);
+      bool pressed = isPressed();
+      auto area = labelArea(geometry(pressed));
+      // A momentary button should keep the same caption while held.
+      if (control->momentary) {
+        auto other = labelArea(geometry(!pressed));
+        area.size.x = std::min(area.size.x, other.size.x);
+        area.size.y = std::min(area.size.y, other.size.y);
+      }
       float transform[6];
       nvgCurrentTransform(vg, transform);
       float scale =
@@ -894,17 +862,16 @@ struct ExposedSwitch : app::Switch {
         fittedWidth = area.size.x;
         fittedHeight = area.size.y;
         fittedScale = scale;
-        momentaryText.clear();
+        float minimum = std::min(control->momentary ? 7.f : 7.f / scale,
+                                 area.size.y * .43f);
         nvgSave(vg);
-        for (const auto& candidate : momentaryAlternatives) {
-          momentaryText = candidate;
-          if (fitText(vg, candidate, area).size >=
-              std::min(7.f, area.size.y * .43f))
-            break;
+        for (const auto& candidate : fittedAlternatives) {
+          fittedText = candidate;
+          if (fitText(vg, candidate, area).size >= minimum) break;
         }
         nvgRestore(vg);
       }
-      return momentaryText;
+      return fittedText;
     }
     bool isPressed() override {
       auto* q = control->getParamQuantity();
@@ -1402,13 +1369,7 @@ struct Beekapoo : app::ModuleWidget {
           face(face) {}
   };
   void ensureInputEndpoints(int slot);
-  float inputGain(const Port& p) const {
-    return p.route >= 0
-               ? module->getParamQuantity(Module::INPUT_GAIN_BASE + p.route)
-                     ->getValue()
-               : 1.f;
-  }
-  void attachInput(Port& p, int preferred, int64_t bridge, float gain);
+  void attachInput(Port& p, int preferred, int64_t bridge);
   void detachInput(Port& p);
   void pruneSharedInputs(const std::set<int64_t>& removed);
   bool releaseSharedInputs(const std::set<int64_t>& removed,
@@ -1455,7 +1416,7 @@ struct Beekapoo : app::ModuleWidget {
   bool editShowsText = false;
   std::set<int64_t> panelCableIds, knownCableIds, internalCableIds;
   // Signal routing is independent of whether a cable is drawn on the panel.
-  std::set<int64_t> attenuatedCableIds;
+  std::set<int64_t> routedCableIds;
   struct PlugWidgets {
     WeakPtr<widget::Widget> input, output;
   };
@@ -1503,9 +1464,9 @@ struct Beekapoo : app::ModuleWidget {
 #include "Beekapoo/editing/BeekapooFrontLocks.hpp"
 #include "Beekapoo/editing/BeekapooKeyboard.hpp"
 #include "Beekapoo/sequence/BeekapooSequenceUi.hpp"
-  int layoutTier =
-      0;  // derived responsive tier; retained only for old patch migration
+  int layoutTier = 0;  // Derived responsive tier.
   float requestedWidth = 180, lastLayoutWidth = -1;
+  bool resizingPanel = false;
   ResponsiveLayout responsive;
   PatchIdentity appearance;
   int appliedTheme = -1;
@@ -1658,6 +1619,7 @@ struct Beekapoo : app::ModuleWidget {
     Vec pos;
     float width;
     std::string text;
+    std::string abbreviation;
     bool output;
     bool required;
     bool preserveCase;
@@ -1678,6 +1640,16 @@ struct Beekapoo : app::ModuleWidget {
           align(alignment),
           fontSize(size),
           maxHeight(height) {}
+    std::vector<std::string> alternatives() const {
+      if (preserveCase) return {text};
+      if (abbreviation.empty() || abbreviation == text)
+        return labelAlternatives(text, required);
+      // Module captions keep the complete name first, then their curated
+      // short name, before trying more aggressive generic abbreviations.
+      auto choices = labelAlternatives(abbreviation, required);
+      choices.insert(choices.begin(), text);
+      return choices;
+    }
   };
   std::vector<ControlLabel> controlLabels;
   std::vector<ActionButton*> actionButtons;
@@ -1712,7 +1684,17 @@ struct Beekapoo : app::ModuleWidget {
     mutable computerscare::type::Text rendered;
   };
   std::vector<Heading> headings;
-  std::string memberName(int64_t id) {
+  std::string memberName(int64_t id, bool panel = false) {
+    static const ModuleNames names = [] {
+      auto path =
+          asset::plugin(pluginInstance, "res/Beekapoo/module-names.json");
+      json_error_t error;
+      auto* root = json_load_file(path.c_str(), JSON_REJECT_DUPLICATES, &error);
+      if (!root) WARN("Beekapoo module names: %s", error.text);
+      ModuleNames result(root);
+      json_decref(root);
+      return result;
+    }();
     auto* w = find(id);
     if (!w || !w->model) return "Module";
     int count = 0, index = 0;
@@ -1722,8 +1704,10 @@ struct Beekapoo : app::ModuleWidget {
           ++count;
           if (m.id == id) index = count;
         }
-    return (w->model->name.empty() ? w->model->slug : w->model->name) +
-           (count > 1 ? " #" + std::to_string(index) : "");
+    std::string name = w->model->name.empty() ? w->model->slug : w->model->name;
+    if (panel && w->model->plugin)
+      name = names.lookup(w->model->plugin->slug, w->model->slug, name);
+    return name + (count > 1 ? " #" + std::to_string(index) : "");
   }
   WeakPtr<widget::Widget> subview;
   void showView();
@@ -1820,7 +1804,7 @@ struct Beekapoo : app::ModuleWidget {
   void pruneMissingMembers();
   void editSubpatch();
   void ejectAction(history::ComplexAction* parent = nullptr,
-                   bool preserveGains = true);
+                   bool releaseShared = true);
   Vec editHomePosition() const;
   void focusEditedMembers(app::ModuleWidget* reveal = nullptr);
   void revealEditedModule(app::ModuleWidget* widget);
@@ -2007,7 +1991,7 @@ struct Beekapoo : app::ModuleWidget {
             std::string(captions[col]) +
             (row == 0 ? " exposed parameters" : " all member modules");
         if (col < 2)
-          fullHelp += "\nActions CV ch " + std::to_string(row * 2 + col + 1);
+          fullHelp += "\nActions CV ch " + std::to_string(col * 2 + row + 1);
         button->help = [fullHelp] { return fullHelp; };
         button->textSize = 12;
         button->configure(56, 23, 3, 2, .9f, 730 + index);
@@ -2020,16 +2004,12 @@ struct Beekapoo : app::ModuleWidget {
         };
         addChild(button);
         actionButtons.push_back(button);
-        addInput(
-            createInputCentered<ActionJack>(Vec(x + 68, y + 11), m, index));
       }
     addParam(createParamCentered<ThemedSmallKnob>(Vec(328, 94), m,
                                                   Module::WIGGLE_AMOUNT));
     addParam(createParam<ThemedSmallKnob>(Vec(), m, Module::RANDOM_RANGE));
     for (int param : {Module::RANDOM_PROBABILITY, Module::WIGGLE_PROBABILITY})
       addParam(createParam<ScrambleKnob>(Vec(), m, param));
-    for (int i : {Module::GENERATE_INPUT, Module::GROW_INPUT})
-      addInput(createInput<ActionJack>(Vec(), m, i));
     addInput(createInput<ActionsCvJack>(Vec(), m, Module::ACTIONS_INPUT));
     if (m) {
       auto* saved = json_object_get(m->group, "ports");
@@ -2080,6 +2060,10 @@ struct Beekapoo : app::ModuleWidget {
     rightHandle->right = true;
     rightHandle->box.size.x = 5;
     addChild(rightHandle);
+    for (auto* handle : {leftHandle, rightHandle})
+      handle->resize = [this](Rect proposed, bool right) {
+        resizePanel(proposed, right);
+      };
     layoutControls();
     configureKeyboardHints();
     installRackHooks();
@@ -2228,7 +2212,6 @@ struct Beekapoo : app::ModuleWidget {
                         json_boolean(hasEditPlacement));
     json_object_set_new(root, "markMembers", json_boolean(markMembers));
     {
-      // Keep the old storage key; both legacy lock lists load into this set.
       auto& source = randomLocks;
       auto* locks = json_array();
       for (auto it = source.begin(); it != source.end();) {
@@ -2262,10 +2245,10 @@ struct Beekapoo : app::ModuleWidget {
     for (auto id : panelCableIds)
       json_array_append_new(panelCables, json_integer(id));
     json_object_set_new(root, "panelCables", panelCables);
-    auto* attenuated = json_array();
-    for (auto id : attenuatedCableIds)
-      json_array_append_new(attenuated, json_integer(id));
-    json_object_set_new(root, "attenuatedCables", attenuated);
+    auto* routed = json_array();
+    for (auto id : routedCableIds)
+      json_array_append_new(routed, json_integer(id));
+    json_object_set_new(root, "routedCables", routed);
     auto* internalCables = json_array();
     for (auto id : internalCableIds)
       json_array_append_new(internalCables, json_integer(id));
@@ -2278,10 +2261,10 @@ struct Beekapoo : app::ModuleWidget {
     json_object_set_new(root, "subpatchPositions", positions);
     list = json_array();
     for (const auto& port : ports) {
-      auto* item = json_pack(
-          "{s:I,s:i,s:b,s:i,s:I,s:f}", "module", (json_int_t)port.id, "port",
-          port.portId, "input", port.input, "route", port.route, "bridge",
-          (json_int_t)port.bridge, "gain", double(inputGain(port)));
+      auto* item =
+          json_pack("{s:I,s:i,s:b,s:i,s:I}", "module", (json_int_t)port.id,
+                    "port", port.portId, "input", port.input, "route",
+                    port.route, "bridge", (json_int_t)port.bridge);
       if (port.shared.key >= 0) {
         json_object_set_new(item, "shared", json_integer(port.shared.key));
         json_object_set_new(item, "label",
@@ -2598,6 +2581,7 @@ struct Beekapoo : app::ModuleWidget {
   }
   struct OwnControlLayout {
     std::array<Vec, 6> positions{};
+    std::array<int, 5> order{{0, 1, 2, 3, 4}};
     std::array<Vec, 4> knobs{};
     int knobCount = 0;
     std::array<Vec, 7> sequence{};
@@ -2620,8 +2604,8 @@ struct Beekapoo : app::ModuleWidget {
       // Pair the exposed/all buttons by action, with range and probability
       // below.
       r.positions[0] = Vec(6, 4);
-      r.positions[2] = Vec(26, 4);
-      r.positions[1] = Vec(50, 4);
+      r.positions[1] = Vec(26, 4);
+      r.positions[2] = Vec(50, 4);
       r.positions[3] = Vec(70, 4);
       r.positions[4] = Vec(94, 4);
       r.knobs[2] = Vec(6, 27);
@@ -2637,6 +2621,8 @@ struct Beekapoo : app::ModuleWidget {
     }
     float available = width - 2 * margin;
     int count = clamp(int((available - jackSize) / 20), 2, 5);
+    // At minimum width retain the exposed pair, in their normal Q/R order.
+    if (count == 2) r.order[1] = 2;
     r.size = 18;
     float x = margin, y = 3;
     for (int i = 0; i < count; ++i) {
@@ -2664,23 +2650,22 @@ struct Beekapoo : app::ModuleWidget {
   }
   float layoutOwnControls(float width, float top) {
     getParam(Module::WIGGLE_AMOUNT)->visible = false;
-    for (int i = 0; i < 6; ++i) getInput(i)->visible = false;
-    getInput(Module::GENERATE_INPUT)->visible = false;
-    getInput(Module::GROW_INPUT)->visible = false;
     for (auto* button : actionButtons) button->visible = false;
     regenerateButton->visible = false;
     auto plan = ownControlLayout(width);
     const std::array<ActionButton*, 5> buttons = {
-        actionButtons[0], actionButtons[1], actionButtons[3], actionButtons[4],
-        regenerateButton};
+        actionButtons[Module::polyAction(0)],
+        actionButtons[Module::polyAction(1)],
+        actionButtons[Module::polyAction(2)],
+        actionButtons[Module::polyAction(3)], regenerateButton};
     for (int i : {0, 1, 3, 4}) actionButtons[i]->icon = i % 3;
     for (int i = 0; i < plan.columns; ++i) {
-      int action = i;
+      int action = plan.order[i];
       auto* button = buttons[action];
       button->visible = true;
       button->iconAndText = false;
       button->textSize = 9;
-      bool all = action == 2 || action == 3;
+      bool all = action == 1 || action == 3;
       button->faceColor = all ? nvgRGB(92, 92, 92) : nvgRGB(214, 214, 214);
       button->textColor = all ? nvgRGB(242, 242, 242) : nvgRGB(45, 45, 45);
       button->upDepth = 1.1f;
@@ -2698,10 +2683,6 @@ struct Beekapoo : app::ModuleWidget {
     auto* jack = getInput(Module::ACTIONS_INPUT);
     jack->visible = true;
     jack->box.pos = plan.positions[5] + Vec(0, top);
-    // Preserve old cable endpoints and IDs without drawing six extra jacks.
-    for (int id :
-         {0, 1, 2, 3, 4, 5, Module::GENERATE_INPUT, Module::GROW_INPUT})
-      getInput(id)->box.pos = jack->box.pos;
     twoRowControls = plan.twoRows;
     for (int i = 0; i < 7; ++i) {
       sequenceButtons[i]->visible = i < plan.sequenceCount;
@@ -2986,7 +2967,7 @@ struct Beekapoo : app::ModuleWidget {
           names) {
     if (items.empty()) return;
     // The frames expand into the gaps in finishFrames(). Center the full
-    // jack/attenuverter/caption group within that final face, not the old grid.
+    // jack/caption group within that final face, not the old grid.
     Rect region = frameContent(block);
     columns = std::max(1, columns);
     int rows = layoutRows(items.size(), columns);
@@ -3060,11 +3041,32 @@ struct Beekapoo : app::ModuleWidget {
     finishFrames();
     layoutPortControls(inputs, inputFrame, inputCols, false, names);
     layoutPortControls(outputs, outputFrame, outputCols, true, names);
-    if (changed && !ejecting && !editSession &&
+    if (changed && !resizingPanel && !ejecting && !editSession &&
         parent == homeRack->getModuleContainer())
       homeRack->setModulePosForce(this, box.pos);
   }
 #include "Beekapoo/panel/BeekapooPanelGroups.hpp"
+  void finishPanelResize();
+  void resizePanel(Rect proposed, bool right) {
+    const Rect previous = box;
+    const float previousRequested = requestedWidth;
+    resizingPanel = true;
+    box = proposed;
+    requestedWidth = proposed.size.x;
+    // Resolve responsive minimum widths before checking the occupied space.
+    layoutControls();
+    if (!right) box.pos.x = proposed.getRight() - box.size.x;
+    if (parent == homeRack->getModuleContainer() &&
+        !homeRack->requestModulePos(this, box.pos)) {
+      box = previous;
+      requestedWidth = previousRequested;
+      layoutControls();
+      box.pos = previous.pos;
+    }
+    resizingPanel = false;
+    if (box.pos != previous.pos || box.size != previous.size)
+      finishPanelResize();
+  }
   void layoutControls() {
     for (auto* block : memberFrames) block->visible = false;
     for (auto& regions : groupedSections) regions.clear();
@@ -3187,7 +3189,7 @@ struct Beekapoo : app::ModuleWidget {
                        names);
     layoutPortControls(items[2], outputFrame, responsive.outputColumns, true,
                        names);
-    if (changed && !ejecting && !editSession &&
+    if (changed && !resizingPanel && !ejecting && !editSession &&
         parent == homeRack->getModuleContainer())
       homeRack->setModulePosForce(this, box.pos);
   }
@@ -3299,10 +3301,9 @@ struct Beekapoo : app::ModuleWidget {
     arrangeByModule = json_is_true(json_object_get(root, "arrangeByModule"));
     groupPortsByModule = arrangeByModule && json_is_true(json_object_get(
                                                 root, "groupPortsByModule"));
-    for (auto kind : {0, 1}) {
+    {
       auto& target = randomLocks;
-      auto* locks =
-          json_object_get(root, kind ? "sequenceLocks" : "randomLocks");
+      auto* locks = json_object_get(root, "randomLocks");
       for (size_t i = 0; i < json_array_size(locks); ++i) {
         auto* lock = json_array_get(locks, i);
         auto* id = json_object_get(lock, "module");
@@ -3318,12 +3319,10 @@ struct Beekapoo : app::ModuleWidget {
     auto* panelCables = json_object_get(root, "panelCables");
     for (size_t n = 0; n < json_array_size(panelCables); ++n)
       panelCableIds.insert(json_integer_value(json_array_get(panelCables, n)));
-    attenuatedCableIds.clear();
-    auto* attenuated = json_object_get(root, "attenuatedCables");
-    if (!json_is_array(attenuated)) attenuated = panelCables;
-    for (size_t n = 0; n < json_array_size(attenuated); ++n)
-      attenuatedCableIds.insert(
-          json_integer_value(json_array_get(attenuated, n)));
+    routedCableIds.clear();
+    auto* routed = json_object_get(root, "routedCables");
+    for (size_t n = 0; n < json_array_size(routed); ++n)
+      routedCableIds.insert(json_integer_value(json_array_get(routed, n)));
     internalCableIds.clear();
     auto* internalCables = json_object_get(root, "internalCables");
     for (size_t n = 0; n < json_array_size(internalCables); ++n)
@@ -3380,7 +3379,6 @@ struct Beekapoo : app::ModuleWidget {
       if (port) {
         auto* route = json_object_get(item, "route");
         auto* bridge = json_object_get(item, "bridge");
-        auto* gain = json_object_get(item, "gain");
         SharedInput shared;
         if (auto* key = json_object_get(item, "shared")) {
           shared.key = json_integer_value(key);
@@ -3404,7 +3402,7 @@ struct Beekapoo : app::ModuleWidget {
         }
         expose(w, port, json_is_integer(route) ? json_integer_value(route) : -1,
                json_is_integer(bridge) ? json_integer_value(bridge) : -1,
-               json_is_number(gain) ? json_number_value(gain) : 1.f, shared);
+               shared);
       }
     }
     auto restoreParam = [&](json_t* param) {
@@ -3417,8 +3415,6 @@ struct Beekapoo : app::ModuleWidget {
     if (json_is_array(savedParams)) {
       for (size_t n = 0; n < json_array_size(savedParams); ++n)
         restoreParam(json_array_get(savedParams, n));
-    } else if (auto* legacy = json_object_get(root, "parameter")) {
-      restoreParam(legacy);
     }
     loadSequence(json_object_get(root, "sequence"));
     repairSeparatedRows();
@@ -3543,7 +3539,7 @@ struct Beekapoo : app::ModuleWidget {
     customLabels.clear();
     subpatchPositions.clear();
     panelCableIds.clear();
-    attenuatedCableIds.clear();
+    routedCableIds.clear();
     knownCableIds.clear();
     internalCableIds.clear();
     plugWidgets.clear();
@@ -3556,7 +3552,7 @@ struct Beekapoo : app::ModuleWidget {
     status = "Abstraction ended — modules remain in rack";
   }
   void expose(app::ModuleWidget* w, app::PortWidget* source, int route,
-              int64_t bridge, float gain, const SharedInput& shared) {
+              int64_t bridge, const SharedInput& shared) {
     for (const auto& p : ports)
       if (shared.key >= 0 ? p.shared.key == shared.key
                           : (p.id == w->module->id &&
@@ -3583,7 +3579,7 @@ struct Beekapoo : app::ModuleWidget {
     face->input = source->type == engine::Port::INPUT;
     face->patched = [this](app::CableWidget* cable) {
       panelCableIds.insert(cable->cable->id);
-      if (inputRoute(cable->cable)) attenuatedCableIds.insert(cable->cable->id);
+      if (inputRoute(cable->cable)) routedCableIds.insert(cable->cable->id);
       knownCableIds.insert(cable->cable->id);
       cable->visible = true;
       showPlugs(cable, true);
@@ -3614,13 +3610,13 @@ struct Beekapoo : app::ModuleWidget {
                      source->type == engine::Port::INPUT, source->box.pos,
                      face});
     ports.back().shared = shared;
-    if (face->input) attachInput(ports.back(), route, bridge, gain);
+    if (face->input) attachInput(ports.back(), route, bridge);
     layoutControls();
     saveGroup();
   }
   void expose(app::ModuleWidget* w, app::PortWidget* source, int route = -1,
-              int64_t bridge = -1, float gain = 1) {
-    expose(w, source, route, bridge, gain, SharedInput{});
+              int64_t bridge = -1) {
+    expose(w, source, route, bridge, SharedInput{});
   }
   bool boundaryPort(app::PortWidget* port) const {
     ScopedSubviewRack mainScope(homeRack);
@@ -3856,18 +3852,17 @@ struct Beekapoo : app::ModuleWidget {
       members.push_back({w->module->id, registered->box.pos, w, holder});
     }
     // An incoming source that has just joined is now an internal wire.
-    // Keep remaining outside sources on the attenuated input, summed by Rack.
+    // Keep remaining outside sources on the shared input, summed by Rack.
     std::set<std::pair<int64_t, int>> internalizedInputs;
     for (auto& p : ports)
-      if (p.route >= 0 && p.shared.key < 0 && !preservePanelRoutes &&
-          inputGain(p) == 1.f) {
+      if (p.route >= 0 && p.shared.key < 0 && !preservePanelRoutes) {
         auto* target = originalPort(p);
         auto* proxy = findPort(p);
         for (auto* cw : homeRack->getCompleteCables())
           if (cw->cable->inputModule == module &&
               cw->cable->inputId == proxy->portId &&
               addedIds.count(cw->cable->outputModule->id)) {
-            attenuatedCableIds.erase(cw->cable->id);
+            routedCableIds.erase(cw->cable->id);
             rewireInput(cw, target);
             internalizedInputs.insert({p.id, p.portId});
           }
@@ -3893,13 +3888,10 @@ struct Beekapoo : app::ModuleWidget {
               cw->cable->inputId == source->portId)
             outside |= !contains(cw->cable->outputModule);
       }
-      // Retain a non-unity gain route even after its source joins. Removing
-      // that control requires materializing an attenuator, not bypassing it.
-      bool preserveGain = it->route >= 0 &&
-                          (it->shared.key >= 0 || inputGain(*it) != 1.f) &&
-                          !homeRack->getCompleteCablesOnPort(source).empty();
+      bool preserveShared = it->route >= 0 && it->shared.key >= 0 &&
+                            !homeRack->getCompleteCablesOnPort(source).empty();
       if (source && affected && !outside && !preservePanelRoutes &&
-          !preserveGain) {
+          !preserveShared) {
         if (auto* original = originalPort(*it))
           original->box.pos = it->originalPosition;
         detachInput(*it);
@@ -4055,7 +4047,8 @@ struct Beekapoo : app::ModuleWidget {
         if (range < 1.f)
           q->setImmediateValue(randomRangeValue(q, q->getValue(), range));
       } else {
-        float amount = range;
+        // Full Wiggle is a local nudge: at most 20% of the scaled range.
+        float amount = range * .2f;
         q->setImmediateValue(q->fromScaled(clamp(
             q->getScaledValue() + (random::uniform() * 2.f - 1.f) * amount, 0.f,
             1.f)));
@@ -4415,10 +4408,7 @@ struct Beekapoo : app::ModuleWidget {
       nvgSave(args.vg);
       nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
       if (!label.prepared) {
-        for (const auto& original :
-             (label.preserveCase
-                  ? std::vector<std::string>{label.text}
-                  : labelAlternatives(label.text, label.required))) {
+        for (const auto& original : label.alternatives()) {
           auto text = computerscare::type::alternates(
               label.preserveCase ? original
                                  : labelCase(original, appearance.modules),
@@ -4456,9 +4446,7 @@ struct Beekapoo : app::ModuleWidget {
           // Even unusual third-party labels retain a visible identifier.
           // Ordinary layouts reserve >=12 px for it; this is only a last
           // resort for pathological names or an exceptionally dense panel.
-          auto choices = label.preserveCase
-                             ? std::vector<std::string>{label.text}
-                             : labelAlternatives(label.text, true);
+          auto choices = label.alternatives();
           auto text = choices.empty() ? std::string("Port") : choices.back();
           text = computerscare::type::alternates(
               label.preserveCase ? text : labelCase(text, appearance.modules),
@@ -4750,13 +4738,15 @@ Vec closestEjectPosition(Beekapoo* group, Vec size) {
   }
   return best;
 }
-#include "Beekapoo/patch/BeekapooEjectGains.hpp"
+#include "Beekapoo/patch/BeekapooSharedInputRelease.hpp"
 void Beekapoo::ejectAction(history::ComplexAction* parentAction,
-                           bool preserveGains) {
+                           bool releaseShared) {
   if (!module) return;
-  EjectedInputGains gains(this, preserveGains);
-  if (gains.adapterCount() && !gains.model) {
-    status = "Install VCV Free to preserve input attenuation when ejecting";
+  ReleasedSharedInputs routes(this, releaseShared);
+  if (routes.adapterCount() && !routes.model) {
+    status =
+        "Install VCV Free to preserve disconnected shared-input silence when "
+        "ejecting";
     return;
   }
   auto* change = beginAction("eject subpatch");
@@ -4775,8 +4765,8 @@ void Beekapoo::ejectAction(history::ComplexAction* parentAction,
     }
   if (minimum.isFinite()) {
     Vec origin =
-        closestEjectPosition(this, maximum - minimum + Vec(gains.width(), 0));
-    gains.position = origin + Vec(maximum.x - minimum.x, 0);
+        closestEjectPosition(this, maximum - minimum + Vec(routes.width(), 0));
+    routes.position = origin + Vec(maximum.x - minimum.x, 0);
     for (auto& member : members) member.position += origin - minimum;
     revealMembers(false);
   }
@@ -4791,7 +4781,7 @@ void Beekapoo::ejectAction(history::ComplexAction* parentAction,
   auto* batch = new history::ComplexAction;
   batch->name = "eject subpatch";
   batch->push(change);
-  gains.install(this, batch);
+  routes.install(this, batch);
   for (auto* cable : homeRack->getCompleteCables())
     if (cable->cable->inputModule == module ||
         cable->cable->outputModule == module) {
@@ -4865,17 +4855,3 @@ void TopologyHistory::resetName() {
 void installBeekapooRackHooks() { beekapoo::installRackHooks(); }
 Model* modelComputerscareBeekapoo =
     createModel<beekapoo::Module, beekapoo::Beekapoo>("computerscare-beekapoo");
-
-Model* modelComputerscareBeekapooLegacy = [] {
-  auto* model = createModel<beekapoo::Module, beekapoo::Beekapoo>(
-      "computerscare-patch-abstractor");
-  model->hidden = true;
-  return model;
-}();
-
-Model* modelComputerscarePeekabooLegacy = [] {
-  auto* model = createModel<beekapoo::Module, beekapoo::Beekapoo>(
-      "computerscare-peekaboo");
-  model->hidden = true;
-  return model;
-}();

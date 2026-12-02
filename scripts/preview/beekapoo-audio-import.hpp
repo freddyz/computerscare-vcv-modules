@@ -34,7 +34,7 @@ void testBeekAllAudioInterfaces(const std::string& output,float scale,Add add,Re
     auto path=output+"/audio-family-"+std::to_string(family)+"-"+std::to_string(count)+".vcvs";json_dump_file(r,path.c_str(),0);json_decref(r);
     require(target->loadBeek(path,-1,false),"Keep must import each supported Audio model");
     bool kept=false;for(auto& member:target->members)if(auto* m=APP->engine->getModule(member.id))kept|=m->model->slug==model && m->model->plugin->slug==plugin;
-    require(kept && std::all_of(target->ports.begin(), target->ports.end(), [](const beekapoo::Beekapoo::Port& port) { return port.input; }),"Keep must retain hardware modules without replacing/exposing them");
+    require(kept && std::all_of(target->ports.begin(), target->ports.end(), [&](const beekapoo::Beekapoo::Port& port) { return target->find(port.id)->model==gainModel; }),"Keep must retain hardware modules and choose default exposures only from processing modules");
     require(target->loadBeek(path,-1,true) && std::count_if(target->ports.begin(), target->ports.end(), [](const beekapoo::Beekapoo::Port& port) { return !port.input; })==1,"Expose must support mono/stereo on Core 2/8/16 and stoermelder 64");
     int outputIndex=0;for(auto& p:target->ports)if(!p.input)wire(target->find(p.id),p.portId,sink,outputIndex++);
     APP->engine->stepBlock(64);
@@ -83,9 +83,11 @@ void testBeekAllAudioInterfaces(const std::string& output,float scale,Add add,Re
   json_array_append_new(nodes,gain(1001,1.f,0,0));json_array_append_new(nodes,device(17,"Stoermelder-P1","AudioInterface64",0,1));
   for(int channel=0;channel<64;++channel){json_array_append_new(cables,cable(100+channel,1001,0,17,channel));json_array_append_new(cables,cable(200+channel,17,channel,1001,2));}
   auto all=output+"/all-64-audio-channels.vcvs";json_dump_file(r,all.c_str(),0);json_decref(r);
+  // Use a fresh owner: replacement preserves connected output slots from
+  // the preceding mixed-interface fixture, independently of this file.
+  target=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(1800,0)));
   require(target->loadBeek(all,-1,true) && target->ports.size()==65,"All 64 capture and 64 playback channels must be exposable together");
   int inputs=0,outputs=0;engine::Module* routing=nullptr;for(auto& p:target->ports){p.input?++inputs:++outputs;routing=APP->engine->getModule(p.id);}
   require(inputs==64 && outputs==1 && routing,"Full AUDIO-64 conversion must preserve both directions");
-  for(const auto& member:target->members) require(APP->engine->getModule(member.id)->model!=modelComputerscareBeekapooAudioPorts,"New imports must never create the legacy audio relay");
   std::puts("Audio import: Core 2/8/16 and stoermelder 64, Keep/Expose, mono/stereo, duplicate sources, mixed interfaces, channel order, input fan-out, output sums, inter-interface routing, polyphony, unpatch silence and Save/Load/Undo passed");
 }

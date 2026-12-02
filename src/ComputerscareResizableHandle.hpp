@@ -43,6 +43,7 @@ struct ComputerscareResizeHandle : OpaqueWidget {
   float minWidth = 3 * RACK_GRID_WIDTH;
   Vec dragPos;
   Rect originalBox;
+  std::function<void(Rect, bool)> resize;
 
   ComputerscareResizeHandle() {
     box.size = Vec(RACK_GRID_WIDTH * 1, RACK_GRID_HEIGHT);
@@ -87,6 +88,11 @@ struct ComputerscareResizeHandle : OpaqueWidget {
       newBox.size.x =
           std::round(newBox.size.x / RACK_GRID_WIDTH) * RACK_GRID_WIDTH;
       newBox.pos.x = originalBox.pos.x + originalBox.size.x - newBox.size.x;
+    }
+
+    if (resize) {
+      resize(newBox, right);
+      return;
     }
 
     // Set box and test whether it's valid

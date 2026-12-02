@@ -76,6 +76,7 @@ json_t* sequenceJson() {
   return root;
 }
 void publishSequence() {
+  if (sequence.steps.size() <= 1) sequenceModified = false;
   if (sequence.steps.empty() && !members.empty()) {
     sequence.steps.push_back(captureSequenceValues());
     if (auto* m = getModule<Module>()) m->playingStep.store(0);
@@ -103,19 +104,23 @@ void loadSequence(json_t* root) {
         playing >= 0 && playing < int(sequence.steps.size()) ? playing : 0);
     m->requestedStep.store(-1);
   }
-  // Old silent drafts are intentionally not restored or applied.
   publishSequence();
   refreshSequenceModified();
 }
 void selectSequenceStep(int index) {
-  if (index < 0 || index >= int(sequence.steps.size())) return;
+  if (sequence.steps.size() <= 1 || index < 0 ||
+      index >= int(sequence.steps.size()))
+    return;
   if (auto* m = getModule<Module>()) m->requestedStep.store(index);
 }
 void appendSequenceStep() {
   auto* m = getModule<Module>();
   if (!m || members.empty()) return;
   auto* action = beginSequenceEdit("capture new parameter step");
-  sequence.steps.push_back(captureSequenceValues());
+  auto values = captureSequenceValues();
+  // Before sequencing, the live patch is the only sound the user is editing.
+  if (sequence.steps.size() == 1) sequence.steps.front() = values;
+  sequence.steps.push_back(std::move(values));
   sequenceModified = false;
   // These values are already sounding; select without recalling anything.
   m->playingStep.store(int(sequence.steps.size()) - 1);
@@ -125,6 +130,7 @@ void appendSequenceStep() {
   finishSequenceEdit(action);
 }
 void updateSequenceStep() {
+  if (sequence.steps.size() <= 1) return;
   auto* m = getModule<Module>();
   int step = m ? m->playingStep.load() : -1;
   if (step < 0 || step >= int(sequence.steps.size())) return;
@@ -172,7 +178,7 @@ void clearSequenceSteps() {
 // Protected controls deliberately stay independent of the selected snapshot.
 void refreshSequenceModified() {
   auto* m = getModule<Module>();
-  if (!m) {
+  if (!m || sequence.steps.size() <= 1) {
     sequenceModified = false;
     return;
   }
@@ -200,7 +206,7 @@ std::string sequenceStatus() {
   int play = m ? m->playingStep.load() : 0;
   return std::to_string(std::max(0, play) + 1) + "/" +
          std::to_string(std::max(1, int(sequence.steps.size()))) +
-         (sequenceModified ? " •" : "");
+         (sequence.steps.size() > 1 && sequenceModified ? " •" : "");
 }
 void showStepSelector() {
   if (sequence.steps.size() <= 1) return;
@@ -234,6 +240,7 @@ void showStepSelector() {
   }
 }
 void appendSequenceMenu(ui::Menu* menu) {
+  refreshSequenceModified();
   WeakPtr<Beekapoo> live = this;
   menu->addChild(createMenuLabel(sequenceStatus()));
   menu->addChild(createSubmenuItem(
@@ -306,12 +313,15 @@ void appendSequenceMenu(ui::Menu* menu) {
   menu->addChild(createMenuItem(
       "Update current step", "",
       [live] {
-        if (live && live->sequence.steps.size() > 1) live->updateSequenceStep();
+        if (live) live->updateSequenceStep();
       },
-      sequence.steps.size() <= 1));
-  menu->addChild(createMenuItem("Recall current step", "", [live] {
-    if (live) live->recallSequenceStep();
-  }));
+      !sequenceModified));
+  menu->addChild(createMenuItem(
+      "Recall current step", "",
+      [live] {
+        if (live) live->recallSequenceStep();
+      },
+      !sequenceModified));
 }
 void showSequenceMenu() {
   auto* menu = createMenu();
@@ -329,7 +339,10 @@ void createSequenceControls(Module* m) {
   for (int i = 0; i < 7; ++i) {
     auto* b = new ActionButton;
     b->icon = icons[i];
-    if (i == 3 || i == 4) b->modified = [this] { return sequenceModified; };
+    if (i == 3 || i == 4)
+      b->modified = [this] {
+        return sequence.steps.size() > 1 && sequenceModified;
+      };
     std::string hint = help[i];
     b->help = [this, i, hint] {
       if (i == 0)
@@ -341,8 +354,12 @@ void createSequenceControls(Module* m) {
     };
     b->configure(18, 18, 1.1f, .8f, .4f, 1900 + i);
     b->textSize = 8;
-    bool needsMultipleSteps = i == 1 || i == 2 || i == 4 || i == 6;
-    b->enabled = [this, needsMultipleSteps] {
+    bool needsMultipleSteps = i == 1 || i == 2 || i == 6;
+    b->enabled = [this, i, needsMultipleSteps] {
+      if (i == 4 || i == 5) {
+        refreshSequenceModified();
+        return module && sequenceModified;
+      }
       return !module || !needsMultipleSteps || sequence.steps.size() > 1;
     };
     b->pressed = [this, b, i] {
