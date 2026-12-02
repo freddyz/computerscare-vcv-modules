@@ -207,18 +207,51 @@ Module sets live in the Rack user directory as `computerscare-beekapoo-sets.json
 
 ### Standalone name generator
 
-Run `python3 scripts/beekapoo-names.py --count 40 --seed 0` to print seed/name
-TSV using the same C++ generator and JSON vocabulary as Beek. It requires a C++
-compiler and Jansson (found through pkg-config, JANSSON_PREFIX, or the local Rack
-dependency folder), but does not link or launch Rack. The small executable is
-cached in build/tools; subsequent runs load the vocabulary once.
+Run `python3 scripts/beekapoo-names.py --count 50 --seed 0` to sample the live
+naming algorithm using synthetic fingerprint bundles. `--examples` uses forty
+module/cable topologies; these are naming fixtures, not auditioned audio patches.
+`--spectrum --count 50` samples every format approximately equally, including
+rare short names. It is a format gallery, not the natural frequency distribution.
+`--baseline` reproduces the earlier generator for regression comparisons.
+The runner needs C++ and Jansson but never links or launches Rack.
 
-BeekapooNameGenerator.hpp owns deterministic expansion, topology seed folding,
-and fallback names. BeekapooNameJson.hpp reads the vocabulary. BeekapooNames.hpp
-only supplies Rack's asset path, default random seed, and warning logger.
-The extraction preserves the original 32-bit seed, patterns, weights, mutations,
-and output limits. These are raw generated names; panel capitalization remains
-a separate display operation.
+`BeekapooIndexedNames.hpp` calculates names from a virtual indexed space.
+`BeekapooNameJson.hpp` loads the vocabulary and `indexed` recipes from
+`res/programs/beekapoo-names.json`. `BeekapooNames.hpp` caches this configuration
+once per launch and supplies Rack's asset path. No generated name list is stored.
 
-tests/fixtures/beekapoo-names-before.tsv freezes the original seeds 0–39.
-The normal checks also compare 10,000 seeds against the original expander call.
+Each format consists of literal strings and word, alphabet, number, or fixed-list
+parts. Multiplying their cardinalities gives its capacity. Its index range is
+capped by `limit`; a deterministic coprime affine permutation spreads that range
+across the full combinations without repeating recipes. Ranges concatenate into
+one index space, with no separate weighted format lottery. Small formats such as
+bare words remain possible but rare. Increase limits deliberately: they also
+change each format's relative frequency and existing generated names.
+
+Word parts draw from the same sorted, deduplicated vocabulary, including food
+words and alphabetic 4–7-letter entries imported from RF2 `inc/lib/wordslist.txt`.
+The bundled JSON records that source; RF is not a runtime dependency. Blocked
+roots are removed before mutation, and completed names are filtered again.
+Word formats have larger index ranges than code formats. Code parts vary their
+length, case and separators; both address formats choose a street suffix.
+Syllabic formats construct invented single names and pairs directly from consonant
+and vowel alphabets (for example CVCVC CVVC), without a people-name list. There are no manufacturer-specific pools or food-only formats. Manufacturer
+and module fingerprints contribute to mutation style; the full internal topology
+and those fingerprints determine the name index. Arbitrary replacements are
+computed after decoding, using the indexed mutation rules. Different mutation
+recipes and joined words can converge to the same spelling; range capacity is
+not a guarantee of that many unique final names.
+
+The finished spelling is checked case-insensitively against whole-word and
+fragment blocklists, including text joined across punctuation and digits for
+fragment checks. Rejection retries deterministically, at most 64 times, before
+using a fingerprint-based numeric fallback. The bundled list is a best-effort
+English filter, not comprehensive multilingual moderation. User-written titles
+are not filtered. Filter or recipe edits can change generated names.
+
+Parameters, external cables, exposure, position, and theme do not enter topology.
+Custom titles remain untouched. Generated titles and preset filename stems use
+the same generator; display capitalization remains separate. Tests cover baseline
+outputs, format boundaries, permutation arithmetic, topology ordering, computed
+mutations, rejection and bounded fallback. Shipped JSON is also exercised by the
+standalone runner and native Rack checks.

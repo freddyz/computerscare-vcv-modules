@@ -152,7 +152,7 @@ void Beekapoo::refreshGeneratedName() {
       !members.empty()) {
     auto* m = getModule<Module>();
     if (!m->hasCustomPatchName())
-      m->setPatchName(generated::topologyName(appearance.wiring));
+      m->setPatchName(generated::topologyName(appearance));
   }
   namedTopology = appearance.wiring;
   namedTopologyReady = true;
@@ -194,6 +194,7 @@ bool Beekapoo::regeneratePatch() {
       return false;
     }
     APP->history->push(batch);
+    regeneratedUntil = system::getTime() + .18;
     status = "Unlocked subpatch regenerated";
     return true;
   }
@@ -241,6 +242,7 @@ bool Beekapoo::regeneratePatch() {
   }
   namedTopologyReady = false;
   refreshGeneratedName();
+  regeneratedUntil = system::getTime() + .18;
   return true;
 }
 void Beekapoo::generateOnBrowserAdd() {
@@ -270,5 +272,5 @@ void Beekapoo::renameMenu(ui::Menu* menu) {
 void Beekapoo::useFingerprintName() {
   if (!module) return;
   refreshAppearance();
-  rename(generated::topologyName(appearance.wiring), false);
+  rename(generated::topologyName(appearance), false);
 }

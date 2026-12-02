@@ -30,4 +30,109 @@ inline blunch::random_program::Catalogue catalogueFromJson(json_t* data) {
   }
   return catalogue;
 }
+inline std::vector<std::string> nameStrings(json_t* values) {
+  if (!json_is_array(values))
+    throw std::runtime_error("Expected naming string array");
+  std::vector<std::string> result;
+  for (size_t i = 0; i < json_array_size(values); ++i) {
+    const char* value = json_string_value(json_array_get(values, i));
+    if (!value || !*value) throw std::runtime_error("Invalid naming string");
+    result.emplace_back(value);
+  }
+  return result;
+}
+inline uint64_t nameInteger(json_t* value) {
+  if (!json_is_integer(value) || json_integer_value(value) < 0)
+    throw std::runtime_error("Invalid naming integer");
+  return uint64_t(json_integer_value(value));
+}
+inline Configuration configurationFromJson(json_t* data) {
+  Configuration result;
+  result.catalogue = catalogueFromJson(data);
+  auto* indexed = json_object_get(data, "indexed");
+  if (nameInteger(json_object_get(indexed, "version")) != 1)
+    throw std::runtime_error("Unsupported naming version");
+  auto& config = result.indexed;
+  const char* key;
+  json_t* value;
+  json_object_foreach(json_object_get(data, "words"), key, value) {
+    auto words = nameStrings(value);
+    config.words.insert(config.words.end(), words.begin(), words.end());
+  }
+  auto extra = nameStrings(json_object_get(indexed, "extraWords"));
+  config.words.insert(config.words.end(), extra.begin(), extra.end());
+  config.blockedWords = nameStrings(json_object_get(indexed, "blockedWords"));
+  config.blockedFragments =
+      nameStrings(json_object_get(indexed, "blockedFragments"));
+  uint64_t percent = nameInteger(json_object_get(indexed, "mutationPercent"));
+  if (percent > 100) throw std::runtime_error("Invalid mutation probability");
+  config.mutationPercent = unsigned(percent);
+  auto* replacements = json_object_get(indexed, "mutationReplacements");
+  if (!json_is_object(replacements))
+    throw std::runtime_error("Expected mutation rules");
+  json_object_foreach(replacements, key, value) {
+    Mutation mutation;
+    mutation.from = key;
+    mutation.replacements = nameStrings(value);
+    if (mutation.from.empty() || mutation.replacements.empty())
+      throw std::runtime_error("Empty mutation rule");
+    config.mutations.push_back(mutation);
+  }
+  auto* formats = json_object_get(indexed, "formats");
+  if (!json_is_array(formats))
+    throw std::runtime_error("Expected naming formats");
+  for (size_t i = 0; i < json_array_size(formats); ++i) {
+    auto* entry = json_array_get(formats, i);
+    NameFormat format;
+    const char* id = json_string_value(json_object_get(entry, "id"));
+    if (!id) throw std::runtime_error("Missing naming format id");
+    format.id = id;
+    format.limit = nameInteger(json_object_get(entry, "limit"));
+    auto* parts = json_object_get(entry, "parts");
+    if (!json_is_array(parts) || json_array_size(parts) > 32)
+      throw std::runtime_error("Invalid naming parts");
+    for (size_t j = 0; j < json_array_size(parts); ++j) {
+      auto* part = json_array_get(parts, j);
+      NamePart parsed;
+      if (json_is_string(part))
+        parsed.literal = json_string_value(part);
+      else if (json_is_object(part)) {
+        unsigned kinds =
+            unsigned(json_is_true(json_object_get(part, "word"))) +
+            unsigned(json_object_get(part, "values") != nullptr) +
+            unsigned(json_object_get(part, "alphabet") != nullptr) +
+            unsigned(json_object_get(part, "min") != nullptr);
+        if (kinds != 1) throw std::runtime_error("Ambiguous naming part");
+        if (json_is_true(json_object_get(part, "word")))
+          parsed.word = true;
+        else if (json_object_get(part, "values")) {
+          parsed.values = nameStrings(json_object_get(part, "values"));
+          if (parsed.values.empty())
+            throw std::runtime_error("Empty naming choices");
+        } else if (json_object_get(part, "alphabet")) {
+          const char* alphabet =
+              json_string_value(json_object_get(part, "alphabet"));
+          if (!alphabet || !*alphabet)
+            throw std::runtime_error("Empty naming alphabet");
+          parsed.alphabet = alphabet;
+          uint64_t length = nameInteger(json_object_get(part, "length"));
+          if (!length || length > 16)
+            throw std::runtime_error("Invalid letter count");
+          parsed.length = unsigned(length);
+        } else {
+          parsed.number = true;
+          parsed.minimum = nameInteger(json_object_get(part, "min"));
+          parsed.maximum = nameInteger(json_object_get(part, "max"));
+          if (parsed.maximum < parsed.minimum)
+            throw std::runtime_error("Reversed naming range");
+        }
+      } else
+        throw std::runtime_error("Invalid naming part");
+      format.parts.push_back(parsed);
+    }
+    config.formats.push_back(format);
+  }
+  prepareIndexedNames(config);
+  return result;
+}
 }  // namespace beekapoo_names

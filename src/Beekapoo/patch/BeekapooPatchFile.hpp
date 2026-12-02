@@ -425,7 +425,7 @@ bool Beekapoo::loadBeek(const std::string& path, int64_t sourceOwner,
 std::string Beekapoo::saveBeekVersion(const std::string& directory) {
   if (members.empty()) throw Exception("There are no modules in this Beek");
   refreshAppearance();
-  auto name = generated::topologyName(appearance.wiring);
+  auto name = generated::topologyName(appearance);
   std::string slug;
   for (unsigned char c : name) {
     if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))

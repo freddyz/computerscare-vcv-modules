@@ -14,6 +14,7 @@
 
 #include "Beekapoo/drawing/BeekapooActionIcons.hpp"
 #include "Beekapoo/drawing/BeekapooHeaderArt.hpp"
+#include "Beekapoo/drawing/BeekapooHeaderTitle.hpp"
 #include "Beekapoo/drawing/BeekapooHighlights.hpp"
 #include "Beekapoo/editing/BeekapooMemberLayout.hpp"
 #include "Beekapoo/editing/BeekapooRandomLocks.hpp"
@@ -1656,7 +1657,7 @@ struct Beekapoo : app::ModuleWidget {
   std::vector<ActionButton*> actionButtons;
   std::vector<ActionButton*> managementButtons;
   SelectionLogo* addSelectionButton = nullptr;
-  double savedPresetUntil = 0;
+  double savedPresetUntil = 0, regeneratedUntil = 0;
   ActionButton* regenerateButton = nullptr;
   ActionButton* growButton = nullptr;
   std::array<ActionButton*, 3> sectionAddButtons{}, sectionRerollButtons{},
@@ -1930,6 +1931,10 @@ struct Beekapoo : app::ModuleWidget {
                                            "Generate new subpatch (replace "
                                            "contents)\nActions CV ch 5")
                                      : generationError + "\nActions CV ch 5";
+    };
+    regenerateButton->pressed = [this] {
+      return system::getTime() < regeneratedUntil ||
+             APP->event->getDraggedWidget() == regenerateButton;
     };
     regenerateButton->action = [this] {
       if (!regeneratePatch() && !generationError.empty()) editModuleSets();
@@ -2483,27 +2488,9 @@ struct Beekapoo : app::ModuleWidget {
   }
   static float fitHeaderTitle(NVGcontext* vg, const std::string& name,
                               Vec size) {
-    float bounds[4];
-    float widestWord = 1;
-    for (int halfPoints = 48; halfPoints >= 2; --halfPoints) {
-      float fontSize = halfPoints * .5f;
-      nvgFontSize(vg, fontSize);
-      widestWord = 1;
-      for (size_t start = name.find_first_not_of(" \t\r\n");
-           start != std::string::npos;) {
-        size_t end = name.find_first_of(" \t\r\n", start);
-        if (end == std::string::npos) end = name.size();
-        widestWord =
-            std::max(widestWord, nvgTextBounds(vg, 0, 0, name.c_str() + start,
-                                               name.c_str() + end, nullptr));
-        start = name.find_first_not_of(" \t\r\n", end);
-      }
-      nvgTextBoxBounds(vg, 0, 0, size.x, name.c_str(), nullptr, bounds);
-      if (widestWord <= size.x - 1 && bounds[3] - bounds[1] <= size.y - 2)
-        return fontSize;
-    }
-    return std::min(1.f, std::max(1.f, size.x - 1) / widestWord);
+    return drawing::fitHeaderTitle(vg, name, size);
   }
+
   void adaptHeaderArtwork(float width) {
     // Evaluate both arrangements using the actual title and font. Keep the
     // controls row fixed; only divide the artwork area differently.
@@ -4365,19 +4352,10 @@ struct Beekapoo : app::ModuleWidget {
         nvgFontFaceId(args.vg, computerscare::type::handle(
                                    computerscare::type::Face::Display));
         nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-        float bounds[4];
-        nvgFontSize(args.vg, fitHeaderTitle(args.vg, name, textArea.size));
+        auto layout = drawing::layoutHeaderTitle(args.vg, name, textArea.size);
         nvgFillColor(args.vg,
                      darkPanel() ? nvgRGB(235, 235, 235) : nvgRGB(25, 25, 25));
-        nvgTextBoxBounds(args.vg, 0, 0, textArea.size.x, name.c_str(), nullptr,
-                         bounds);
-        float inkHeight = std::max(1.f, bounds[3] - bounds[1]);
-        float stretch =
-            std::max(1.f, std::min(3.f, (textArea.size.y - 2) / inkHeight));
-        nvgTranslate(args.vg, textArea.pos.x,
-                     textArea.pos.y + 1 - bounds[1] * stretch);
-        nvgScale(args.vg, 1, stretch);
-        nvgTextBox(args.vg, 0, 0, textArea.size.x, name.c_str(), nullptr);
+        drawing::drawHeaderTitle(args.vg, name, layout, textArea);
         nvgRestore(args.vg);
       } else if (!logoOnly)
         drawHeaderArt(titleArtwork, area);

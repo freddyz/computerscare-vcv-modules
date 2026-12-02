@@ -68,6 +68,7 @@ inline void renderGeneratedBeekRow(beekapoo::Beekapoo* owner,const std::string& 
 #include "beekapoo-definition-examples.hpp"
 #include "beekapoo-placement.hpp"
 #include "beekapoo-controls-spectrum.hpp"
+#include "beekapoo-header-title.hpp"
 #include "beekapoo-labels.hpp"
 #include "beekapoo-themes.hpp"
 #include "beekapoo-name-editor.hpp"
@@ -138,6 +139,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     std::puts("Repeated import of the reported Beek preset passed");
     return;
   }
+  if(std::getenv("BEEKAPOO_HEADER_TITLE")){testBeekHeaderTitle(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_EDIT_PANEL")){testBeekPlacement(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_CUSTOM_LABELS")){testBeekCustomLabels(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_DEFINITION_EXAMPLES")){renderBeekDefinitionExamples(output,scale,add,require);return;}

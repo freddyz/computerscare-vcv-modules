@@ -34,7 +34,7 @@ void renderBeekTitleCases(const std::string& output,float scale,Add add,Require 
     auto* parent=owner->parent;auto pos=owner->box.pos;parent->removeChild(owner);owner->box.pos=Vec();
     capture(owner,output+"/title-"+modes[example]+".png",scale,false);
     owner->box.pos=pos;parent->addChild(owner);
-    require(owner->getModule<beekapoo::Module>()->getPatchName()==beekapoo::generated::topologyName(owner->appearance.wiring),"Generated title must come from the actual topology hash");
+    require(owner->getModule<beekapoo::Module>()->getPatchName()==beekapoo::generated::topologyName(owner->appearance),"Generated title must come from the actual topology hash");
   }
   rack->clear();APP->history->clear();
 }

@@ -104,7 +104,7 @@ void testBeekNameEditor(const std::string& output,float scale,Add add,Require re
   editor=open();
   editor->fingerprintButton->action();
   require(editor->closed&&!m->hasCustomPatchName(),"Fingerprint button must restore generated naming and close the dialog");
-  require(m->getPatchName()==beekapoo::generated::topologyName(owner->appearance.wiring),"Fingerprint name must match current wiring");
+  require(m->getPatchName()==beekapoo::generated::topologyName(owner->appearance),"Fingerprint name must match current wiring");
   APP->scene->removeChild(editor);delete editor;
   APP->history->undo();require(m->getPatchName()==exact&&m->hasCustomPatchName(),"Fingerprint name undo must restore the custom title");
   APP->history->redo();require(!m->hasCustomPatchName(),"Fingerprint name redo must restore generated naming");

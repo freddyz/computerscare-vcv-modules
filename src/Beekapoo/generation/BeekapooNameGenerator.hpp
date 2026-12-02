@@ -1,11 +1,29 @@
 #pragma once
 #include <cstdint>
 #include <exception>
+#include <stdexcept>
 #include <string>
 
+#include "Beekapoo/panel/BeekapooIdentity.hpp"
+#include "BeekapooIndexedNames.hpp"
 #include "Blunch/BlunchRandomProgram.hpp"
 
 namespace beekapoo_names {
+struct Configuration {
+  blunch::random_program::Catalogue catalogue;
+  IndexedNames indexed;
+};
+inline std::string name(const Configuration& config,
+                        const beekapoo::PatchIdentity& identity,
+                        std::string* error = nullptr) {
+  if (error) error->clear();
+  try {
+    return indexedName(config.indexed, identity);
+  } catch (const std::exception& e) {
+    if (error) *error = e.what();
+  }
+  return "Beek " + std::to_string(identity.wiring);
+}
 inline unsigned topologySeed(uint64_t hash) {
   return unsigned(hash ^ (hash >> 32));
 }

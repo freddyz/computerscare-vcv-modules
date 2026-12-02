@@ -35,6 +35,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--count", type=int, default=40)
     parser.add_argument("--seed", type=lambda s: int(s, 0), default=0)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--baseline", action="store_true", help="Use the original untiered generator")
+    modes.add_argument("--examples", action="store_true", help="Forty topology fixtures in five related module groups")
+    modes.add_argument("--spectrum", action="store_true", help="Spread examples across indexed formats, including rare ones")
     parser.add_argument("--vocabulary", type=Path,
                         default=ROOT / "res/programs/beekapoo-names.json")
     args = parser.parse_args()
@@ -45,7 +49,9 @@ def main():
     dependencies = sources + [ROOT / "src" / path for path in (
         "Blunch/BlunchRandomProgram.hpp",
         "Beekapoo/generation/BeekapooNameGenerator.hpp",
-        "Beekapoo/generation/BeekapooNameJson.hpp")]
+        "Beekapoo/panel/BeekapooIdentity.hpp",
+        "Beekapoo/generation/BeekapooNameJson.hpp",
+        "Beekapoo/generation/BeekapooIndexedNames.hpp")]
     binary = ROOT / "build/tools/beekapoo-names"
     if not binary.exists() or any(p.stat().st_mtime > binary.stat().st_mtime
                                   for p in dependencies):
@@ -54,8 +60,10 @@ def main():
                        ["-std=c++11", "-O2", "-I" + str(ROOT / "src")] +
                        [str(p) for p in sources] + jansson_flags() +
                        ["-o", str(binary)], check=True)
+    mode = (str(ROOT / "tests/fixtures/beekapoo-name-groups.json") if args.examples
+            else "baseline" if args.baseline else "spectrum" if args.spectrum else "tiered")
     subprocess.run([str(binary), str(args.vocabulary), str(args.count),
-                    str(args.seed)], check=True)
+                    str(args.seed), mode], check=True)
 
 
 if __name__ == "__main__":

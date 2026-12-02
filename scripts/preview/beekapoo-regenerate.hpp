@@ -98,7 +98,7 @@ void testBeekRegenerate(Add add,Require require) {
     name=m->getPatchName();owner->refreshGeneratedName();
     require(owner->growPatch(),"Grow must find an unlocked connection");
     owner->refreshGeneratedName();
-    require(m->getPatchName()==beekapoo::generated::topologyName(owner->appearance.wiring),"Grow must derive the title from topology, including when only exposing another control");
+    require(m->getPatchName()==beekapoo::generated::topologyName(owner->appearance),"Grow must derive the title from topology, including when only exposing another control");
     APP->history->undo();for(int tick=0;tick<20;++tick)owner->step();require(m->getPatchName()==name,"Grow Undo must restore the name");
     // A real internal cable edit also changes a generated name; resizing,
     // exposure and parameter edits do not.
