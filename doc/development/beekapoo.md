@@ -204,3 +204,21 @@ Module sets live in the Rack user directory as `computerscare-beekapoo-sets.json
 ## Module display abbreviations
 
 `res/Beekapoo/module-names.json` contains panel-only short module names, grouped by plugin slug and keyed by module slug. Add another manufacturer object alongside `computerscare` to extend it. For example, `"computerscare-ohpeas": "Peas"` provides a fallback when the full panel caption cannot fit readably; full names remain in tooltips and the browser. Duplicate modules retain their numbered suffixes. Names are loaded once per Rack session, so restart after editing the file. Missing entries use the module's normal name. These aliases never affect fingerprints, generated names, custom control labels, or patch-generation rules.
+
+### Standalone name generator
+
+Run `python3 scripts/beekapoo-names.py --count 40 --seed 0` to print seed/name
+TSV using the same C++ generator and JSON vocabulary as Beek. It requires a C++
+compiler and Jansson (found through pkg-config, JANSSON_PREFIX, or the local Rack
+dependency folder), but does not link or launch Rack. The small executable is
+cached in build/tools; subsequent runs load the vocabulary once.
+
+BeekapooNameGenerator.hpp owns deterministic expansion, topology seed folding,
+and fallback names. BeekapooNameJson.hpp reads the vocabulary. BeekapooNames.hpp
+only supplies Rack's asset path, default random seed, and warning logger.
+The extraction preserves the original 32-bit seed, patterns, weights, mutations,
+and output limits. These are raw generated names; panel capitalization remains
+a separate display operation.
+
+tests/fixtures/beekapoo-names-before.tsv freezes the original seeds 0–39.
+The normal checks also compare 10,000 seeds against the original expander call.

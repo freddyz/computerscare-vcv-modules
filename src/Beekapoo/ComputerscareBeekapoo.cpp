@@ -21,6 +21,7 @@
 #include "Beekapoo/generation/BeekapooDefinitionJson.hpp"
 #include "Beekapoo/generation/BeekapooGrowthCatalog.hpp"
 #include "Beekapoo/generation/BeekapooModuleSets.hpp"
+#include "Beekapoo/generation/BeekapooNameJson.hpp"
 #include "Beekapoo/generation/BeekapooPatchPlanner.hpp"
 #include "Beekapoo/panel/BeekapooAddCursor.hpp"
 #include "Beekapoo/panel/BeekapooButton.hpp"
