@@ -29,4 +29,59 @@ for name, definition in config['definitions'].items():
         out.append(f'  result.definitions[{literal(name)}].emplace_back({weight}, {literal(choice["template"])});')
     assert math.isfinite(total) and total > 0
 out += ['  return result;', '}']
+
+# Beekapoo uses the same expander. Exercise its shipped vocabulary and
+# transformation recipes in the normal test suite, without loading Rack.
+names = json.loads((root / 'res/programs/beekapoo-names.json').read_text())
+out += ['inline blunch::random_program::Catalogue testBeekNameCatalogue() {',
+        '  blunch::random_program::Catalogue result;']
+seen_words = set()
+for category, words in names['words'].items():
+    assert words and len(words) == len(set(words))
+    for word in words:
+        assert word and word.strip() == word
+        assert word not in seen_words
+        seen_words.add(word)
+        out.append(f'  result.definitions[{literal(category)}].emplace_back(1, {literal(word)});')
+for name, definition in names['definitions'].items():
+    out.append(f'  result.definitions[{literal(name)}].emplace_back(1, {literal(definition)});')
+for pattern in names['patterns']:
+    weight = pattern['weight']
+    assert type(weight) in (int, float) and math.isfinite(weight) and weight > 0
+    out.append(f'  result.definitions["name"].emplace_back({weight}, {literal(pattern["template"])});')
+out += ['  return result;', '}']
+out += ['#include "Beekapoo/generation/BeekapooNameGenerator.hpp"',
+        'inline beekapoo_names::Configuration testBeekNameConfiguration() {',
+        '  beekapoo_names::Configuration result;',
+        '  result.catalogue = testBeekNameCatalogue();']
+indexed = names['indexed']
+for words in list(names['words'].values()) + [indexed['extraWords']]:
+    for word in words:
+        out.append(f'  result.indexed.words.push_back({literal(word)});')
+for field in ('blockedWords', 'blockedFragments'):
+    for word in indexed[field]:
+        out.append(f'  result.indexed.{field}.push_back({literal(word)});')
+out.append(f'  result.indexed.mutationPercent = {indexed["mutationPercent"]};')
+for source, replacements in indexed['mutationReplacements'].items():
+    out += ['  { beekapoo_names::Mutation m;', f'    m.from = {literal(source)};']
+    for replacement in replacements:
+        out.append(f'    m.replacements.push_back({literal(replacement)});')
+    out += ['    result.indexed.mutations.push_back(m); }']
+for fmt in indexed['formats']:
+    out += ['  { beekapoo_names::NameFormat f;', f'    f.id = {literal(fmt["id"])};',
+            f'    f.limit = {fmt["limit"]}ull;']
+    for part in fmt['parts']:
+        out.append('    { beekapoo_names::NamePart p;')
+        if isinstance(part, str): out.append(f'      p.literal = {literal(part)};')
+        elif 'word' in part: out.append('      p.word = true;')
+        elif 'values' in part:
+            for value in part['values']: out.append(f'      p.values.push_back({literal(value)});')
+        elif 'alphabet' in part:
+            out += [f'      p.alphabet = {literal(part["alphabet"])};', f'      p.length = {part["length"]};']
+        else:
+            out += ['      p.number = true;', f'      p.minimum = {part["min"]}ull;', f'      p.maximum = {part["max"]}ull;']
+        out.append('      f.parts.push_back(p); }')
+    out.append('    result.indexed.formats.push_back(f); }')
+out.append('  beekapoo_names::prepareIndexedNames(result.indexed);')
+out += ['  return result;', '}']
 Path(sys.argv[1]).write_text('\n'.join(out) + '\n')

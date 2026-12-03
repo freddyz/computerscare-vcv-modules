@@ -1,3 +1,6 @@
+#define modelComputerscareBeekapoo modelBeekapooPreview
+#include "../../src/Beekapoo/ComputerscareBeekapoo.cpp"
+#undef modelComputerscareBeekapoo
 // Development-only renderer. Uses the real module/widget, never a panel mockup.
 #define modelComputerscarePhlooper modelPhlooperPreview
 #include "../../src/ComputerscarePhlooper.cpp"
@@ -31,6 +34,8 @@
 #include <system.hpp>
 #include <ui/common.hpp>
 
+namespace rack { namespace window { bool previewHeadless(); void previewPollEvents(); } }
+
 using namespace rack;
 #include "blunch-layers-checks.hpp"
 #include "blunch-thread-checks.hpp"
@@ -42,6 +47,8 @@ using namespace rack;
 #include "../../src/Portaloof/PortaloofModule.hpp"
 
 namespace {
+void previewPollEvents() { window::previewPollEvents(); }
+
 struct PreviewContainer : widget::Widget {
   void draw(const DrawArgs& args) override {
     Widget::draw(args);
@@ -112,6 +119,7 @@ void capture(widget::Widget* widget, const std::string& path, float scale,
 }
 
 #include "groups.hpp"
+#include "beekapoo.hpp"
 
 void checkMaxVisual(app::ModuleWidget* widget,bool& compact,const std::string& path,float scale) {
   float width=widget->box.size.x;
@@ -341,6 +349,19 @@ void renderBlunchControls(plugin::Plugin& plugin, const std::string& output,
     pollState("failed"); click("Rebuild", "rebuild");
     pollState("watching");
     checkPatchSaves(toolbar,[&](widget::Widget* widget,const char* name){if(widget==toolbar)renderToolbar(name);else capture(widget,output+"/"+name,scale,false);});
+    click("Minimize toolbar", "");
+    require(toolbar->box.size.x<=100,"Minimal toolbar must be tiny");
+    int visible=0;for(auto* child:toolbar->children)if(child->visible){++visible;require(child->box.getRight()<=toolbar->box.size.x,"Mini controls fit");}
+    require(visible==3,"Mini toolbar has only pause, save version and expand");
+    pollState("watching");renderToolbar("06-toolbar-mini-watching.png");click("Pause","pause");
+    pollState("queued");renderToolbar("07-toolbar-mini-paused.png");click("Resume","resume");
+    std::string previousPath=APP->patch->path;APP->patch->path=asset::user("mini.vcv");
+    click("Save version", "");require(APP->patch->path!=asset::user("mini.vcv")&&system::exists(APP->patch->path),"Mini save icon writes a new version");APP->patch->path=previousPath;
+    APP->scene->removeChild(toolbar);delete toolbar;toolbar=nullptr;installDevWatcherToolbar();
+    for(auto* child:APP->scene->children)for(auto* nested:child->children)if(auto* b=dynamic_cast<ui::Button*>(nested))if(b->text=="Save version")toolbar=child;
+    require(toolbar&&toolbar->box.size.x<=100,"Minimal preference survives toolbar recreation");
+    click("Expand toolbar", "");require(toolbar->box.size.x>600,"Expand restores full toolbar");
+    pollState("watching");renderToolbar("08-toolbar-expanded.png");
     std::puts("Watcher toolbar state and command checks passed");
   }
   // The preview scene can retain Rack's startup menus; dismiss them before
@@ -812,6 +833,7 @@ void renderBlunchControls(plugin::Plugin& plugin, const std::string& output,
 }  // namespace
 
 int main(int argc, char** argv) {
+  std::setvbuf(stdout, nullptr, _IONBF, 0);
   if (argc < 5 || argc > 7) {
     std::fprintf(stderr,
                  "Usage: phlooper-preview REPO RACK_ASSETS OUTPUT_DIR SCALE "
@@ -830,7 +852,9 @@ int main(int argc, char** argv) {
     random::init();
     string::init();
     ui::init();
-    window::init();
+    if (!window::previewHeadless()) window::init();
+    std::fprintf(stderr, "Preview: initializing %s renderer\n",
+                 window::previewHeadless() ? "offscreen CGL" : "hidden GLFW");
     bool watcherChecks = std::getenv("VCVMON_PREVIEW_CHECKS");
     if (watcherChecks) {
       // Reproduce plugin init before Rack has any UI context or module panels.
@@ -838,7 +862,7 @@ int main(int argc, char** argv) {
       auto control = asset::user("isolated-watcher");
       setenv("VCVMON_CONTROL", control.c_str(), 1);
       installDevWatcherToolbar();installDevWatcherToolbar();
-      glfwPollEvents();
+      if (!window::previewHeadless()) glfwPollEvents();
     }
     Context context;
     contextSet(&context);
@@ -849,7 +873,9 @@ int main(int argc, char** argv) {
     context.patch = new patch::Manager;
     context.patch->autosavePath = asset::user("preview-patch");
     context.window = new window::Window;
-    glfwHideWindow(context.window->win);
+    if (context.window->win) glfwHideWindow(context.window->win);
+    std::fprintf(stderr, "Preview: OpenGL renderer: %s\n", glGetString(GL_RENDERER));
+    settings::showTipsOnLaunch = false;
     context.scene = new app::Scene;
     if (watcherChecks) {
       auto toolbarCount = [&]() {
@@ -874,6 +900,10 @@ int main(int argc, char** argv) {
     plugin.path = argv[1];
     plugin.slug = "computerscare";
     pluginInstance = &plugin;
+    if(argc==7 && std::string(argv[6])=="beekapoo") {
+      renderBeekapooPreview(plugin, argv[3], scale);
+      return 0;
+    }
     if(argc==7 && std::string(argv[6])=="groups") {
       renderModuleGroups(plugin,argv[3],scale);
       return 0;

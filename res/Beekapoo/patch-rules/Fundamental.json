@@ -1,0 +1,2283 @@
+{
+  "version": 2,
+  "manufacturer": "Fundamental",
+  "modules": {
+    "VCO": {
+      "inputs": {
+        "0": {
+          "label": "Pitch"
+        },
+        "1": {
+          "label": "FM"
+        },
+        "2": {
+          "label": "Sync"
+        },
+        "3": {
+          "label": "PWM",
+          "requiresOutputs": [[3]]
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Sine"
+        },
+        "1": {
+          "label": "Triangle"
+        },
+        "2": {
+          "label": "Saw"
+        },
+        "3": {
+          "label": "Square"
+        }
+      },
+      "parameters": {
+        "2": {
+          "label": "Frequency",
+          "expose": true,
+          "initial": {
+            "ranges": [[-24, 12]]
+          }
+        },
+        "4": {
+          "label": "FM amount",
+          "expose": {
+            "requiresInputs": [[1]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "5": {
+          "label": "Pulse width",
+          "expose": {
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[0.25, 0.75]]
+          }
+        },
+        "6": {
+          "label": "PWM amount",
+          "expose": {
+            "requiresInputs": [[3]],
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        }
+      }
+    },
+    "LFO": {
+      "inputs": {
+        "0": {
+          "label": "FM"
+        },
+        "2": {
+          "label": "Reset"
+        },
+        "3": {
+          "label": "PWM",
+          "requiresOutputs": [[3]]
+        },
+        "4": {
+          "label": "Clock"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Sine"
+        },
+        "1": {
+          "label": "Triangle"
+        },
+        "2": {
+          "label": "Saw"
+        },
+        "3": {
+          "label": "Square"
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Offset",
+          "expose": true,
+          "initial": {
+            "choices": [0, 1]
+          }
+        },
+        "1": {
+          "label": "Invert",
+          "expose": true
+        },
+        "2": {
+          "label": "Frequency",
+          "expose": true,
+          "initial": {
+            "ranges": [[-3, 2]]
+          }
+        },
+        "3": {
+          "label": "FM amount",
+          "expose": {
+            "requiresInputs": [[0]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "5": {
+          "label": "Pulse width",
+          "expose": {
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[0.3, 0.7]]
+          }
+        },
+        "6": {
+          "label": "PWM amount",
+          "expose": {
+            "requiresInputs": [[3]],
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        }
+      }
+    },
+    "Noise": {
+      "inputs": {},
+      "outputs": {
+        "0": {
+          "label": "White"
+        },
+        "1": {
+          "label": "Pink"
+        },
+        "2": {
+          "label": "Red"
+        },
+        "3": {
+          "label": "Violet"
+        },
+        "4": {
+          "label": "Blue"
+        },
+        "5": {
+          "label": "Gray"
+        },
+        "6": {
+          "label": "Black"
+        }
+      },
+      "parameters": {}
+    },
+    "VCF": {
+      "inputs": {
+        "0": {
+          "label": "Cutoff CV"
+        },
+        "1": {
+          "label": "Resonance CV"
+        },
+        "2": {
+          "label": "Drive CV"
+        },
+        "3": {
+          "label": "IN"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Low pass",
+          "requiresInputs": [[3]]
+        },
+        "1": {
+          "label": "High pass",
+          "requiresInputs": [[3]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Cutoff",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.45, 0.8]]
+          }
+        },
+        "2": {
+          "label": "Resonance",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.05, 0.4]]
+          }
+        },
+        "3": {
+          "label": "Cutoff CV amount",
+          "expose": {
+            "requiresInputs": [[0]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "4": {
+          "label": "Drive",
+          "expose": true,
+          "initial": {
+            "ranges": [[0, 0.25]]
+          }
+        },
+        "5": {
+          "label": "Resonance CV amount",
+          "expose": {
+            "requiresInputs": [[1]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "6": {
+          "label": "Drive CV amount",
+          "expose": {
+            "requiresInputs": [[2]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        }
+      }
+    },
+    "VCA-1": {
+      "inputs": {
+        "0": {
+          "label": "CV"
+        },
+        "1": {
+          "label": "IN"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "OUT",
+          "requiresInputs": [[1]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Level",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.5, 0.85]]
+          }
+        }
+      }
+    },
+    "Delay": {
+      "inputs": {
+        "0": {
+          "label": "Time CV"
+        },
+        "1": {
+          "label": "Feedback CV"
+        },
+        "2": {
+          "label": "Tone CV"
+        },
+        "3": {
+          "label": "Mix CV",
+          "requiresOutputs": [[0]]
+        },
+        "4": {
+          "label": "IN"
+        },
+        "5": {
+          "label": "Clock"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "MIX",
+          "requiresInputs": [[4]]
+        },
+        "1": {
+          "label": "Wet",
+          "requiresInputs": [[4]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Time",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.45, 0.75]]
+          }
+        },
+        "1": {
+          "label": "Feedback",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.1, 0.45]]
+          }
+        },
+        "2": {
+          "label": "Tone",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.3, 0.7]]
+          }
+        },
+        "3": {
+          "label": "Mix",
+          "expose": {
+            "requiresOutputs": [[0]]
+          },
+          "initial": {
+            "ranges": [[0.2, 0.55]]
+          }
+        },
+        "4": {
+          "label": "Time CV amount",
+          "expose": {
+            "requiresInputs": [[0]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "5": {
+          "label": "Feedback CV amount",
+          "expose": {
+            "requiresInputs": [[1]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "6": {
+          "label": "Tone CV amount",
+          "expose": {
+            "requiresInputs": [[2]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "7": {
+          "label": "Mix CV amount",
+          "expose": {
+            "requiresInputs": [[3]],
+            "requiresOutputs": [[0]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        }
+      },
+      "preferredOutputs": [0]
+    },
+    "ADSR": {
+      "inputs": {
+        "0": {
+          "label": "Attack CV"
+        },
+        "1": {
+          "label": "Decay CV"
+        },
+        "2": {
+          "label": "Sustain CV"
+        },
+        "3": {
+          "label": "Release CV"
+        },
+        "4": {
+          "label": "Gate"
+        },
+        "5": {
+          "label": "Retrigger"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Envelope",
+          "requiresInputs": [[4]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Attack",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.15, 0.45]]
+          }
+        },
+        "1": {
+          "label": "Decay",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.2, 0.5]]
+          }
+        },
+        "2": {
+          "label": "Sustain",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.3, 0.8]]
+          }
+        },
+        "3": {
+          "label": "Release",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.2, 0.6]]
+          }
+        },
+        "4": {
+          "label": "Attack CV amount",
+          "expose": {
+            "requiresInputs": [[0]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "5": {
+          "label": "Decay CV amount",
+          "expose": {
+            "requiresInputs": [[1]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "6": {
+          "label": "Sustain CV amount",
+          "expose": {
+            "requiresInputs": [[2]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "7": {
+          "label": "Release CV amount",
+          "expose": {
+            "requiresInputs": [[3]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        }
+      }
+    },
+    "VCMixer": {
+      "inputs": {
+        "0": {
+          "label": "Mix CV",
+          "requiresOutputs": [[0]]
+        },
+        "1": {
+          "label": "IN 1",
+          "requiresOutputs": [[0, 1]]
+        },
+        "2": {
+          "label": "IN 2",
+          "requiresOutputs": [[0, 2]]
+        },
+        "3": {
+          "label": "IN 3",
+          "requiresOutputs": [[0, 3]]
+        },
+        "4": {
+          "label": "IN 4",
+          "requiresOutputs": [[0, 4]]
+        },
+        "5": {
+          "label": "CV 1",
+          "requiresInputs": [[1]],
+          "requiresOutputs": [[0, 1]]
+        },
+        "6": {
+          "label": "CV 2",
+          "requiresInputs": [[2]],
+          "requiresOutputs": [[0, 2]]
+        },
+        "7": {
+          "label": "CV 3",
+          "requiresInputs": [[3]],
+          "requiresOutputs": [[0, 3]]
+        },
+        "8": {
+          "label": "CV 4",
+          "requiresInputs": [[4]],
+          "requiresOutputs": [[0, 4]]
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "MIX",
+          "requiresInputs": [[1, 2, 3, 4]]
+        },
+        "1": {
+          "label": "OUT 1",
+          "requiresInputs": [[1]]
+        },
+        "2": {
+          "label": "OUT 2",
+          "requiresInputs": [[2]]
+        },
+        "3": {
+          "label": "OUT 3",
+          "requiresInputs": [[3]]
+        },
+        "4": {
+          "label": "OUT 4",
+          "requiresInputs": [[4]]
+        }
+      },
+      "preferredOutputs": [0],
+      "parameters": {
+        "0": {
+          "label": "Mix level",
+          "expose": {
+            "requiresOutputs": [[0]]
+          },
+          "initial": {
+            "ranges": [[0.6, 1]]
+          }
+        },
+        "1": {
+          "label": "Channel 1 level",
+          "expose": {
+            "requiresInputs": [[1]],
+            "requiresOutputs": [[0, 1]]
+          },
+          "initial": {
+            "ranges": [[0.7, 1]],
+            "requiresInputs": [[1]]
+          }
+        },
+        "2": {
+          "label": "Channel 2 level",
+          "expose": {
+            "requiresInputs": [[2]],
+            "requiresOutputs": [[0, 2]]
+          },
+          "initial": {
+            "ranges": [[0.7, 1]],
+            "requiresInputs": [[2]]
+          }
+        },
+        "3": {
+          "label": "Channel 3 level",
+          "expose": {
+            "requiresInputs": [[3]],
+            "requiresOutputs": [[0, 3]]
+          },
+          "initial": {
+            "ranges": [[0.7, 1]],
+            "requiresInputs": [[3]]
+          }
+        },
+        "4": {
+          "label": "Channel 4 level",
+          "expose": {
+            "requiresInputs": [[4]],
+            "requiresOutputs": [[0, 4]]
+          },
+          "initial": {
+            "ranges": [[0.7, 1]],
+            "requiresInputs": [[4]]
+          }
+        }
+      },
+      "channels": [
+        {
+          "inputs": [1, 5],
+          "outputs": [1],
+          "parameters": [1]
+        },
+        {
+          "inputs": [2, 6],
+          "outputs": [2],
+          "parameters": [2]
+        },
+        {
+          "inputs": [3, 7],
+          "outputs": [3],
+          "parameters": [3]
+        },
+        {
+          "inputs": [4, 8],
+          "outputs": [4],
+          "parameters": [4]
+        }
+      ]
+    },
+    "VCO2": {
+      "inputs": {
+        "0": {
+          "label": "FM"
+        },
+        "1": {
+          "label": "Sync"
+        },
+        "2": {
+          "label": "Wavetable position"
+        },
+        "3": {
+          "label": "Pitch"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Wavetable"
+        }
+      },
+      "parameters": {
+        "2": {
+          "label": "Frequency",
+          "expose": true,
+          "initial": {
+            "ranges": [[-24, 12]]
+          }
+        },
+        "3": {
+          "label": "Wavetable position",
+          "expose": true,
+          "initial": {
+            "ranges": [[0, 1]]
+          }
+        },
+        "4": {
+          "label": "FM amount",
+          "expose": {
+            "requiresInputs": [[0]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "5": {
+          "label": "Position CV amount",
+          "expose": {
+            "requiresInputs": [[2]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        }
+      }
+    },
+    "LFO2": {
+      "inputs": {
+        "0": {
+          "label": "FM"
+        },
+        "1": {
+          "label": "Reset"
+        },
+        "2": {
+          "label": "Wavetable position"
+        },
+        "3": {
+          "label": "Clock"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Wavetable"
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Offset",
+          "expose": true,
+          "initial": {
+            "choices": [0, 1]
+          }
+        },
+        "1": {
+          "label": "Invert",
+          "expose": true
+        },
+        "2": {
+          "label": "Frequency",
+          "expose": true,
+          "initial": {
+            "ranges": [[-3, 2]]
+          }
+        },
+        "3": {
+          "label": "Wavetable position",
+          "expose": true,
+          "initial": {
+            "ranges": [[0, 1]]
+          }
+        },
+        "4": {
+          "label": "FM amount",
+          "expose": {
+            "requiresInputs": [[0]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "5": {
+          "label": "Position CV amount",
+          "expose": {
+            "requiresInputs": [[2]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        }
+      }
+    },
+    "Mixer": {
+      "inputs": {
+        "0": {
+          "label": "Channel 1"
+        },
+        "1": {
+          "label": "Channel 2"
+        },
+        "2": {
+          "label": "Channel 3"
+        },
+        "3": {
+          "label": "Channel 4"
+        },
+        "4": {
+          "label": "Channel 5"
+        },
+        "5": {
+          "label": "Channel 6"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Mix",
+          "requiresInputs": [[0, 1, 2, 3, 4, 5]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Level",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.5, 0.85]]
+          }
+        }
+      },
+      "preferredOutputs": [0],
+      "channels": [
+        {
+          "inputs": [0]
+        },
+        {
+          "inputs": [1]
+        },
+        {
+          "inputs": [2]
+        },
+        {
+          "inputs": [3]
+        },
+        {
+          "inputs": [4]
+        },
+        {
+          "inputs": [5]
+        }
+      ]
+    },
+    "8vert": {
+      "inputs": {
+        "0": {
+          "label": "Row 1",
+          "requiresOutputs": [[0]]
+        },
+        "1": {
+          "label": "Row 2",
+          "requiresOutputs": [[1]]
+        },
+        "2": {
+          "label": "Row 3",
+          "requiresOutputs": [[2]]
+        },
+        "3": {
+          "label": "Row 4",
+          "requiresOutputs": [[3]]
+        },
+        "4": {
+          "label": "Row 5",
+          "requiresOutputs": [[4]]
+        },
+        "5": {
+          "label": "Row 6",
+          "requiresOutputs": [[5]]
+        },
+        "6": {
+          "label": "Row 7",
+          "requiresOutputs": [[6]]
+        },
+        "7": {
+          "label": "Row 8",
+          "requiresOutputs": [[7]]
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Row 1",
+          "requiresInputs": [[0]]
+        },
+        "1": {
+          "label": "Row 2",
+          "requiresInputs": [[1]]
+        },
+        "2": {
+          "label": "Row 3",
+          "requiresInputs": [[2]]
+        },
+        "3": {
+          "label": "Row 4",
+          "requiresInputs": [[3]]
+        },
+        "4": {
+          "label": "Row 5",
+          "requiresInputs": [[4]]
+        },
+        "5": {
+          "label": "Row 6",
+          "requiresInputs": [[5]]
+        },
+        "6": {
+          "label": "Row 7",
+          "requiresInputs": [[6]]
+        },
+        "7": {
+          "label": "Row 8",
+          "requiresInputs": [[7]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Row 1 gain",
+          "expose": {
+            "requiresOutputs": [[0]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "1": {
+          "label": "Row 2 gain",
+          "expose": {
+            "requiresOutputs": [[1]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "2": {
+          "label": "Row 3 gain",
+          "expose": {
+            "requiresOutputs": [[2]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "3": {
+          "label": "Row 4 gain",
+          "expose": {
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "4": {
+          "label": "Row 5 gain",
+          "expose": {
+            "requiresOutputs": [[4]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "5": {
+          "label": "Row 6 gain",
+          "expose": {
+            "requiresOutputs": [[5]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "6": {
+          "label": "Row 7 gain",
+          "expose": {
+            "requiresOutputs": [[6]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "7": {
+          "label": "Row 8 gain",
+          "expose": {
+            "requiresOutputs": [[7]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        }
+      },
+      "channels": [
+        {
+          "inputs": [0],
+          "outputs": [0],
+          "parameters": [0]
+        },
+        {
+          "inputs": [1],
+          "outputs": [1],
+          "parameters": [1]
+        },
+        {
+          "inputs": [2],
+          "outputs": [2],
+          "parameters": [2]
+        },
+        {
+          "inputs": [3],
+          "outputs": [3],
+          "parameters": [3]
+        },
+        {
+          "inputs": [4],
+          "outputs": [4],
+          "parameters": [4]
+        },
+        {
+          "inputs": [5],
+          "outputs": [5],
+          "parameters": [5]
+        },
+        {
+          "inputs": [6],
+          "outputs": [6],
+          "parameters": [6]
+        },
+        {
+          "inputs": [7],
+          "outputs": [7],
+          "parameters": [7]
+        }
+      ]
+    },
+    "Mutes": {
+      "inputs": {
+        "0": {
+          "label": "Row 1",
+          "requiresOutputs": [[0]]
+        },
+        "1": {
+          "label": "Row 2",
+          "requiresOutputs": [[1]]
+        },
+        "2": {
+          "label": "Row 3",
+          "requiresOutputs": [[2]]
+        },
+        "3": {
+          "label": "Row 4",
+          "requiresOutputs": [[3]]
+        },
+        "4": {
+          "label": "Row 5",
+          "requiresOutputs": [[4]]
+        },
+        "5": {
+          "label": "Row 6",
+          "requiresOutputs": [[5]]
+        },
+        "6": {
+          "label": "Row 7",
+          "requiresOutputs": [[6]]
+        },
+        "7": {
+          "label": "Row 8",
+          "requiresOutputs": [[7]]
+        },
+        "8": {
+          "label": "Row 9",
+          "requiresOutputs": [[8]]
+        },
+        "9": {
+          "label": "Row 10",
+          "requiresOutputs": [[9]]
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Row 1",
+          "requiresInputs": [[0]]
+        },
+        "1": {
+          "label": "Row 2",
+          "requiresInputs": [[1]]
+        },
+        "2": {
+          "label": "Row 3",
+          "requiresInputs": [[2]]
+        },
+        "3": {
+          "label": "Row 4",
+          "requiresInputs": [[3]]
+        },
+        "4": {
+          "label": "Row 5",
+          "requiresInputs": [[4]]
+        },
+        "5": {
+          "label": "Row 6",
+          "requiresInputs": [[5]]
+        },
+        "6": {
+          "label": "Row 7",
+          "requiresInputs": [[6]]
+        },
+        "7": {
+          "label": "Row 8",
+          "requiresInputs": [[7]]
+        },
+        "8": {
+          "label": "Row 9",
+          "requiresInputs": [[8]]
+        },
+        "9": {
+          "label": "Row 10",
+          "requiresInputs": [[9]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Row 1 mute",
+          "expose": {
+            "requiresOutputs": [[0]]
+          },
+          "initial": {
+            "value": 0
+          }
+        },
+        "1": {
+          "label": "Row 2 mute",
+          "expose": {
+            "requiresOutputs": [[1]]
+          },
+          "initial": {
+            "value": 0
+          }
+        },
+        "2": {
+          "label": "Row 3 mute",
+          "expose": {
+            "requiresOutputs": [[2]]
+          },
+          "initial": {
+            "value": 0
+          }
+        },
+        "3": {
+          "label": "Row 4 mute",
+          "expose": {
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "value": 0
+          }
+        },
+        "4": {
+          "label": "Row 5 mute",
+          "expose": {
+            "requiresOutputs": [[4]]
+          },
+          "initial": {
+            "value": 0
+          }
+        },
+        "5": {
+          "label": "Row 6 mute",
+          "expose": {
+            "requiresOutputs": [[5]]
+          },
+          "initial": {
+            "value": 0
+          }
+        },
+        "6": {
+          "label": "Row 7 mute",
+          "expose": {
+            "requiresOutputs": [[6]]
+          },
+          "initial": {
+            "value": 0
+          }
+        },
+        "7": {
+          "label": "Row 8 mute",
+          "expose": {
+            "requiresOutputs": [[7]]
+          },
+          "initial": {
+            "value": 0
+          }
+        },
+        "8": {
+          "label": "Row 9 mute",
+          "expose": {
+            "requiresOutputs": [[8]]
+          },
+          "initial": {
+            "value": 0
+          }
+        },
+        "9": {
+          "label": "Row 10 mute",
+          "expose": {
+            "requiresOutputs": [[9]]
+          },
+          "initial": {
+            "value": 0
+          }
+        }
+      },
+      "channels": [
+        {
+          "inputs": [0],
+          "outputs": [0],
+          "parameters": [0]
+        },
+        {
+          "inputs": [1],
+          "outputs": [1],
+          "parameters": [1]
+        },
+        {
+          "inputs": [2],
+          "outputs": [2],
+          "parameters": [2]
+        },
+        {
+          "inputs": [3],
+          "outputs": [3],
+          "parameters": [3]
+        },
+        {
+          "inputs": [4],
+          "outputs": [4],
+          "parameters": [4]
+        },
+        {
+          "inputs": [5],
+          "outputs": [5],
+          "parameters": [5]
+        },
+        {
+          "inputs": [6],
+          "outputs": [6],
+          "parameters": [6]
+        },
+        {
+          "inputs": [7],
+          "outputs": [7],
+          "parameters": [7]
+        },
+        {
+          "inputs": [8],
+          "outputs": [8],
+          "parameters": [8]
+        },
+        {
+          "inputs": [9],
+          "outputs": [9],
+          "parameters": [9]
+        }
+      ]
+    },
+    "Pulses": {
+      "inputs": {},
+      "outputs": {
+        "0": {
+          "label": "Trigger 1",
+          "exposeParameters": [0]
+        },
+        "1": {
+          "label": "Trigger 2",
+          "exposeParameters": [1]
+        },
+        "2": {
+          "label": "Trigger 3",
+          "exposeParameters": [2]
+        },
+        "3": {
+          "label": "Trigger 4",
+          "exposeParameters": [3]
+        },
+        "4": {
+          "label": "Trigger 5",
+          "exposeParameters": [4]
+        },
+        "5": {
+          "label": "Trigger 6",
+          "exposeParameters": [5]
+        },
+        "6": {
+          "label": "Trigger 7",
+          "exposeParameters": [6]
+        },
+        "7": {
+          "label": "Trigger 8",
+          "exposeParameters": [7]
+        },
+        "8": {
+          "label": "Trigger 9",
+          "exposeParameters": [8]
+        },
+        "9": {
+          "label": "Trigger 10",
+          "exposeParameters": [9]
+        },
+        "10": {
+          "label": "Gate 1",
+          "exposeParameters": [0]
+        },
+        "11": {
+          "label": "Gate 2",
+          "exposeParameters": [1]
+        },
+        "12": {
+          "label": "Gate 3",
+          "exposeParameters": [2]
+        },
+        "13": {
+          "label": "Gate 4",
+          "exposeParameters": [3]
+        },
+        "14": {
+          "label": "Gate 5",
+          "exposeParameters": [4]
+        },
+        "15": {
+          "label": "Gate 6",
+          "exposeParameters": [5]
+        },
+        "16": {
+          "label": "Gate 7",
+          "exposeParameters": [6]
+        },
+        "17": {
+          "label": "Gate 8",
+          "exposeParameters": [7]
+        },
+        "18": {
+          "label": "Gate 9",
+          "exposeParameters": [8]
+        },
+        "19": {
+          "label": "Gate 10",
+          "exposeParameters": [9]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Row 1 push",
+          "expose": {
+            "requiresOutputs": [[0, 10]]
+          }
+        },
+        "1": {
+          "label": "Row 2 push",
+          "expose": {
+            "requiresOutputs": [[1, 11]]
+          }
+        },
+        "2": {
+          "label": "Row 3 push",
+          "expose": {
+            "requiresOutputs": [[2, 12]]
+          }
+        },
+        "3": {
+          "label": "Row 4 push",
+          "expose": {
+            "requiresOutputs": [[3, 13]]
+          }
+        },
+        "4": {
+          "label": "Row 5 push",
+          "expose": {
+            "requiresOutputs": [[4, 14]]
+          }
+        },
+        "5": {
+          "label": "Row 6 push",
+          "expose": {
+            "requiresOutputs": [[5, 15]]
+          }
+        },
+        "6": {
+          "label": "Row 7 push",
+          "expose": {
+            "requiresOutputs": [[6, 16]]
+          }
+        },
+        "7": {
+          "label": "Row 8 push",
+          "expose": {
+            "requiresOutputs": [[7, 17]]
+          }
+        },
+        "8": {
+          "label": "Row 9 push",
+          "expose": {
+            "requiresOutputs": [[8, 18]]
+          }
+        },
+        "9": {
+          "label": "Row 10 push",
+          "expose": {
+            "requiresOutputs": [[9, 19]]
+          }
+        }
+      },
+      "description": "Manual source: expose the push button for each used row. Never initialize a button as held.",
+      "channels": [
+        {
+          "outputs": [0, 10],
+          "parameters": [0]
+        },
+        {
+          "outputs": [1, 11],
+          "parameters": [1]
+        },
+        {
+          "outputs": [2, 12],
+          "parameters": [2]
+        },
+        {
+          "outputs": [3, 13],
+          "parameters": [3]
+        },
+        {
+          "outputs": [4, 14],
+          "parameters": [4]
+        },
+        {
+          "outputs": [5, 15],
+          "parameters": [5]
+        },
+        {
+          "outputs": [6, 16],
+          "parameters": [6]
+        },
+        {
+          "outputs": [7, 17],
+          "parameters": [7]
+        },
+        {
+          "outputs": [8, 18],
+          "parameters": [8]
+        },
+        {
+          "outputs": [9, 19],
+          "parameters": [9]
+        }
+      ]
+    },
+    "SEQ3": {
+      "inputs": {
+        "0": {
+          "label": "Tempo"
+        },
+        "1": {
+          "label": "Clock"
+        },
+        "2": {
+          "label": "Reset"
+        },
+        "3": {
+          "label": "Steps"
+        },
+        "4": {
+          "label": "Run"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Trigger"
+        },
+        "1": {
+          "label": "CV 1"
+        },
+        "2": {
+          "label": "CV 2"
+        },
+        "3": {
+          "label": "CV 3"
+        },
+        "4": {
+          "label": "Step 1"
+        },
+        "5": {
+          "label": "Step 2"
+        },
+        "6": {
+          "label": "Step 3"
+        },
+        "7": {
+          "label": "Step 4"
+        },
+        "8": {
+          "label": "Step 5"
+        },
+        "9": {
+          "label": "Step 6"
+        },
+        "10": {
+          "label": "Step 7"
+        },
+        "11": {
+          "label": "Step 8"
+        },
+        "12": {
+          "label": "Steps"
+        },
+        "13": {
+          "label": "Clock"
+        },
+        "14": {
+          "label": "Run"
+        },
+        "15": {
+          "label": "Reset"
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Tempo",
+          "expose": true,
+          "initial": {
+            "ranges": [[-1, 2]]
+          }
+        },
+        "1": {
+          "label": "Run",
+          "expose": true
+        },
+        "2": {
+          "label": "Reset",
+          "expose": true
+        },
+        "3": {
+          "label": "Steps",
+          "expose": true,
+          "initial": {
+            "value": 8
+          }
+        },
+        "36": {
+          "label": "Tempo CV amount",
+          "expose": {
+            "requiresInputs": [[0]]
+          },
+          "initial": {
+            "ranges": [[0.6, 1]]
+          }
+        },
+        "37": {
+          "label": "Steps CV amount",
+          "expose": {
+            "requiresInputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[0.6, 1]]
+          }
+        },
+        "4": {
+          "label": "CV 1 step 1",
+          "expose": {
+            "requiresOutputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "5": {
+          "label": "CV 1 step 2",
+          "expose": {
+            "requiresOutputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "6": {
+          "label": "CV 1 step 3",
+          "expose": {
+            "requiresOutputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "7": {
+          "label": "CV 1 step 4",
+          "expose": {
+            "requiresOutputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "8": {
+          "label": "CV 1 step 5",
+          "expose": {
+            "requiresOutputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "9": {
+          "label": "CV 1 step 6",
+          "expose": {
+            "requiresOutputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "10": {
+          "label": "CV 1 step 7",
+          "expose": {
+            "requiresOutputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "11": {
+          "label": "CV 1 step 8",
+          "expose": {
+            "requiresOutputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "12": {
+          "label": "CV 2 step 1",
+          "expose": {
+            "requiresOutputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "13": {
+          "label": "CV 2 step 2",
+          "expose": {
+            "requiresOutputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "14": {
+          "label": "CV 2 step 3",
+          "expose": {
+            "requiresOutputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "15": {
+          "label": "CV 2 step 4",
+          "expose": {
+            "requiresOutputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "16": {
+          "label": "CV 2 step 5",
+          "expose": {
+            "requiresOutputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "17": {
+          "label": "CV 2 step 6",
+          "expose": {
+            "requiresOutputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "18": {
+          "label": "CV 2 step 7",
+          "expose": {
+            "requiresOutputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "19": {
+          "label": "CV 2 step 8",
+          "expose": {
+            "requiresOutputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "20": {
+          "label": "CV 3 step 1",
+          "expose": {
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "21": {
+          "label": "CV 3 step 2",
+          "expose": {
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "22": {
+          "label": "CV 3 step 3",
+          "expose": {
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "23": {
+          "label": "CV 3 step 4",
+          "expose": {
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "24": {
+          "label": "CV 3 step 5",
+          "expose": {
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "25": {
+          "label": "CV 3 step 6",
+          "expose": {
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "26": {
+          "label": "CV 3 step 7",
+          "expose": {
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "27": {
+          "label": "CV 3 step 8",
+          "expose": {
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        }
+      },
+      "preferredOutputs": [0, 1, 2, 3, 13]
+    },
+    "Octave": {
+      "inputs": {
+        "0": {
+          "label": "Pitch"
+        },
+        "1": {
+          "label": "Octave CV"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Pitch",
+          "requiresInputs": [[0]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Shift",
+          "expose": true,
+          "initial": {
+            "choices": [-2, -1, 0, 1, 2]
+          }
+        }
+      }
+    },
+    "Quantizer": {
+      "inputs": {
+        "0": {
+          "label": "Pitch"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Pitch",
+          "requiresInputs": [[0]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Pre-offset",
+          "expose": true,
+          "initial": {
+            "value": 0
+          }
+        }
+      },
+      "initialMasks": {
+        "enabledNotes": {
+          "size": 12,
+          "enabled": [3, 9]
+        }
+      }
+    },
+    "Sum": {
+      "inputs": {
+        "0": {
+          "label": "Polyphonic"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Monophonic",
+          "requiresInputs": [[0]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Level",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.5, 1]]
+          }
+        }
+      }
+    },
+    "Mult": {
+      "inputs": {
+        "0": {
+          "label": "Signal"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Copy 1",
+          "requiresInputs": [[0]]
+        },
+        "1": {
+          "label": "Copy 2",
+          "requiresInputs": [[0]]
+        },
+        "2": {
+          "label": "Copy 3",
+          "requiresInputs": [[0]]
+        },
+        "3": {
+          "label": "Copy 4",
+          "requiresInputs": [[0]]
+        },
+        "4": {
+          "label": "Copy 5",
+          "requiresInputs": [[0]]
+        },
+        "5": {
+          "label": "Copy 6",
+          "requiresInputs": [[0]]
+        },
+        "6": {
+          "label": "Copy 7",
+          "requiresInputs": [[0]]
+        },
+        "7": {
+          "label": "Copy 8",
+          "requiresInputs": [[0]]
+        }
+      },
+      "parameters": {}
+    },
+    "Fade": {
+      "inputs": {
+        "0": {
+          "label": "Crossfade CV"
+        },
+        "1": {
+          "label": "Signal 1"
+        },
+        "2": {
+          "label": "Signal 2"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Signal 1",
+          "requiresInputs": [[1, 2]]
+        },
+        "1": {
+          "label": "Signal 2",
+          "requiresInputs": [[1, 2]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Crossfade",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.2, 0.8]]
+          }
+        },
+        "1": {
+          "label": "Crossfade CV amount",
+          "expose": {
+            "requiresInputs": [[0]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        }
+      }
+    },
+    "Rescale": {
+      "inputs": {
+        "0": {
+          "label": "Signal"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Signal",
+          "requiresInputs": [[0]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Gain",
+          "expose": true,
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "1": {
+          "label": "Offset",
+          "expose": true,
+          "initial": {
+            "ranges": [[-2, 2]]
+          }
+        },
+        "2": {
+          "label": "Maximum",
+          "expose": true,
+          "initial": {
+            "value": 10
+          }
+        },
+        "3": {
+          "label": "Minimum",
+          "expose": true,
+          "initial": {
+            "value": -10
+          }
+        }
+      }
+    },
+    "Random": {
+      "inputs": {
+        "0": {
+          "label": "Rate"
+        },
+        "1": {
+          "label": "Shape",
+          "requiresOutputs": [[1, 2, 3]]
+        },
+        "2": {
+          "label": "Trigger"
+        },
+        "3": {
+          "label": "External",
+          "requiresOutputs": [[0, 1, 2, 3]]
+        },
+        "4": {
+          "label": "Probability"
+        },
+        "5": {
+          "label": "Spread",
+          "requiresOutputs": [[0, 1, 2, 3]]
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Stepped"
+        },
+        "1": {
+          "label": "Linear"
+        },
+        "2": {
+          "label": "Smooth"
+        },
+        "3": {
+          "label": "Exponential"
+        },
+        "4": {
+          "label": "Trigger"
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Internal trigger rate",
+          "expose": true,
+          "initial": {
+            "ranges": [[-2, 3]]
+          }
+        },
+        "1": {
+          "label": "Shape",
+          "expose": {
+            "requiresOutputs": [[1, 2, 3]]
+          },
+          "initial": {
+            "ranges": [[0.2, 0.8]]
+          }
+        },
+        "2": {
+          "label": "Offset",
+          "expose": {
+            "requiresOutputs": [[0, 1, 2, 3]]
+          },
+          "initial": {
+            "choices": [0, 1]
+          }
+        },
+        "4": {
+          "label": "Trigger probability",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.7, 1]]
+          }
+        },
+        "5": {
+          "label": "Spread",
+          "expose": {
+            "requiresOutputs": [[0, 1, 2, 3]]
+          },
+          "initial": {
+            "ranges": [[0.5, 1]]
+          }
+        },
+        "6": {
+          "label": "Rate CV amount",
+          "expose": {
+            "requiresInputs": [[0]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "7": {
+          "label": "Shape CV amount",
+          "expose": {
+            "requiresInputs": [[1]],
+            "requiresOutputs": [[1, 2, 3]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "8": {
+          "label": "Probability CV amount",
+          "expose": {
+            "requiresInputs": [[4]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        },
+        "9": {
+          "label": "Spread CV amount",
+          "expose": {
+            "requiresInputs": [[5]],
+            "requiresOutputs": [[0, 1, 2, 3]]
+          },
+          "initial": {
+            "ranges": [
+              [-1, -0.6],
+              [0.6, 1]
+            ]
+          }
+        }
+      }
+    },
+    "SHASR": {
+      "inputs": {
+        "0": {
+          "label": "Sample 1",
+          "requiresOutputs": [[0, 1, 2, 3, 4, 5, 6, 7]]
+        },
+        "1": {
+          "label": "Sample 2",
+          "requiresOutputs": [[1, 2, 3, 4, 5, 6, 7]]
+        },
+        "2": {
+          "label": "Sample 3",
+          "requiresOutputs": [[2, 3, 4, 5, 6, 7]]
+        },
+        "3": {
+          "label": "Sample 4",
+          "requiresOutputs": [[3, 4, 5, 6, 7]]
+        },
+        "4": {
+          "label": "Sample 5",
+          "requiresOutputs": [[4, 5, 6, 7]]
+        },
+        "5": {
+          "label": "Sample 6",
+          "requiresOutputs": [[5, 6, 7]]
+        },
+        "6": {
+          "label": "Sample 7",
+          "requiresOutputs": [[6, 7]]
+        },
+        "7": {
+          "label": "Sample 8",
+          "requiresOutputs": [[7]]
+        },
+        "8": {
+          "label": "Trigger 1"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Sample 1",
+          "requiresInputs": [[8]]
+        },
+        "1": {
+          "label": "Sample 2",
+          "requiresInputs": [[8]]
+        },
+        "2": {
+          "label": "Sample 3",
+          "requiresInputs": [[8]]
+        },
+        "3": {
+          "label": "Sample 4",
+          "requiresInputs": [[8]]
+        },
+        "4": {
+          "label": "Sample 5",
+          "requiresInputs": [[8]]
+        },
+        "5": {
+          "label": "Sample 6",
+          "requiresInputs": [[8]]
+        },
+        "6": {
+          "label": "Sample 7",
+          "requiresInputs": [[8]]
+        },
+        "7": {
+          "label": "Sample 8",
+          "requiresInputs": [[8]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Randomize",
+          "expose": true,
+          "initial": {
+            "value": 1
+          }
+        },
+        "1": {
+          "label": "Push",
+          "expose": true
+        },
+        "2": {
+          "label": "Clear",
+          "expose": true
+        }
+      },
+      "description": "Random normalization enabled; the first trigger advances the normalled sample chain. Independent later-row trigger overrides are omitted.",
+      "channels": [
+        {
+          "inputs": [0],
+          "outputs": [0]
+        },
+        {
+          "inputs": [1],
+          "outputs": [1]
+        },
+        {
+          "inputs": [2],
+          "outputs": [2]
+        },
+        {
+          "inputs": [3],
+          "outputs": [3]
+        },
+        {
+          "inputs": [4],
+          "outputs": [4]
+        },
+        {
+          "inputs": [5],
+          "outputs": [5]
+        },
+        {
+          "inputs": [6],
+          "outputs": [6]
+        },
+        {
+          "inputs": [7],
+          "outputs": [7]
+        }
+      ]
+    }
+  }
+}

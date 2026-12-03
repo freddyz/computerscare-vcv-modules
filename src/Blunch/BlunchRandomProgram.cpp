@@ -7,6 +7,7 @@
 #include <locale>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 namespace blunch {
 namespace random_program {
@@ -17,6 +18,8 @@ constexpr int maxDepth = 24, maxSteps = 4096, maxRepeat = 16;
 class Expander {
   const Catalogue& catalogue;
   uint32_t state;
+  uint64_t wideState = 0;
+  bool wide = false;
   int steps = 0;
 
   void budget(int depth) {
@@ -24,6 +27,13 @@ class Expander {
       throw std::runtime_error("Template expansion limit exceeded");
   }
   double random() {
+    if (wide) {
+      uint64_t value = (wideState += 0x9e3779b97f4a7c15ull);
+      value = (value ^ (value >> 30)) * 0xbf58476d1ce4e5b9ull;
+      value = (value ^ (value >> 27)) * 0x94d049bb133111ebull;
+      value ^= value >> 31;
+      return double(value >> 11) / 9007199254740992.;
+    }
     uint32_t value = (state += 0x9e3779b9u);
     value = (value ^ (value >> 16)) * 0x85ebca6bu;
     value = (value ^ (value >> 13)) * 0xc2b2ae35u;
@@ -199,6 +209,53 @@ class Expander {
       for (const auto& choice : found->second) weights.push_back(choice.weight);
       return expand(found->second[weighted(weights)].text, depth + 1);
     }
+    if (name == "replace" || name == "mutate") {
+      arity(args, 3, name == "replace" ? 3 : 63);
+      if (args.size() % 2 == 0)
+        throw std::runtime_error("mutate needs text followed by from/to pairs");
+      std::string source = expand(args[0], depth + 1);
+      std::vector<std::string> needles;
+      std::vector<double> matches;
+      size_t total = 0;
+      for (size_t i = 1; i < args.size(); i += 2) {
+        auto needle = expand(args[i], depth + 1);
+        if (needle.empty())
+          throw std::runtime_error("Replacement search text must not be empty");
+        size_t count = 0;
+        for (size_t at = source.find(needle); at != std::string::npos;
+             at = source.find(needle, at + needle.size()))
+          ++count;
+        needles.push_back(std::move(needle));
+        matches.push_back(double(count));
+        total += count;
+      }
+      if (!total) return source;
+      size_t rule = name == "replace" ? 0 : weighted(matches);
+      auto replacement = expand(args[rule * 2 + 2], depth + 1);
+      const auto& needle = needles[rule];
+      std::string result;
+      if (name == "mutate") {
+        // Select one occurrence in the original text. Inserted chunks are
+        // literal output, never recursively rewritten or re-expanded.
+        size_t occurrence = size_t(random() * matches[rule]);
+        size_t at = source.find(needle);
+        for (size_t i = 0; i < occurrence; ++i)
+          at = source.find(needle, at + needle.size());
+        append(result, source.substr(0, at));
+        append(result, replacement);
+        append(result, source.substr(at + needle.size()));
+      } else {
+        size_t begin = 0;
+        for (size_t at = source.find(needle); at != std::string::npos;
+             at = source.find(needle, begin)) {
+          append(result, source.substr(begin, at - begin));
+          append(result, replacement);
+          begin = at + needle.size();
+        }
+        append(result, source.substr(begin));
+      }
+      return result;
+    }
     if (name == "repeat" || name == "distinct") {
       arity(args, 2, 3);
       int count = integer(args[1], depth);
@@ -230,6 +287,8 @@ class Expander {
  public:
   Expander(const Catalogue& catalogue, unsigned int seed)
       : catalogue(catalogue), state(seed ? seed : 0x9e3779b9u) {}
+  Expander(const Catalogue& catalogue, uint64_t seed, bool wide)
+      : catalogue(catalogue), state(0), wideState(seed), wide(wide) {}
   std::string expand(const std::string& text, int depth = 0) {
     budget(depth);
     if (text.size() > maxOutput)
@@ -254,6 +313,10 @@ class Expander {
 std::string expandTemplate(const Catalogue& catalogue, const std::string& text,
                            unsigned int entropy) {
   return Expander(catalogue, entropy).expand(text);
+}
+std::string expandTemplate64(const Catalogue& catalogue,
+                             const std::string& text, uint64_t entropy) {
+  return Expander(catalogue, entropy, true).expand(text);
 }
 }  // namespace random_program
 }  // namespace blunch

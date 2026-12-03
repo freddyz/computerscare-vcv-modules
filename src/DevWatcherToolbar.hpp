@@ -1,4 +1,4 @@
 #pragma once
-// Safe during plugin init; macOS defers attachment until the UI is ready.
-// Panel retries remain idempotent. Inactive without VCVMON_CONTROL.
+// Called only on Rack's UI thread. Inactive without VCVMON_CONTROL. Safe to
+// retry before UI readiness, after scene changes, or after toolbar removal.
 void installDevWatcherToolbar();

@@ -7,7 +7,9 @@ Plugin* pluginInstance;
 void init(Plugin* p) {
   pluginInstance = p;
   installDevWatcherToolbar();
+  installBeekapooRackHooks();
 
+  p->addModel(modelComputerscareBeekapoo);
   p->addModel(modelComputerscarePhlooper);
   p->addModel(modelComputerscareDebug);
   p->addModel(modelComputerscarePatchSequencer);

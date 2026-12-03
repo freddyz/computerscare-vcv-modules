@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <map>
 #include <string>
 #include <vector>
@@ -23,6 +24,10 @@ struct Catalogue {
 // Throws std::runtime_error on invalid expressions or expansion limits.
 std::string expandTemplate(const Catalogue& catalogue, const std::string& text,
                            unsigned int entropy);
+// Separate stream for consumers with a full-width fingerprint. The original
+// entry point retains its exact output for existing Blunch recipes.
+std::string expandTemplate64(const Catalogue& catalogue,
+                             const std::string& text, uint64_t entropy);
 
 }  // namespace random_program
 }  // namespace blunch

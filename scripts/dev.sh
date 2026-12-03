@@ -259,6 +259,15 @@ build() {
 
 run_tests() {
   echo "==> Tests..."
+  python3 tests/test_packaged_assets.py
+  g++ -std=c++11 -I src -I"$RACK_DEP_INCLUDE_DIR" tests/computerscare_font_test.cpp -o /tmp/cs_font_test
+  /tmp/cs_font_test
+  g++ -std=c++11 -I src tests/control_contrast_test.cpp -o /tmp/cs_control_contrast_test
+  /tmp/cs_control_contrast_test
+  python3 scripts/generate-beekapoo-port-rules.py
+  python3 tests/test_beekapoo_port_rules.py
+  g++ -std=c++11 -I src -I build/tests tests/beekapoo_patch_planner_test.cpp -o /tmp/cs_beekapoo_patch_planner_test
+  /tmp/cs_beekapoo_patch_planner_test
   g++ -std=c++11 -I src tests/patch_save_naming_test.cpp -o /tmp/cs_patch_save_naming_test
   /tmp/cs_patch_save_naming_test
   g++ -std=c++11 -I src tests/voly_pector_keyboard_test.cpp -o /tmp/cs_voly_keyboard_test
@@ -287,6 +296,8 @@ run_tests() {
   g++ -std=c++11 -I src tests/blunch_editor_views_test.cpp src/Blunch/BlunchEditorViews.cpp -o /tmp/cs_blunch_editor_views_test
   /tmp/cs_blunch_editor_views_test
   python3 scripts/generate-blunch-random-test-fixture.py /tmp/cs_blunch_random_fixture.hpp
+  g++ -std=c++11 -I src -include /tmp/cs_blunch_random_fixture.hpp tests/beekapoo_name_generator_test.cpp src/Blunch/BlunchRandomProgram.cpp -o /tmp/cs_beekapoo_name_generator_test
+  /tmp/cs_beekapoo_name_generator_test
   g++ -std=c++11 -I src -include /tmp/cs_blunch_random_fixture.hpp tests/blunch_language_test.cpp src/Blunch/BlunchRandomProgram.cpp src/BlunchLanguage/Tokenizer.cpp src/BlunchLanguage/Parser.cpp src/BlunchLanguage/Evaluator.cpp -o /tmp/cs_blunch_language_test
   /tmp/cs_blunch_language_test
   g++ -std=c++11 -I src tests/text_editor_undo_test.cpp -o /tmp/cs_text_editor_undo_test

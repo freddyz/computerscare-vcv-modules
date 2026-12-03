@@ -6,7 +6,7 @@ Run from the repository checkout:
 scripts/preview-module.sh phlooper
 ```
 
-This builds the plugin and, when needed, a small development runner, then renders the **real module widget** with Rack's OpenGL/NanoVG framebuffer renderer. It does not start the Rack application, open an audio device, load a patch, or change your Rack settings. It creates a hidden graphics window; macOS graphics access is required. Its preview-only window initialization also works when no physical monitor is active. This is an offscreen renderer, not a display-server-free renderer.
+This builds the plugin and, when needed, a small development runner, then renders the **real module widget** with Rack's OpenGL/NanoVG framebuffer renderer. It does not start the Rack application, open an audio device, load a patch, or change your Rack settings. By default it uses a windowless macOS CGL context, including Apple’s software renderer when GPU access is unavailable. Rack does not need to be running, and no desktop window or display-server connection is required. Use `--renderer glfw` to select the previous hidden-window backend for graphics comparisons.
 
 The default output is `build/previews/phlooper/`, already excluded from Git by the repository's `build` rule. Seven PNGs show the empty module, four-loop playback, sixteen-loop playback, a zoomed region, overdubbing, muted playback with per-channel controls hidden, and a mute/solo background comparison. Audio is generated and recorded through the module's real processing code. The runner uses isolated scratch storage under the output directory.
 
@@ -50,7 +50,7 @@ python3 scripts/preview/generate-browser-waveform.py /tmp/browser-speech.wav
 
 Only the small extrema table is included in the plugin. Audio files and preview images remain local.
 
-The window helper derives a preview-only constructor from the matching Rack source tree. It keeps Rack’s private layout intact while omitting monitor lookup and interactive window setup. It writes generated code only under ignored `build/previews/`, and never edits the Rack checkout.
+The window helper derives preview-only window construction and teardown from the matching Rack source tree. It keeps Rack’s private layout and NanoVG/font loading intact, creates an offscreen CGL context by default, and services deferred UI callbacks through the Core Foundation run loop. The optional GLFW backend retains a hidden native window. It writes generated code only under ignored `build/previews/`, and never edits the Rack checkout.
 
 Regenerate screenshots whenever requested; do not serve older captures. The compiled runner remains cached for fast renders.
 
@@ -78,3 +78,106 @@ Blunch's `--controls` checks also exercise Settings navigation, shared context-m
 Blunch Help is generated from `doc/blunch.md` with `python3 scripts/generate-blunch-help.py`. `scripts/dev.sh check` checks that it is current. The Settings fixture compiles every copyable example and checks reader navigation, clipboard copying, and preservation of editor text and selection; it also captures the Help pages.
 
 The Blunch interaction checks include repeat-argument sequences across line/page cycles and resets, plus complete Rack save/reload of per-channel started/stopped states with master Run on or off.
+
+Run the full Beekapoo native regression suite with
+`scripts/preview-module.sh beekapoo --renderer glfw`. Its full-scene tests need
+the hidden GLFW window. Use that backend for focused checks that exercise
+cursor or full-scene events too. The full suite includes file import/export, invalid-cable rollback,
+custom-label preservation during entire-patch import, and native undo/redo.
+These integration checks require a built Rack source checkout and are separate
+from `scripts/dev.sh check` and the SDK-only CI tests.
+
+For a sparse Beekapoo print spectrum, render 36 cases (mostly zero to five
+exposed controls, including mixed knobs/buttons and empty cases):
+
+```sh
+BEEKAPOO_PRINT_SPECTRUM=1 scripts/preview-module.sh beekapoo --scale 3 --output build/previews/beekapoo-print
+python3 scripts/preview/make-spectrum-pdf.py build/previews/beekapoo-print output/pdf/beekapoo-spectrum-36.pdf
+```
+
+The PDF command requires ReportLab and embeds its bundled Vera fonts. It produces
+two Letter pages, 18 layouts per page. Images and the count manifest stay in the
+ignored preview directory; no production module code is changed.
+
+For Beekapoo review PDFs, use one page unless requested otherwise. Keep source
+module names below each panel; omit HP and parameter/input/output counts.
+
+`BEEKAPOO_KNOBS_ONLY=15 scripts/preview-module.sh beekapoo --no-build` renders
+15 labeled knobs across varied patch hashes, values and light/dark backgrounds.
+Use `BEEKAPOO_KNOBS_ONLY=1` for the wider 96-knob sheet.
+
+`BEEKAPOO_THEMES=1 scripts/preview-module.sh beekapoo --no-build` renders three
+panels in Light and Dark, plus both browser themes. It checks saved overrides,
+the shared default, live Rack preference changes, and unchanged parameter
+values and positions. Preferences are written only to the preview's scratch
+directory.
+
+`BEEKAPOO_FONTS=1 scripts/preview-module.sh beekapoo --no-build` renders both
+computerscare fonts with alphabets, numbers, punctuation, four glyph variants
+and real label examples in light and dark. It checks equal advances, stable
+cached selection, Unicode/whitespace preservation, and native name-field hit
+testing. Font sources, profiles and regeneration instructions are under
+`scripts/fonts/` and `res/fonts/computerscare/`.
+
+`BEEKAPOO_CHOMP=1 scripts/preview-module.sh beekapoo --no-build` captures the
+selection-logo animation in light and dark (idle and hover speed). It checks
+header hit testing and stable placement across widths, selection with the
+owner included, undo/redo and tooltip cleanup.
+
+`BEEKAPOO_POLYPHONY=1 scripts/preview-module.sh beekapoo --no-build` validates
+native input/output polyphony and Eject/Undo persistence, then
+renders four different panel widths, alternating light and dark themes.
+
+`BEEKAPOO_LABELS=1 scripts/preview-module.sh beekapoo --no-build` checks compact
+input/output label fitting using library names and renders four widths,
+alternating light and dark themes.
+
+`BEEKAPOO_REGENERATE=1 scripts/preview-module.sh beekapoo --no-build` checks
+exact exposed-control counts (including zero), exterior cable stacks,
+generated/custom names, locks and Undo/Redo. Full Beekapoo checks also test
+logo-based merging alongside Create Beek-A-Poo, including feedback.
+
+`BEEKAPOO_SECTION_CONTROLS=1 scripts/preview-module.sh beekapoo --no-build` checks
+section re-roll/remove actions, locks, stacked cables, self-patches
+and Undo/Redo, then renders the hover strips at four widths in light/dark.
+
+`BEEKAPOO_COPY_CABLES=1 scripts/preview-module.sh beekapoo --no-build` checks
+native duplication with and without cables, stacked inputs, panel loopbacks,
+hidden bridge plugs, Undo/Redo and repair of old phantom connections.
+
+`BEEKAPOO_CONTEXT_CHECKS=1 scripts/preview-module.sh beekapoo --no-build`
+checks graphics cleanup and recreation for all exposed jack sizes, then tests
+window-before-scene shutdown with collapsed, expanded and editing subpatches.
+
+`BEEKAPOO_MODULE_SETS=1 scripts/preview-module.sh beekapoo --no-build` checks
+module-set persistence, per-Beek selection, defaults, restricted generation and
+growth, preview-only isolation, duplicate handling, missing models, click toggles, automatic
+fitting, visible browser ports, local Undo/Redo, and picker interactions. It renders `module-sets.png` and
+writes preferences only in the isolated runner's scratch directory.
+
+`BEEKAPOO_CABLE_STATE=1 scripts/preview-module.sh beekapoo --no-build` checks
+merge/absorb wiring in both directions, native plug positions and visibility,
+stacked polyphonic signals, Edit/Near/Far, Eject, Undo/Redo and reload.
+It also checks input minus: unpatched-first removal, self-patch folding,
+outside-source protection, locks and native 8vert gain preservation.
+Optionally set `BEEKAPOO_MERGE_PATCH` to an extracted `patch.json` to inspect
+the reported dangling-cable topology. Device modules are excluded; the source
+patch is read only. This capture is written as `merged-panel.png`.
+
+`BEEKAPOO_SHARED_INPUTS=1 scripts/preview-module.sh beekapoo --no-build`
+checks Core/stoermelder conversion without custom relays, shared fan-out,
+overlapping input destinations, duplicate stacks, four-channel signals,
+self-patching, input-minus internalization, silence on unplug/bypass, destination
+removal, native and portable save/load, duplication, both merge paths, Eject and
+Undo/Redo. It renders a shared-input example and uses the real Fundamental 8vert for output sums and disconnected capture silence.
+
+`BEEKAPOO_SEQUENCE=1 scripts/preview-module.sh beekapoo --no-build` checks native
+live controls, initial Step 1/1, explicit Capture/Update/Recall without autosaving,
+clock/scan/manual recall, unified locks and legacy migration, MIDI protection,
+separate live/saved state on reload, delete/undo, duplicate isolation, clear-to-current,
+header step selection and control geometry. It renders light/dark panels.
+
+`BEEKAPOO_KEYBOARD=1 scripts/preview-module.sh beekapoo --no-build` checks native
+momentary/toggle key actions, button-bank release, transport, repeat suppression,
+text/browser/menu guards and mapping identity. It renders the actual shortcut
+overlay on distinct light and dark panels.
