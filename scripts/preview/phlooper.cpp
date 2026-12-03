@@ -119,6 +119,7 @@ void capture(widget::Widget* widget, const std::string& path, float scale,
 }
 
 #include "groups.hpp"
+#include "context-menus.hpp"
 #include "beekapoo.hpp"
 
 void checkMaxVisual(app::ModuleWidget* widget,bool& compact,const std::string& path,float scale) {
@@ -900,6 +901,10 @@ int main(int argc, char** argv) {
     plugin.path = argv[1];
     plugin.slug = "computerscare";
     pluginInstance = &plugin;
+    if(std::getenv("CONTEXT_MENU_PRINT")) {
+      renderContextMenus(plugin,argv[3],scale);
+      return 0;
+    }
     if(argc==7 && std::string(argv[6])=="beekapoo") {
       renderBeekapooPreview(plugin, argv[3], scale);
       return 0;

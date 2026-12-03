@@ -1,6 +1,8 @@
 name: Build
 # Runs on every push and pull request.
-# On non-tag pushes: builds all platforms and uploads artifacts with a git sha version stamp.
+# Routine pushes/PRs: validation, Windows, Linux, and Apple Silicon.
+# Master pushes, v* tags, and manual full builds also build Intel and universal Mac.
+# Non-tag builds upload artifacts with a git sha version stamp.
 #
 # TO MAKE A RELEASE:
 #   1. Update "version" in plugin.json (e.g. "2.1.12")
@@ -11,6 +13,12 @@ name: Build
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      full_build:
+        description: Also build Mac Intel and the universal package
+        type: boolean
+        default: false
 
 env:
   # Rack SDK version to build against. Update this when a new SDK is released.
@@ -115,14 +123,17 @@ jobs:
           name: ${{ matrix.platform }}
 
   build-mac:
-    name: ${{ matrix.config.name }}
+    name: mac-${{ matrix.arch }}
     runs-on: macos-latest
     strategy:
       fail-fast: false
       matrix:
-        config:
-          - { name: mac-x64, arch: x64 }
-          - { name: mac-arm64, arch: arm64 }
+        arch: >-
+          ${{ fromJSON(
+            ((github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+             startsWith(github.ref, 'refs/tags/v') ||
+             (github.event_name == 'workflow_dispatch' && inputs.full_build))
+            && '["arm64", "x64"]' || '["arm64"]') }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -138,7 +149,7 @@ jobs:
       - name: Get Mac SDK
         run: |
           pushd $HOME
-          curl -Lo Rack-SDK.zip https://vcvrack.com/downloads/Rack-SDK-${{ env.rack-sdk-version }}-mac-${{ matrix.config.arch }}.zip
+          curl -Lo Rack-SDK.zip https://vcvrack.com/downloads/Rack-SDK-${{ env.rack-sdk-version }}-mac-${{ matrix.arch }}.zip
           unzip Rack-SDK.zip
 
       - name: Build plugin
@@ -146,7 +157,7 @@ jobs:
           CROSS_COMPILE_TARGET_x64=x86_64-apple-darwin
           CROSS_COMPILE_TARGET_arm64=arm64-apple-darwin
           export RACK_DIR=$HOME/Rack-SDK
-          export CROSS_COMPILE=$CROSS_COMPILE_TARGET_${{ matrix.config.arch }}
+          export CROSS_COMPILE=$CROSS_COMPILE_TARGET_${{ matrix.arch }}
           make -j dep
           make -j dist
 
@@ -154,10 +165,14 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: dist/*.vcvplugin
-          name: ${{ matrix.config.name }}
+          name: mac-${{ matrix.arch }}
 
   mac-universal:
     name: mac-universal
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.full_build)
     needs: build-mac
     runs-on: macos-latest
     steps:
@@ -203,6 +218,12 @@ jobs:
   validate-packaged-assets:
     name: Validate packaged assets
     needs: [build, build-mac, mac-universal]
+    # An intentionally skipped universal build must not skip asset validation.
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success' &&
+          needs.build-mac.result == 'success' &&
+          (needs.mac-universal.result == 'success' ||
+           needs.mac-universal.result == 'skipped') }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -218,7 +239,7 @@ jobs:
   # then creates a GitHub Release with lin, win, and mac-universal .vcvplugin files.
   publish:
     name: Publish
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [build, build-mac, mac-universal, validate-packaged-assets]
     runs-on: ubuntu-24.04
     steps:

@@ -181,3 +181,31 @@ header step selection and control geometry. It renders light/dark panels.
 momentary/toggle key actions, button-bank release, transport, repeat suppression,
 text/browser/menu guards and mapping identity. It renders the actual shortcut
 overlay on distinct light and dark panels.
+
+## Printable context menus
+
+Capture each real module panel beside its actual main context menu, with light
+menu backgrounds for printing:
+
+```sh
+scripts/print-context-menus.py                              # all modules
+scripts/print-context-menus.py beekapoo                     # one module
+scripts/print-context-menus.py phlooper blunch voly-pector   # a subset
+scripts/print-context-menus.py --list                       # accepted module names
+```
+
+Use `--output output/pdf/selected-menus.pdf` to choose a filename and
+`--no-build` to reuse the built plugin. Full slugs and quoted display names also
+work. `--captures DIR` selects the scratch PNG directory; `--assemble-only`
+rebuilds the PDF from those captures without rerunning Rack. The capture set must
+match the requested modules.
+
+The default output is `output/pdf/computerscare-context-menus.pdf`. All includes
+the hidden legacy Toly Pools, marked as such. Shared Rack commands appear once,
+and submenu arrows remain collapsed. Captures use fresh default module instances
+and do not invoke menu actions or touch the live patch. Light colors apply only
+to the isolated renderer.
+
+Requires the macOS preview dependencies above, plus Python `reportlab` and
+`Pillow`. If those are absent from the selected Python, the script can use an
+installed Codex bundled Python runtime; otherwise it reports the install command.
