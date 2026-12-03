@@ -117,7 +117,7 @@ inline void createSelectedGroup() {
   rack->addModule(group);
   CableMutation mutation;
   auto* transaction = new TopologyHistory(module->id);
-  transaction->name = "create Beek-A-Poo";
+  transaction->name = "create Beekapoo";
   auto* add = new history::ModuleAdd;
   add->setModule(group);
   transaction->push(add);
@@ -127,7 +127,7 @@ inline void createSelectedGroup() {
   rack->deselectAll();
   for (auto id : children)
     if (auto* w = rack->getModule(id)) rack->select(w, true);
-  auto* change = group->beginAction("create Beek-A-Poo");
+  auto* change = group->beginAction("create Beekapoo");
   group->collapse();
   controls.apply(group);
   group->exposeSelectionDefaults();

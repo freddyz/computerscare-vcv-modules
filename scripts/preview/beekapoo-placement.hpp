@@ -23,7 +23,7 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
                             (session->showPanel && actual.x > expected.x &&
                              std::abs(panelLeft - 12.f) < 1.f);
     require(centeredOrPinned && std::abs(actual.y - expected.y) < 1.f,
-            "Edit must center the subpatch or keep the panel visible at the left edge");
+            "Edit must center the Subpatch or keep the panel visible at the left edge");
   };
   // Optional reproduction uses copies of contained Fundamental state only.
   // Never load the outer patch's Audio/Portaloof or modify the user's file.
@@ -36,7 +36,7 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
       rack->clear();APP->history->clear();
       auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,RACK_OFFSET));
       auto* root=json_deep_copy(saved);json_object_set(root,"contents",json_object_get(data,"contents"));
-      require(owner->importContents(root),"Saved subpatch must import without its audio interface");json_decref(root);
+      require(owner->importContents(root),"Saved Subpatch must import without its audio interface");json_decref(root);
       require(bounds(owner,false).size.y<=2*RACK_GRID_HEIGHT,"Broken saved rows must recover to a visible block");
       APP->scene->box.size=Vec(1200,740);APP->scene->rackScroll->box=Rect(Vec(0,30),Vec(1200,710));
       owner->requestedWidth=150;owner->layoutControls();owner->editSubpatch();centered(owner);
@@ -98,10 +98,24 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
   require(APP->history->actionIndex > history && session(),
           "Randomize from the panel must run and leave Edit open");
   auto oldMembers = APP->engine->getModuleIds();
+  auto* regenerationScroll = APP->scene->rackScroll;
+  regenerationScroll->setZoom(1.25f);
+  const Vec regenerationPanel = owner->box.pos;
+  const Vec regenerationOffset = regenerationScroll->getGridOffset();
+  const float regenerationZoom = regenerationScroll->getZoom();
   clickPanel(owner->regenerateButton);
   require(APP->engine->getModuleIds() != oldMembers,
-          "Generate from the panel must replace the subpatch");
+          "Generate from the panel must replace the Subpatch");
   docked();
+  for (int frame = 0; frame < 4; ++frame) {
+    owner->step();
+    session()->step();
+    regenerationScroll->step();
+    require(owner->box.pos == regenerationPanel &&
+                regenerationScroll->getGridOffset() == regenerationOffset &&
+                regenerationScroll->getZoom() == regenerationZoom,
+            "Regenerating in Edit must preserve the panel, viewport and zoom across frames");
+  }
   positionViewport();
   capture(APP->scene, output + "/live-panel-edit.png", scale, false);
   auto* scroll = APP->scene->rackScroll;

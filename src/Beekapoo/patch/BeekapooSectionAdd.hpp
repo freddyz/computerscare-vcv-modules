@@ -264,7 +264,7 @@ bool Beekapoo::foldSelfPatchedInput(history::ComplexAction* parent) {
     parent->push(batch);
   else
     APP->history->push(batch);
-  status = "Input moved inside the subpatch";
+  status = "Input moved inside the Subpatch";
   return true;
 }
 bool Beekapoo::changeExposedControls(int kind, bool reroll,
@@ -345,7 +345,7 @@ void Beekapoo::compactSubpatch() {
   ScopedSubviewRack mainScope(homeRack);
   if (reconcileCablePresentation()) saveGroup();
   auto* batch = new TopologyHistory(module->id);
-  batch->name = "compact subpatch";
+  batch->name = "compact Subpatch";
   size_t before = ports.size();
   for (int kind : {1, 2})
     while (changeExposedControls(kind, false, batch)) {

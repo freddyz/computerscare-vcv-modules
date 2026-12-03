@@ -1400,7 +1400,7 @@ struct Beekapoo : app::ModuleWidget {
     return randomLocks.count({id, -1}) || randomLocks.count({id, param});
   }
   void toggleRandomLock(int64_t id, int param) {
-    auto* action = beginAction("toggle subpatch lock");
+    auto* action = beginAction("toggle Subpatch lock");
     auto key = std::make_pair(id, param);
     if (!randomLocks.erase(key)) randomLocks.insert(key);
     saveGroup();
@@ -1408,7 +1408,7 @@ struct Beekapoo : app::ModuleWidget {
   }
   void unlockRandomization() {
     if (randomLocks.empty()) return;
-    auto* action = beginAction("unlock subpatch");
+    auto* action = beginAction("unlock Subpatch");
     randomLocks.clear();
     saveGroup();
     finishAction(action);
@@ -1510,6 +1510,7 @@ struct Beekapoo : app::ModuleWidget {
       buttonStyle(button, ownFrame->faceColor);
     if (stepSelector) buttonStyle(stepSelector, titleFrame->faceColor);
     buttonStyle(regenerateButton, ownFrame->faceColor);
+    buttonStyle(growPatchButton, ownFrame->faceColor);
     buttonStyle(growButton, titleFrame->faceColor);
     for (size_t i = 0; i < actionButtons.size(); ++i)
       buttonStyle(actionButtons[i], ownFrame->faceColor, i >= 3);
@@ -1659,6 +1660,7 @@ struct Beekapoo : app::ModuleWidget {
   SelectionLogo* addSelectionButton = nullptr;
   double savedPresetUntil = 0, regeneratedUntil = 0;
   ActionButton* regenerateButton = nullptr;
+  ActionButton* growPatchButton = nullptr;
   ActionButton* growButton = nullptr;
   std::array<ActionButton*, 3> sectionAddButtons{}, sectionRerollButtons{},
       sectionRemoveButtons{};
@@ -1892,7 +1894,7 @@ struct Beekapoo : app::ModuleWidget {
     };
     show->configure(52, 24, 3, 2, .8f, 713);
     show->box.pos = Vec(15, 39);
-    show->help = [] { return "Edit subpatch in Rack"; };
+    show->help = [] { return "Edit Subpatch in Rack"; };
     show->action = [this] { editSubpatch(); };
     show->pressed = [this] { return bool(editSession); };
     addChild(show);
@@ -1901,7 +1903,7 @@ struct Beekapoo : app::ModuleWidget {
     eject->text = "Eject";
     eject->configure(50, 24, 3, 2, .8f, 715);
     eject->icon = 7;
-    eject->help = [] { return "Release the subpatch and delete Beekapoo"; };
+    eject->help = [] { return "Release the Subpatch and delete Beekapoo"; };
     eject->action = [this] { ejectAction(); };
     addChild(eject);
     managementButtons.push_back(eject);
@@ -1927,10 +1929,9 @@ struct Beekapoo : app::ModuleWidget {
     regenerateButton->configure(14, 14, 1.1f, .8f, .8f, 718);
     regenerateButton->icon = 8;
     regenerateButton->help = [this] {
-      return generationError.empty() ? std::string(
-                                           "Generate new subpatch (replace "
-                                           "contents)\nActions CV ch 5")
-                                     : generationError + "\nActions CV ch 5";
+      return generationError.empty()
+                 ? std::string("Generate new Subpatch\nActions CV ch 5")
+                 : generationError + "\nActions CV ch 5";
     };
     regenerateButton->pressed = [this] {
       return system::getTime() < regeneratedUntil ||
@@ -1940,6 +1941,16 @@ struct Beekapoo : app::ModuleWidget {
       if (!regeneratePatch() && !generationError.empty()) editModuleSets();
     };
     addChild(regenerateButton);
+    growPatchButton = new ActionButton;
+    growPatchButton->configure(18, 18, 1.1f, .8f, .8f, 720);
+    growPatchButton->icon = 9;
+    growPatchButton->help = [] { return "Grow Subpatch\nActions CV ch 6"; };
+    growPatchButton->action = [this] { growPatch(); };
+    growPatchButton->pressed = [this] {
+      return APP->event->getDraggedWidget() == growPatchButton;
+    };
+    growPatchButton->visible = false;
+    addChild(growPatchButton);
     growButton = new ActionButton;
     growButton->configure(18, 18, 1.1f, .8f, .8f, 719);
     growButton->icon = 11;
@@ -1956,7 +1967,7 @@ struct Beekapoo : app::ModuleWidget {
       menu->addChild(createMenuItem("Grow", "", [live] {
         if (live) live->growPatch();
       }));
-      menu->addChild(createMenuItem("Compact subpatch", "", [live] {
+      menu->addChild(createMenuItem("Compact Subpatch", "", [live] {
         if (live) live->compactSubpatch();
       }));
       menu->addChild(createMenuItem(
@@ -1996,6 +2007,8 @@ struct Beekapoo : app::ModuleWidget {
         std::string fullHelp =
             std::string(captions[col]) +
             (row == 0 ? " exposed parameters" : " all member modules");
+        if (row == 1 && col == 0) fullHelp = "Wiggle all Subpatch parameters";
+        if (row == 1 && col == 1) fullHelp = "randomize all Subpatch modules";
         if (col < 2)
           fullHelp += "\nActions CV ch " + std::to_string(col * 2 + row + 1);
         button->help = [fullHelp] { return fullHelp; };
@@ -2571,6 +2584,7 @@ struct Beekapoo : app::ModuleWidget {
     std::array<Vec, 6> positions{};
     std::array<int, 5> order{{0, 1, 2, 3, 4}};
     std::array<Vec, 4> knobs{};
+    Vec grow;
     int knobCount = 0;
     std::array<Vec, 7> sequence{};
     int sequenceCount = 0;
@@ -2596,6 +2610,7 @@ struct Beekapoo : app::ModuleWidget {
       r.positions[2] = Vec(50, 4);
       r.positions[3] = Vec(70, 4);
       r.positions[4] = Vec(94, 4);
+      r.grow = Vec(94, 27);
       r.knobs[2] = Vec(6, 27);
       r.knobs[3] = Vec(26, 27);
       r.knobs[0] = Vec(50, 27);
@@ -2641,6 +2656,9 @@ struct Beekapoo : app::ModuleWidget {
     for (auto* button : actionButtons) button->visible = false;
     regenerateButton->visible = false;
     auto plan = ownControlLayout(width);
+    growPatchButton->visible = plan.twoRows;
+    growPatchButton->box = Rect(plan.grow + Vec(0, top), Vec(18, 18));
+    if (!growPatchButton->visible) growPatchButton->clearTooltip();
     const std::array<ActionButton*, 5> buttons = {
         actionButtons[Module::polyAction(0)],
         actionButtons[Module::polyAction(1)],
@@ -3035,6 +3053,7 @@ struct Beekapoo : app::ModuleWidget {
   }
 #include "Beekapoo/panel/BeekapooPanelGroups.hpp"
   void finishPanelResize();
+  void restoreRegenerationView(Vec panelPosition, Vec offset, float zoom);
   void resizePanel(Rect proposed, bool right) {
     const Rect previous = box;
     const float previousRequested = requestedWidth;
@@ -4012,7 +4031,7 @@ struct Beekapoo : app::ModuleWidget {
       batch->name = std::string(operation == 0   ? "wiggle "
                                 : operation == 1 ? "randomize "
                                                  : "initialize ") +
-                    (all ? "all subpatch modules" : "exposed parameters");
+                    (all ? "all Subpatch modules" : "exposed parameters");
     auto change = [&](engine::ParamQuantity* q, bool momentary) {
       if (!q || !q->isBounded()) return;
       if (operation != 2 &&
@@ -4543,14 +4562,14 @@ struct Beekapoo : app::ModuleWidget {
     if (!menu->children.empty()) menu->addChild(new ui::MenuSeparator);
     menu->addChild(createMenuLabel("Subpatch"));
     menu->addChild(
-        createMenuItem("Edit subpatch", "", [this] { editSubpatch(); }));
+        createMenuItem("Edit Subpatch", "", [this] { editSubpatch(); }));
     renameMenu(menu);
     menu->addChild(
-        createMenuItem("Load subpatch…", "", [this] { loadBeekDialog(); }));
+        createMenuItem("Load Subpatch…", "", [this] { loadBeekDialog(); }));
     menu->addChild(createMenuItem(
-        "Save subpatch…", "", [this] { saveBeekDialog(); }, members.empty()));
+        "Save Subpatch…", "", [this] { saveBeekDialog(); }, members.empty()));
     menu->addChild(
-        createMenuItem("Eject subpatch", "", [this] { ejectAction(); }));
+        createMenuItem("Eject Subpatch", "", [this] { ejectAction(); }));
     bool canRemove = false;
     if (expanded)
       for (auto* selected : homeRack->getSelected())
@@ -4728,7 +4747,7 @@ void Beekapoo::ejectAction(history::ComplexAction* parentAction,
         "ejecting";
     return;
   }
-  auto* change = beginAction("eject subpatch");
+  auto* change = beginAction("eject Subpatch");
   ejecting = true;
   closeView();
   repairSeparatedRows();
@@ -4758,7 +4777,7 @@ void Beekapoo::ejectAction(history::ComplexAction* parentAction,
   auto* removal = new history::ModuleRemove;
   removal->setModule(this);
   auto* batch = new history::ComplexAction;
-  batch->name = "eject subpatch";
+  batch->name = "eject Subpatch";
   batch->push(change);
   routes.install(this, batch);
   for (auto* cable : homeRack->getCompleteCables())

@@ -69,7 +69,7 @@ void testBeekGroupShutdown(Add add,Require require) {
       } windowGone;
       rack->clear();
     }
-    require(APP->engine->getModuleIds().empty(),"Quit must remove the owner and all subpatch modules");
+    require(APP->engine->getModuleIds().empty(),"Quit must remove the owner and all Subpatch modules");
     widget::Widget::ContextCreateEvent created;created.vg=APP->window->vg;
     APP->scene->onContextCreate(created);
   }

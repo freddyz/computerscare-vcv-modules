@@ -123,6 +123,10 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
                               int64_t sourceOwner,
                               history::ModuleChange* replacement,
                               const ExposureDefaults* importDefaults) {
+  const Vec panelPosition = box.pos;
+  auto* scroll = APP->scene->rackScroll;
+  const Vec viewOffset = scroll->getGridOffset();
+  const float viewZoom = scroll->getZoom();
   auto* contents = json_object_get(root, "contents");
   auto* list = json_object_get(contents, "modules");
   std::map<int64_t, int64_t> ids, cableIds;
@@ -455,6 +459,10 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
     json_object_set_new(remapped, "expanded", json_false());
     if (replacement)
       if (auto* editing = editSessionState()) {
+        // Keep the real panel fixed while replacing its edited contents.
+        json_object_set_new(editing, "undockedPanelPosition",
+                            json_pack("[f,f]", double(panelPosition.x),
+                                      double(panelPosition.y)));
         json_object_set_new(remapped, "editing", editing);
         json_object_set_new(remapped, "expanded", json_true());
         json_object_set_new(remapped, "hasEditPlacement", json_true());
@@ -547,6 +555,13 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
         history.push_back(addition);
       }
       if (replacement && editSession) moveEditedMembers(false, false, true);
+      if (replacement)
+        restoreRegenerationView(panelPosition, viewOffset, viewZoom);
+      // Rack includes invisible children in its scrollbar bounds. Repark the
+      // holders now that the former modules have been removed, not next frame.
+      const Vec parking = parkingPosition();
+      for (const auto& member : members)
+        if (member.holder) member.holder->box.pos = parking;
       if (!boundaries.empty() || (replacement && editSession)) {
         saveGroup();
         auto* updated = module->toJson();

@@ -1,50 +1,57 @@
-# Beek-A-Poo
+# Beekapoo
 
 **Patch Modulizer**
 
-Turn a section of a patch into a module. Modulize a working patch by selecting its modules and choosing **Create Beek-A-Poo** from the right-click context menu. Any cables that are going into, or out of the selected modules will be automatically "exposed" on the Beek-A-Poo front panel.
+Turn a section of a patch into a module. Modulize a working patch by selecting its modules and choosing **Create Beekapoo** from the right-click context menu. Any cables that are going into, or out of the selected modules will be automatically "exposed" on the Beekapoo front panel.
 
-The original modules are still there, running their DSP exactly as before, with all the same internal and external cable connections. Beek-A-Poo merely hides them from view. There is no additional latency introduced by Modulizing a section of a patch.
+The original modules are still there, running their DSP exactly as before, with all the same internal and external cable connections. Beekapoo merely hides them from view. There is no additional latency introduced by Modulizing a section of a patch.
 
-The **Eject** button will put all the subpatch modules back in the main rack, and remove the instance of Beek-A-Poo.
+The **Eject** button will put all the Subpatch modules back in the main rack, and remove the instance of Beekapoo.
 
-More modules can be added to a Beek-A-Poo's subpatch, just select another set of modules and click the chomping Beek-A-Poo logo to add the selection to that subpatch.
+More modules can be added to a Beekapoo's Subpatch, just select another set of modules and click the chomping Beekapoo logo to add the selection to that Subpatch.
 
 ## Exposing Controls
 
-Any param, input jack, or output jack can be exposed to the Beek-A-Poo front panel. In Edit mode, toggle the "Expose" button to see which controls/jacks are currently exposed. Clicking an item will toggle it between being exposed or unexposed. A input or output jack which is externally connected (to the rest of the patch NOT in the Beek-A-Poo subpatch) cannot be un-Exposed.
+Any param, input jack, or output jack can be exposed to the Beekapoo front panel. In Edit mode, toggle the "Expose" button to see which controls/jacks are currently exposed. Clicking an item will toggle it between being exposed or unexposed. A input or output jack which is externally connected (to the rest of the patch NOT in the Beekapoo Subpatch) cannot be un-Exposed.
 
 ## MIDI Mapping
 
-Any existing MIDI maps to a module's params should remain un-changed when the module is put inside a Beekapoo subpatch. The Param (Knob or Button) shown on the front panel is acutally the exact same param behind-the-scenes.
+Any existing MIDI maps to a module's params should remain un-changed when the module is put inside a Beekapoo Subpatch. The Param (Knob or Button) shown on the front panel is acutally the exact same param behind-the-scenes.
 
 ## Front Panel
 
-The panel can be resized by dragging the handles on either side of the module. The params and jacks will re-arrange and re-size themselves to fit. The module title and visual look is completely determined by the manufacturers, modules, and internal cables of the subpatch. So, the same patch will always have the same name.
+The panel can be resized by dragging the handles on either side of the module. The params and jacks will re-arrange and re-size themselves to fit. The generated module title and visual look is completely determined by the manufacturers, modules, and internal cables of the Subpatch. So, the same patch will always have the same generated name. A name you enter yourself is kept until you clear it.
 
 ## Randomization and patch generation
 
 There are a number of buttons and controls on the front panel, which will appear as the module gets wider.
 
-<FILL IN>
+- **Wiggle exposed / Wiggle all**: move params a random amount up or down from their current values.
+- **Randomize exposed / Randomize all**: choose new param values. Exposed affects only the front-panel controls; All affects the Subpatch modules. All respects the modules' own randomization behavior.
+- **Range**: Wiggle and Randomize have separate range knobs. At 100%, Wiggle moves a param by up to 20% of its full range in either direction. Randomize at 100% uses the full range; reducing it scales the result toward zero, or the nearest allowed value to zero.
+- **Probability**: the chance that each param will be changed. Wiggle and Randomize have separate probability knobs, both starting at 50%.
+- **Generate new Subpatch**: replace the Subpatch with a randomly generated one, using the selected module set. Module sets are shared between all Beekapoos; each Beekapoo chooses which set to use.
+- **Grow**, in the three-dot menu: add a cable or a module to the existing Subpatch. This favors adding cables, or inserting a VCA into an existing connection.
+
+Locked and MIDI-mapped params are not wiggled or randomized. Lock params or whole modules in Edit mode, or press **L** over the front panel to lock exposed params. With locks present, Generate new Subpatch varies and grows the unlocked parts instead of replacing the Subpatch.
 
 ## Parameter Sequencing
 
-Beekapoo can also sequence the paramaters of a subpatch. This can be used as "presets", or to sequence. The various transport controls are:
+Beekapoo can also sequence the paramaters of a Subpatch. This can be used as "presets", or to sequence. The various transport controls are:
 
 Save parameter snapshots and recall them manually or with a clock. Steps change parameter values, not modules or cables.
 
-- With one step, Beek is a live patch. Capture New starts a sequence with two copies of the current sound.
-- **Capture New** adds a snapshot. **Update** replaces the current snapshot. **Recall** restores it.
+- With one step, Beek is a live patch. Save new Sequence Step starts a sequence with two copies of the current sound.
+- **Save new Sequence Step** adds a snapshot. **Update** replaces the current snapshot. **Recall** restores it.
 - Edits affect the live patch without overwriting a snapshot. Changing steps replaces unsaved edits.
 - Delete steps or keep only the current sound.
 - Recall steps manually, by clock, or by scan CV. Scan is off by default.
 - Steps include all inner parameters except momentary buttons. Locked and MIDI-mapped parameters are left unchanged during recall, randomize and wiggle.
 - Saving the Rack patch preserves both the live parameter values and the snapshots.
 
-Note 1: When you **Eject** the subpatch, the sequence will be lost, and the param values of the subpatch modules will be set at the currently active Beekapoo sequence step.
+Note 1: When you **Eject** the Subpatch, the sequence will be lost. The Subpatch modules keep their current live param values, including any unsaved changes.
 
-Note 2: Steps of a Beekapoo do not include patch assets. A sampler or something could potentially end up with a huge amount of data, so I felt it best to just leave that out.
+Note 2: Steps of a Beekapoo do not include patch assets. A sampler or something could potentially end up with a huge amount of data when creating new sequence steps, so I felt it best to just leave that out.
 
 ## Actions CV
 
@@ -53,10 +60,10 @@ A single polyphonic cable is used to control the various functions. Note that th
 | Channel | Action                      |
 | ------- | --------------------------- |
 | 1       | Wiggle exposed params       |
-| 2       | Wiggle all subpatch params  |
+| 2       | Wiggle all Subpatch params  |
 | 3       | Randomize exposed params    |
-| 4       | Randomize all subpatch      |
-| 5       | Generate new subpatch       |
+| 4       | Randomize all Subpatch      |
+| 5       | Generate new Subpatch       |
 | 6       | Grow                        |
 | 7       | Clock                       |
 | 8       | Reset                       |
@@ -66,16 +73,21 @@ A single polyphonic cable is used to control the various functions. Note that th
 
 ### Saving
 
-A Beekapoo module can be saved for future use or sharing by the "Save" button on the panel, or the three-dot menu. This will save as a normal `.vcv` patch file, which will include the Beekapoo instance and all the subpatch modules.
+A Beekapoo module can be saved for future use or sharing by the "Save" button on the panel, or the three-dot menu. This will save as a normal `.vcv` patch file, which will include the Beekapoo instance and all the Subpatch modules.
+
+Files go in `patches/Beak_presets` in the Rack user folder. The filename uses the generated patch name, even if you have renamed the module. Each save makes a new file: `name-1.vcv`, `name-2.vcv`, etc. Existing files are not overwritten. To choose a filename and folder yourself, use **Save Subpatch…** in the module's right-click menu.
+
+The file includes internal cables, self-patches, live param values, sequence steps, exposed controls and custom labels. Connections to modules outside the Beekapoo are not included. Assets stored by modules in the Rack patch are included; files referenced elsewhere on your computer are not automatically copied.
 
 ### Loading
 
-- A previously saved Beekapoo `.vcv` file. This will load as expected.
+Use **Load Subpatch…** in the module's right-click menu. This replaces the current Subpatch. The required plugins must be installed.
 
-- Any `.vcv` patch file
-  - When importing another patch, Beekapoo will ask if you want to remove the Audio Interface modules, and expose all patched inputs/outputs from them as the Beekapoo inputs/outputs. You can also choose to leave the Audio modules where they are.
+- A saved Beekapoo `.vcv` file loads its Subpatch and Beekapoo settings, including sequence steps and custom labels.
+- Any other `.vcv` patch can be modulized. If it contains Beekapoos, choose one to load, or **Entire patch** to combine them with the other modules.
+- A `.vcvs` file loads a saved Rack module selection and its cables.
 
-- A `.vcvm` file <fill in>
+When importing a patch with VCV Audio or Stoermelder Audio 64 interfaces, choose **Expose** to remove the interfaces and expose their patched connections, or **Keep** to leave them inside the Subpatch. If one interface output feeds several inputs, one exposed input will feed all of them.
 
 ## Shortcuts
 
@@ -83,7 +95,7 @@ Hold **~** to see the available keyboard shortcuts
 
 - **Q / W**: wiggle exposed / all. **R / T**: randomize exposed / all.
 - **Space**: clock on/off. **Z / X**: previous / next step. **B**: reset.
-- **N**: Capture New. **S**: save current step. **V**: Recall. **Shift+D**: Delete step.
+- **N**: Save new Sequence Step. **S**: save current step. **V**: Recall. **Shift+D**: Delete step.
 - **E**: Edit; **E / X** in Edit: Expose; **Esc**: Done.
 - **L**: toggle front-panel Lock mode. In Edit: **L** Lock, **P** Panel, **N** New Inside/Outside, **F** Far, **Shift+F** Near.
 - **1–9, 0**: exposed buttons. **[ / ]**: switch banks of ten. Hold for momentaries.

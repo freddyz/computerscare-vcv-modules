@@ -178,7 +178,7 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   editor->choose(other);editor->step();
   require(m->getGenerationSet()==subset,"Browsing a different set must not change the Beek selection");
   editor->useSelected();require(m->getGenerationSet()==other,"Use this set must change this Beek");
-  APP->history->undo();require(m->getGenerationSet()==subset,"Set selection supports undo without changing subpatch");
+  APP->history->undo();require(m->getGenerationSet()==subset,"Set selection supports undo without changing Subpatch");
   APP->history->redo();require(m->getGenerationSet()==other,"Set selection supports redo");
   click(editor->defaultRow);require(sets.defaultId==other,"Default checkbox must select the default for future Beeks");
   beekapoo::Module next;require(next.getGenerationSet()==other,"Changed default must apply to the next created module");
@@ -237,7 +237,7 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   editor->search->setText("VC");editor->step();require(!editor->models->container->children.empty(),"Search should retain matching module names");
   widget::EventContext context;widget::Widget::HoverKeyEvent key;key.context=&context;key.action=GLFW_PRESS;key.key=GLFW_KEY_ESCAPE;key.mods=0;key.pos=Vec();
   editor->onHoverKey(key);
-  require(editor->closed&&owner->editSession,"Escape must close sets without exiting subpatch editing");
+  require(editor->closed&&owner->editSession,"Escape must close sets without exiting Subpatch editing");
   editor->parent->removeChild(editor);delete editor;
   static_cast<beekapoo::RackEditSession*>(owner->editSession.get())->finish(true);
   rack->clear();APP->history->clear();

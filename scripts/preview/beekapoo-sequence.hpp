@@ -20,7 +20,7 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   }
   require(!m->manualClocks && !m->manualResets && saved(0,0)==.25f &&
               owner->sequenceButtons[3]->isEnabled(),
-          "Disabled transport actions must do nothing while Capture New stays enabled");
+          "Disabled transport actions must do nothing while Save new Sequence Step stays enabled");
 
   child->params[0].setValue(.5f);owner->refreshSequenceModified();
   require(!owner->sequenceModified&&owner->sequenceStatus()=="1/1","Single live step has no modified marker");
@@ -158,7 +158,7 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   for(float width:{60.f,120.f,225.f,255.f,285.f,330.f,480.f}){
     owner->requestedWidth=width;owner->layoutControls();owner->step();std::vector<widget::Widget*> occupied{owner->getInput(Module::ACTIONS_INPUT)};
     if(owner->stepSelector->visible){occupied.push_back(owner->stepSelector);require(owner->stepSelector->box.getRight()<owner->growButton->box.pos.x&&owner->stepSelector->box.getBottom()<=owner->titleFrame->box.getBottom(),"Selector stays in header before functions");}
-    for(auto* b:owner->sequenceButtons)if(b->visible)occupied.push_back(b);for(auto* b:owner->actionButtons)if(b->visible)occupied.push_back(b);if(owner->regenerateButton->visible)occupied.push_back(owner->regenerateButton);
+    for(auto* b:owner->sequenceButtons)if(b->visible)occupied.push_back(b);for(auto* b:owner->actionButtons)if(b->visible)occupied.push_back(b);if(owner->regenerateButton->visible)occupied.push_back(owner->regenerateButton);if(owner->growPatchButton->visible)occupied.push_back(owner->growPatchButton);
     for(int p:{Module::RANDOM_RANGE,Module::RANDOM_PROBABILITY,Module::WIGGLE_RANGE,Module::WIGGLE_PROBABILITY})if(owner->getParam(p)->visible)occupied.push_back(owner->getParam(p));
     for(size_t i=0;i<occupied.size();++i)for(size_t j=0;j<i;++j)require(!occupied[i]->box.intersects(occupied[j]->box),"Controls do not overlap");
   }

@@ -71,7 +71,7 @@ void testBeekEditMenu(const std::string& screenshot, float scale,
   for (auto* child : menu->children) {
     if (auto* item = dynamic_cast<beekapoo::CreateBeekapooMenuItem*>(child)) {
       ++creates;
-      require(!item->disabled, "Eligible selection must enable Create Beek-A-Poo");
+      require(!item->disabled, "Eligible selection must enable Create Beekapoo");
     }
     removes += dynamic_cast<beekapoo::GroupDeleteMenuItem*>(child) != nullptr;
     duplicates += dynamic_cast<beekapoo::GroupDuplicateMenuItem*>(child) != nullptr;
@@ -150,7 +150,7 @@ void testBeekContextMenu(const std::string& output, float scale, Add add,
         if (item->text == "Theme") theme = item;
       }
     const std::vector<std::string> subpatch = {
-        "Edit subpatch", "Rename…", "Load subpatch…", "Save subpatch…", "Eject subpatch"};
+        "Edit Subpatch", "Rename…", "Load Subpatch…", "Save Subpatch…", "Eject Subpatch"};
     require(rows.size() >= native.size() + subpatch.size() &&
                 std::equal(native.begin(), native.end(), rows.begin()),
             "Beekapoo must keep the native actions and shortcuts in Rack order");

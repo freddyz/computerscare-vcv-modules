@@ -318,7 +318,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     require(outputs>=1&&outputs<=3,"Generated patches need one to three outputs");
   }
 
-  auto name=owner->getModule<beekapoo::Module>()->getPatchName();require(!name.empty(),"New random subpatch needs a name");
+  auto name=owner->getModule<beekapoo::Module>()->getPatchName();require(!name.empty(),"New random Subpatch needs a name");
   int count=int(owner->members.size());
   {
     std::vector<int64_t> original;for(const auto& m:owner->members)original.push_back(m.id);

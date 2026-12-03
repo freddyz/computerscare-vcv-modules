@@ -17,7 +17,7 @@ void toggleParameterLock(int64_t id, int param) {
   auto* w = find(id);
   if (!w || !w->module || param < 0 || param >= int(w->module->params.size()))
     return;
-  auto* action = beginAction("toggle subpatch lock");
+  auto* action = beginAction("toggle Subpatch lock");
   if (randomLocks.erase({id, -1})) {
     // Unlocking one control of a locked module keeps every other control
     // protected, including controls not exposed on this panel.

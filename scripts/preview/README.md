@@ -135,7 +135,7 @@ alternating light and dark themes.
 `BEEKAPOO_REGENERATE=1 scripts/preview-module.sh beekapoo --no-build` checks
 exact exposed-control counts (including zero), exterior cable stacks,
 generated/custom names, locks and Undo/Redo. Full Beekapoo checks also test
-logo-based merging alongside Create Beek-A-Poo, including feedback.
+logo-based merging alongside Create Beekapoo, including feedback.
 
 `BEEKAPOO_SECTION_CONTROLS=1 scripts/preview-module.sh beekapoo --no-build` checks
 section re-roll/remove actions, locks, stacked cables, self-patches

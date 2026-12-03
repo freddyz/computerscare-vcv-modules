@@ -146,7 +146,7 @@ struct RackEditSession : widget::Widget {
       return owner && owner->captureNewModules;
     };
     newModulesButton->help = [] {
-      return "Choose whether new modules join this subpatch [N]";
+      return "Choose whether new modules join this Subpatch [N]";
     };
     nearButton = addButton("Near", 456, 66, [this] {
       if (owner) owner->moveEditedMembers(true);
@@ -155,9 +155,9 @@ struct RackEditSession : widget::Widget {
       if (owner) owner->moveEditedMembers(false);
     });
     nearButton->help = [] {
-      return "Move this subpatch near Beekapoo [Shift+F]";
+      return "Move this Subpatch near Beekapoo [Shift+F]";
     };
-    farButton->help = [] { return "Move the subpatch somewhere quiet [F]"; };
+    farButton->help = [] { return "Move the Subpatch somewhere quiet [F]"; };
     membersButton = addButton("Members", 606, 100, [this] {
       showMembers = !showMembers;
       if (owner) {
@@ -166,7 +166,7 @@ struct RackEditSession : widget::Widget {
       }
     });
     membersButton->pressed = [this] { return showMembers; };
-    membersButton->help = [] { return "Mark subpatch modules"; };
+    membersButton->help = [] { return "Mark Subpatch modules"; };
     removeButton = addButton("Remove", 718, 96, [this] {
       if (owner) owner->removeSelection();
     });
@@ -813,6 +813,19 @@ void Beekapoo::finishPanelResize() {
   }
 }
 
+void Beekapoo::restoreRegenerationView(Vec panelPosition, Vec offset,
+                                       float zoom) {
+  box.pos = panelPosition;
+  if (auto* session = static_cast<RackEditSession*>(editSession.get())) {
+    auto* first = session->firstMember();
+    session->panelDocked = first && box.pos == session->panelPosition(first);
+    session->lastPanelPosition = box.pos;
+  }
+  auto* scroll = APP->scene->rackScroll;
+  scroll->setZoom(zoom);
+  scroll->setGridOffset(offset);
+}
+
 Vec Beekapoo::editHomePosition() const {
   if (auto* session = static_cast<RackEditSession*>(editSession.get()))
     return session->previousPanelPosition;
@@ -865,8 +878,8 @@ void Beekapoo::focusEditedMembers(app::ModuleWidget* reveal) {
 void Beekapoo::moveEditedMembers(bool near, bool recordHistory,
                                  bool keepPosition) {
   if (!editSession) return;
-  auto* action = recordHistory ? beginAction(near ? "move subpatch near"
-                                                  : "move subpatch far")
+  auto* action = recordHistory ? beginAction(near ? "move Subpatch near"
+                                                  : "move Subpatch far")
                                : nullptr;
   Vec minimum(INFINITY, INFINITY), maximum(-INFINITY, -INFINITY);
   for (auto& member : members)

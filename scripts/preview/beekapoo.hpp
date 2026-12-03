@@ -146,7 +146,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
       require(gray.r==gray.g&&gray.g==gray.b,"Generated control skin must be grayscale");
       auto cable=beekapoo::patchCableColor(a,3);
       require(cable.r==cable.g&&cable.g==cable.b,"Generated cable colors must be grayscale");
-      require(std::abs(style.hue-base.hue)<=.026f,"One subpatch must use one narrow discrete palette across all parameter families");
+      require(std::abs(style.hue-base.hue)<=.026f,"One Subpatch must use one narrow discrete palette across all parameter families");
     }
   }
   {
@@ -351,7 +351,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     rack->appendSelectionContextMenu(menu);hooks->step();
     beekapoo::CreateBeekapooMenuItem* create=nullptr;
     for(auto* child:menu->children)if(auto* item=dynamic_cast<beekapoo::CreateBeekapooMenuItem*>(child))create=item;
-    require(create && !create->disabled,"Native multi-selection menu must offer Create Beek-A-Poo without an existing instance");
+    require(create && !create->disabled,"Native multi-selection menu must offer Create Beekapoo without an existing instance");
     menu->step();auto menuPosition=menu->box.pos;overlay->removeChild(menu);menu->box.pos=Vec();
     capture(menu,output+"/27-create-selection-menu.png",scale,false);menu->box.pos=menuPosition;overlay->addChild(menu);
     widget::Widget::ActionEvent action;create->onAction(action);
@@ -385,7 +385,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     require(!beekapoo::canCreateSelectedGroup(),"Creation must reject modules already owned by an editing group");
     static_cast<beekapoo::RackEditSession*>(group->editSession.get())->finish(true);
     rack->clear();
-    std::puts("Create Beek-A-Poo native selection menu, one-step Undo/Redo, wiring, placement and ownership checks passed");
+    std::puts("Create Beekapoo native selection menu, one-step Undo/Redo, wiring, placement and ownership checks passed");
   }
   {
     std::vector<beekapoo::Beekapoo*> targets;
@@ -797,7 +797,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   for(int ch=0;ch<4;++ch)require(sink->module->outputs[0].getVoltage(ch)==reference[ch]*.5f,"Reload changed polyphonic audio");
   APP->scene->box.size=Vec(1100,650);
   host->showView();auto* view=dynamic_cast<beekapoo::SubpatchView*>(host->subview.get());
-  require(view,"Show must open a subpatch view");
+  require(view,"Show must open a Subpatch view");
   auto* originalRackParent=rack->parent;auto rackBox=rack->box;
   auto registeredModules=rack->getModules();auto selectedModules=rack->getSelected();
   auto* touchedBefore=rack->getTouchedParam();
@@ -812,12 +812,12 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   auto* farFace=static_cast<beekapoo::SubpatchModuleFace*>(view->nativeRack->getModules().back());
   Vec savedSourceSize=farFace->source->box.size;
   farFace->source->box.size.x=1800;APP->scene->box.size=Vec(600,480);view->step();view->step();
-  require(view->scroll->horizontalScrollbar->visible && view->scroll->verticalScrollbar->visible,"Large subpatch must scroll on both axes");
+  require(view->scroll->horizontalScrollbar->visible && view->scroll->verticalScrollbar->visible,"Large Subpatch must scroll on both axes");
   for(auto* bar:{view->scroll->horizontalScrollbar,view->scroll->verticalScrollbar}) {
     widget::EventContext context;widget::Widget::ButtonEvent e;e.context=&context;e.action=GLFW_PRESS;e.button=GLFW_MOUSE_BUTTON_LEFT;
     e.pos=bar->box.size*.85f;bar->onButton(e);
     widget::Widget::DragMoveEvent drag;drag.mouseDelta=Vec(150,150);bar->onDragMove(drag);view->step();
-    require(view->scroll->offset.isFinite() && view->scroll->container->box.pos.isFinite(),"Scrollbar click or drag made the subpatch disappear");
+    require(view->scroll->offset.isFinite() && view->scroll->container->box.pos.isFinite(),"Scrollbar click or drag made the Subpatch disappear");
     auto bounds=view->scroll->getContainerOffsetBound();
     require(view->scroll->offset.x>=bounds.pos.x && view->scroll->offset.x<=bounds.getRight() && view->scroll->offset.y>=bounds.pos.y && view->scroll->offset.y<=bounds.getBottom(),"Scroll position must stay inside content bounds");
   }
@@ -1039,7 +1039,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   rack->deselectAll();rack->select(editA,true);rack->select(editB,true);editHost->collapse();
   editHost->showView();auto* editView=dynamic_cast<beekapoo::SubpatchView*>(editHost->subview.get());editView->step();
   editView->selectModule(editAId,0);editView->selectModule(editBId,GLFW_MOD_SHIFT);
-  require(editView->selected.size()==2,"Shift-click must select multiple subpatch modules");
+  require(editView->selected.size()==2,"Shift-click must select multiple Subpatch modules");
   auto* editFace=static_cast<beekapoo::SubpatchModuleFace*>(editView->nativeRack->getModules().front());
   widget::EventContext selectionContext;widget::Widget::ButtonEvent selectionClick;
   selectionClick.context=&selectionContext;selectionClick.pos=Vec(2,2);selectionClick.action=GLFW_PRESS;selectionClick.button=GLFW_MOUSE_BUTTON_LEFT;selectionClick.mods=GLFW_MOD_SHIFT;
@@ -1056,7 +1056,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   auto initialPositions=editHost->subpatchPositions;
   editView->beginMove(editAId);editView->moveSelection(Vec(30,RACK_GRID_HEIGHT));editView->endMove();
   for(auto id:{editAId,editBId})require(editHost->subpatchPositions[id]==initialPositions[id]+Vec(30,RACK_GRID_HEIGHT),"Dragging must move all selected modules together on Rack grid");
-  require(cableIds()==editCableIds,"Moving subpatch modules changed audio connections");
+  require(cableIds()==editCableIds,"Moving Subpatch modules changed audio connections");
   auto movedPositions=editHost->subpatchPositions;
   APP->history->undo();editHost->step();require(editHost->subpatchPositions==initialPositions,"Subview move undo must restore layout");
   APP->history->redo();editHost->step();require(editHost->subpatchPositions==movedPositions,"Subview move redo must restore layout");
@@ -1075,7 +1075,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   APP->scene->widget::Widget::step();
   require(!browserTip,"Replacing the browser view must also retire its tooltip");
   editView=dynamic_cast<beekapoo::SubpatchView*>(editHost->subview.get());require(editView && editHost->members.size()==3 && rack->getModule(browserId)->box.size==Vec(),"Browser-created module must be absorbed and hidden in the main Rack");editView->step();
-  require(editView->nativeRack->getModules().size()==3,"Browser-created module must appear in subpatch workspace");
+  require(editView->nativeRack->getModules().size()==3,"Browser-created module must appear in Subpatch workspace");
   editView->selected={editAId,browserId};editView->queueRemoval(editAId);editView->step();
   require(editHost->members.size()==1 && !editHost->expanded && rack->getModule(editAId)->visible && rack->getModule(browserId)->visible && !rack->getModule(editBId)->visible,"Removing selection must return both modules to main Rack and keep remaining module abstracted");
   require(cableIds()==editCableIds,"Removing members must preserve all engine connections");
@@ -1136,7 +1136,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   APP->history->undo();require(APP->engine->getModuleIds().size()==initialModuleCount+1 && cableIds()==realCableIds,"With-cables duplicate undo must remove its complete wiring");
   // Rack's selection format contains the complete subpatch, not just live IDs.
   rack->deselectAll();rack->select(realHost,true);auto* fragment=rack->selectionToJson();
-  require(json_object_get(json_object_get(json_array_get(json_object_get(fragment,"modules"),0),"data"),"contents"),"Saved selection must embed the subpatch");
+  require(json_object_get(json_object_get(json_array_get(json_object_get(fragment,"modules"),0),"data"),"contents"),"Saved selection must embed the Subpatch");
   rack->pasteJsonAction(fragment);json_decref(fragment);APP->event->setDraggedWidget(nullptr,GLFW_MOUSE_BUTTON_LEFT);
   cloned=nullptr;for(auto* w:rack->getModules())if(auto* candidate=dynamic_cast<beekapoo::Beekapoo*>(w))if(candidate!=realHost)cloned=candidate;
   require(cloned,"Selection paste must create a container");cloned->step();
@@ -1235,7 +1235,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   realHost->deleteGroupAction();
   require(APP->engine->getModuleIds().size()==1 && cableIds().empty(),"Deleting Beekapoo must delete all contained modules and their internal/external cables");
   APP->history->undo();realHost=dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(deletingHostId));realHost->step();
-  require(realHost->members.size()==3 && rack->getModule(realAId) && rack->getModule(joinedId) && cableIds()==realCableIds,"One undo must restore the complete subpatch and exact cable IDs");
+  require(realHost->members.size()==3 && rack->getModule(realAId) && rack->getModule(joinedId) && cableIds()==realCableIds,"One undo must restore the complete Subpatch and exact cable IDs");
   require(std::abs(rack->getModule(realAId)->module->params[0].getValue()-.73f)<.0001f,"Delete undo must preserve contained parameter values");
   APP->history->redo();hooks->step();
   require(APP->engine->getModuleIds().size()==1 && cableIds().empty(),"Delete redo must remove the complete group again");
@@ -1246,7 +1246,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   // A mixed native selection can include the parent and a real child while editing.
   realHost->editSubpatch();rack->deselectAll();rack->select(realHost,true);rack->select(rack->getModule(realAId),true);
   rack->deleteSelectionAction();hooks->step();
-  require(APP->engine->getModuleIds().size()==1 && cableIds().empty(),"Mixed parent/child deletion must delete the remaining subpatch without double deletion");
+  require(APP->engine->getModuleIds().size()==1 && cableIds().empty(),"Mixed parent/child deletion must delete the remaining Subpatch without double deletion");
   APP->history->undo();realHost=dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(deletingHostId));realHost->step();
   require(realHost->members.size()==3 && realHost->editSession && cableIds()==realCableIds,"Mixed selection undo must restore editing, all children and all cables");
   auto* deletedMember=realHost->find(realAId);deletedMember->removeAction();realHost->step();
@@ -1353,7 +1353,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     realView->fitView();realView->step();
     beekapoo::SubpatchHit* hit=nullptr;
     for(auto* candidate:realView->hits)if(candidate->param && candidate->visible){hit=candidate;break;}
-    require(hit,"Actual subpatch needs a parameter tooltip target");
+    require(hit,"Actual Subpatch needs a parameter tooltip target");
     widget::Widget::EnterEvent enter;APP->event->setHoveredWidget(hit);require(hit->tooltip,"Actual module's native tooltip was not created");
     hit->tooltip->step();hit->tooltipAnchor->step();
     struct TooltipShot : widget::Widget {
@@ -1428,7 +1428,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   APP->event->setSelectedWidget(nullptr);APP->scene->browser->hide();
   widget::EventContext editContext,kbdExposeContext,adjustContext;
   widget::Widget::HoverKeyEvent editKey;editKey.context=&editContext;editKey.action=GLFW_PRESS;editKey.key=GLFW_KEY_E;editKey.mods=0;group->onHoverKey(editKey);
-  require(group->editSession&&editKey.isConsumed(),"E on hovered Beekapoo must open subpatch editing");
+  require(group->editSession&&editKey.isConsumed(),"E on hovered Beekapoo must open Subpatch editing");
   APP->scene->box.size=Vec(1100,740);APP->scene->rackScroll->box=Rect(Vec(0,30),Vec(1100,710));
   group->focusEditedMembers();
   auto* realSession=static_cast<beekapoo::RackEditSession*>(group->editSession.get());
@@ -1474,7 +1474,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     widget::EventContext context;widget::Widget::HoverKeyEvent key;
     key.context=&context;key.action=GLFW_PRESS;key.key=GLFW_KEY_A;key.mods=RACK_MOD_CTRL;
     realSession->onHoverKey(key);
-    require(context.consumed && rack->getSelected().size()==2 && rack->isSelected(voly) && rack->isSelected(mely) && !rack->isSelected(group) && !rack->isSelected(outside),"Edit Cmd/Ctrl+A must select only subpatch members");
+    require(context.consumed && rack->getSelected().size()==2 && rack->isSelected(voly) && rack->isSelected(mely) && !rack->isSelected(group) && !rack->isSelected(outside),"Edit Cmd/Ctrl+A must select only Subpatch members");
     realSession->randomLockButton->action();
     auto click=[&](Vec pos) {
       widget::EventContext ctx;widget::Widget::ButtonEvent e;
@@ -1514,7 +1514,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   if(realSession->showPanel)realSession->panelButton->action();
   realSession->finish(true);group->editSubpatch();
   realSession=static_cast<beekapoo::RackEditSession*>(group->editSession.get());realSession->step();
-  require(!realSession->showPanel,"Real subpatch reopens with Panel still off");
+  require(!realSession->showPanel,"Real Subpatch reopens with Panel still off");
   capture(APP->scene,output+"/edit-panel-off-reopened.png",scale,false);
   realSession->exposeMode=true;
   require(!realSession->highlights.empty(),"Expose must install native-module background highlight layers");
@@ -1879,7 +1879,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   auto bypassPosition=bypassHost->box.pos;rack->getModuleContainer()->removeChild(bypassHost);bypassHost->box.pos=Vec();
   capture(bypassHost,output+"/24-bypassed-group.png",scale,false);bypassHost->box.pos=bypassPosition;rack->addModule(bypassHost);
   bypassHost->editSubpatch();bypassHost->bypassAction(false);bypassHost->step();
-  require(!bypassA->module->isBypassed() && !bypassB->module->isBypassed() && !addedBypassed->module->isBypassed(),"Bypass must also work with the subpatch open in Rack");
+  require(!bypassA->module->isBypassed() && !bypassB->module->isBypassed() && !addedBypassed->module->isBypassed(),"Bypass must also work with the Subpatch open in Rack");
   rack->clear();
   std::puts("Beekapoo native group bypass, un-bypass, undo/redo, reload, new members and four-channel routing passed");
 
@@ -1974,7 +1974,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   std::map<int64_t,Vec> kept;for(auto& member:jointHost->members)kept[member.id]=member.widget->box.pos;
   joint->done->action();jointHost->editSubpatch();
   joint=static_cast<beekapoo::RackEditSession*>(jointHost->editSession.get());
-  for(auto& member:jointHost->members)require(member.widget->box.pos==kept.at(member.id),"Reopening must retain the native subpatch layout");
+  for(auto& member:jointHost->members)require(member.widget->box.pos==kept.at(member.id),"Reopening must retain the native Subpatch layout");
   require(!jointHost->captureNewModules,"New-module destination must persist across editing sessions");
   require(joint->showPanel,"New Beeks dock their Panel by default");
   for(bool visible:{false,true}) {

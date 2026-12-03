@@ -628,7 +628,7 @@ struct SubpatchCanvas : widget::Widget {
 };
 SubpatchView::SubpatchView(Beekapoo* group) : owner(group) {
   adjust = new ActionButton;
-  adjust->text = "Adjust subpatch";
+  adjust->text = "Adjust Subpatch";
   adjust->configure(155, 32, 4, 3, .9f, 871);
   adjust->action = [this] { setMode(false); };
   adjust->pressed = [this] { return !exposeMode; };
@@ -751,7 +751,7 @@ void SubpatchView::beginMove(int64_t id) {
   for (auto* w : nativeRack->getModules())
     if (selected.count(w->module->id))
       dragPositions[w->module->id] = w->box.pos;
-  moveHistory = owner->beginAction("move subpatch modules");
+  moveHistory = owner->beginAction("move Subpatch modules");
 }
 void SubpatchView::moveSelection(Vec delta) {
   if (!moveHistory || !owner) return;

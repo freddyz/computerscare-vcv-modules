@@ -93,9 +93,9 @@ bool Beekapoo::growPatch(history::ComplexAction* parent) {
     status = "No unlocked connections available to grow";
     return false;
   }
-  auto* state = beginAction("grow subpatch");
+  auto* state = beginAction("grow Subpatch");
   auto* batch = new TopologyHistory(module->id);
-  batch->name = "grow subpatch";
+  batch->name = "grow Subpatch";
   auto wire = [&](app::PortWidget* from, app::PortWidget* to) {
     auto* c = new engine::Cable;
     c->outputModule = from->module;

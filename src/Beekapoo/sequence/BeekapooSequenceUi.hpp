@@ -307,7 +307,7 @@ void appendSequenceMenu(ui::Menu* menu) {
           live->getModule<Module>()->manualResets.fetch_add(1);
       },
       sequence.steps.size() <= 1));
-  menu->addChild(createMenuItem("Capture New", "", [live] {
+  menu->addChild(createMenuItem("Save new Sequence Step", "", [live] {
     if (live) live->appendSequenceStep();
   }));
   menu->addChild(createMenuItem(
@@ -332,7 +332,7 @@ void createSequenceControls(Module* m) {
   const char* help[] = {"Clock on/off",
                         "Advance playback\nActions CV ch 7",
                         "Reset playback\nActions CV ch 8",
-                        "Capture New",
+                        "Save new Sequence Step",
                         "Update current step",
                         "Recall current step",
                         "Delete current step"};
@@ -394,9 +394,10 @@ void createSequenceControls(Module* m) {
   stepSelector->textSize = 9;
   stepSelector->caption = [this] { return sequenceStatus(); };
   stepSelector->help = [this] {
-    return sequenceModified ? "Choose and recall step\nModified: Capture New "
-                              "or Update to keep changes"
-                            : "Choose and recall step";
+    return sequenceModified
+               ? "Choose and recall step\nModified: Save new Sequence Step "
+                 "or Update to keep changes"
+               : "Choose and recall step";
   };
   stepSelector->action = [this] {
     if (module) showStepSelector();

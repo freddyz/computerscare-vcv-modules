@@ -131,10 +131,30 @@ void testBeekImportReview(const std::string& output,float scale,Add add,Require 
 
   auto preset = output + "/ordinary-module.vcvm";
   source->save(preset);
-  require(receiver->loadBeek(preset) && receiver->members.size() == 1,
-          "Import must wrap a native single-module preset");
+  auto* beforePreset = receiver->toJson();
+  auto presetModuleIds = APP->engine->getModuleIds();
+  auto presetCableIds = APP->engine->getCableIds();
+  bool presetRejected = false;
+  try {
+    receiver->loadBeek(preset);
+  } catch (const std::exception&) {
+    presetRejected = true;
+  }
+  auto* afterPreset = receiver->toJson();
+  require(presetRejected && json_equal(beforePreset, afterPreset) &&
+              presetModuleIds == APP->engine->getModuleIds() &&
+              presetCableIds == APP->engine->getCableIds(),
+          "Module preset imports must be rejected without changing the patch");
+  json_decref(beforePreset);
+  json_decref(afterPreset);
+  auto singleSelection = output + "/single-module-selection.vcvs";
+  auto* singleRoot = json_pack("{s:[o]}", "modules", source->toJson());
+  json_dump_file(singleRoot, singleSelection.c_str(), 0);
+  json_decref(singleRoot);
+  require(receiver->loadBeek(singleSelection) && receiver->members.size() == 1,
+          "Import must still load a single-module selection");
   verifyDefaults(-1, -1);
-  renderPanel("import-module-defaults.png");
+  renderPanel("import-selection-defaults.png");
   auto savedPath = output + "/standalone-beek.vcv";
   receiver->saveBeek(savedPath);
   beekapoo::BeekPatchFile saved(savedPath);
@@ -252,9 +272,9 @@ void testBeekImportReview(const std::string& output,float scale,Add add,Require 
             "Import must drop only cables whose slot is missing");
   };
   auto oldMember = receiver->members.front().id;
-  require(receiver->loadBeek(preset) &&
+  require(receiver->loadBeek(singleSelection) &&
               receiver->members.front().id != oldMember,
-          "Plain preset import must replace the internal module");
+          "Single-module selection import must replace the internal module");
   verifyWiring(true);
   require(receiver->loadBeek(path, -1, true),
           "Audio import must also retain patched slots where ports are available");
@@ -367,7 +387,7 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
   APP->patch->load(path);
   auto* opened=dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(ownerId));
   require(opened,"Rack's native loader must open the exported Beek");opened->step();
-  require(opened->members.size()==2 && APP->engine->getModuleIds().size()==3,"Native opening must restore exactly the exported subpatch");checkAudio(loadedAudio(opened));
+  require(opened->members.size()==2 && APP->engine->getModuleIds().size()==3,"Native opening must restore exactly the exported Subpatch");checkAudio(loadedAudio(opened));
   auto* secondChild=add(gainModel,Vec(1200,0));auto secondChildId=secondChild->module->id;
   auto* second=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(1500,0)));auto secondId=second->module->id;
   rack->deselectAll();rack->select(secondChild,true);second->collapse();
@@ -565,8 +585,8 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
     require(receiver->loadBeek(plain) && receiver->members.size()==1 && receiver->ports.size()>=2 && receiver->ports.size()<=6 && !receiver->parameters.empty(),"Ordinary selections must wrap modules and pick default exposures");
   }
   auto* menu=createMenu();receiver->appendContextMenu(menu);menu->step();
-  bool save=false,load=false;for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child)){save|=item->text=="Save subpatch…";load|=item->text=="Load subpatch…";}
-  require(save && load,"Context menu must provide Save and Load subpatch");
+  bool save=false,load=false;for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child)){save|=item->text=="Save Subpatch…";load|=item->text=="Load Subpatch…";}
+  require(save && load,"Context menu must provide Save and Load Subpatch");
   auto* overlay=menu->parent;overlay->removeChild(menu);menu->box.pos=Vec();
   capture(menu,output+"/37-save-load-beek.png",scale,false);
   overlay->addChild(menu);APP->scene->removeChild(overlay);delete overlay;

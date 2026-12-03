@@ -59,7 +59,7 @@ void testBeekInputRoutes(Add add,Require require) {
   static_cast<beekapoo::RackEditSession*>(owner->editSession.get())->finish(true);owner->step();
   require(rack->getCable(c1)->inputPort->module==owner->module,"Done must return the cable endpoint to the exposed input");
   rack->deselectAll();rack->select(s1,true);rack->select(s2,true);owner->addSelection();owner->step();
-  require(owner->members.size()==4,"Both incoming modules must join the subpatch");
+  require(owner->members.size()==4,"Both incoming modules must join the Subpatch");
   require(APP->engine->getCable(c1)->inputModule->id==aId && APP->engine->getCable(c2)->inputModule->id==aId,"Newly internal sources must route directly to their original destination");
   require(APP->engine->getCable(c3)->inputModule==owner->module,"The outside source must retain its exposed input");
   require(!rack->getCable(c1)->visible&&!rack->getCable(c2)->visible&&rack->getCable(c3)->visible,"Only the remaining exterior cable should be visible");

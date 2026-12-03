@@ -180,22 +180,26 @@ bool Beekapoo::generateDefaultPatch(int requestedCount) {
 bool Beekapoo::regeneratePatch() {
   if (!module) return false;
   ScopedSubviewRack mainScope(homeRack);
+  auto* scroll = APP->scene->rackScroll;
+  const Vec panelPosition = box.pos, offset = scroll->getGridOffset();
+  const float zoom = scroll->getZoom();
+  DEFER({ restoreRegenerationView(panelPosition, offset, zoom); });
   if (!randomLocks.empty()) {
     // Keep native identities and every locked connection intact. Locks turn
     // replacement into an in-place variation of the unlocked graph.
     auto* batch = new TopologyHistory(module->id);
-    batch->name = "regenerate unlocked subpatch";
+    batch->name = "regenerate unlocked Subpatch";
     parameterAction(4, true, batch);
     int growth = 1 + random::u32() % 3;
     for (int i = 0; i < growth; ++i) growPatch(batch);
     if (batch->isEmpty()) {
       delete batch;
-      status = "All subpatch modules are locked";
+      status = "All Subpatch modules are locked";
       return false;
     }
     APP->history->push(batch);
     regeneratedUntil = system::getTime() + .18;
-    status = "Unlocked subpatch regenerated";
+    status = "Unlocked Subpatch regenerated";
     return true;
   }
   beekapoo_patch::ExposureCounts counts{0, 0, int(parameters.size())};
@@ -231,7 +235,7 @@ bool Beekapoo::regeneratePatch() {
                       json_boolean(groupPortsByModule));
   if (reconcileCablePresentation()) saveGroup();
   auto* change = new history::ModuleChange;
-  change->name = "generate new subpatch";
+  change->name = "generate new Subpatch";
   change->moduleId = module->id;
   change->oldModuleJ = toJson();
   auto previous = getModule<Module>()->getPatchName();

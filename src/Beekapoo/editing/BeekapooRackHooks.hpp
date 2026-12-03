@@ -46,7 +46,7 @@ struct GroupDisconnectMenuItem : ui::MenuItem {
 #include "Beekapoo/patch/BeekapooCreateSelection.hpp"
 struct CreateBeekapooMenuItem : ui::MenuItem {
   CreateBeekapooMenuItem() {
-    text = "Create Beek-A-Poo";
+    text = "Create Beekapoo";
     disabled = !canCreateSelectedGroup();
   }
   void onAction(const ActionEvent&) override {
@@ -365,7 +365,7 @@ void Beekapoo::pruneMissingMembers() {
   for (auto& member : members)
     if (!find(member.id)) missing.insert(member.id);
   if (missing.empty()) return;
-  auto* action = beginAction("remove deleted subpatch members");
+  auto* action = beginAction("remove deleted Subpatch members");
   auto* transaction = new history::ComplexAction;
   transaction->name = action->name;
   transaction->push(action);

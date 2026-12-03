@@ -62,7 +62,7 @@ void testBeekKeyboard(const std::string& output, float scale, Add add, Require r
   owner->requestedWidth=330;owner->layoutControls();
   auto before = owner->sequence.steps.size();
   key(GLFW_KEY_N);key(GLFW_KEY_N, GLFW_REPEAT);key(GLFW_KEY_N, GLFW_RELEASE);
-  require(owner->sequence.steps.size()==before+1, "Capture New fires once per key press");
+  require(owner->sequence.steps.size()==before+1, "Save new Sequence Step fires once per key press");
   key(GLFW_KEY_SPACE);require(m->clockEnabled.load(), "Space enables clock");
   key(GLFW_KEY_SPACE,GLFW_REPEAT);require(m->clockEnabled.load(), "Space repeat does not toggle");
   key(GLFW_KEY_SPACE);require(!m->clockEnabled.load(), "Space disables clock");

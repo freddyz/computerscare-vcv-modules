@@ -46,6 +46,8 @@ struct BeekPatchFile {
   std::map<int64_t, json_t*> modules;
   std::vector<int64_t> beeks, audio;
   explicit BeekPatchFile(const std::string& path) {
+    if (system::getExtension(path) == ".vcvm")
+      throw Exception("Load a Rack patch (.vcv) or module selection (.vcvs)");
     json_error_t error;
     root = json_load_file(path.c_str(), 0, &error);
     if (!root) {
@@ -55,16 +57,6 @@ struct BeekPatchFile {
     }
     if (!root) throw Exception("Could not read Rack patch: %s", error.text);
     try {
-      // Native .vcvm files are a single module object with no Rack ID.
-      if (system::getExtension(path) == ".vcvm" &&
-          json_is_string(json_object_get(root, "plugin")) &&
-          json_is_string(json_object_get(root, "model"))) {
-        if (isBeekPatchModule(root))
-          throw Exception(
-              "Load Beekapoo module presets through Rack’s preset menu");
-        json_object_set_new(root, "id", json_integer(0));
-        root = json_pack("{s:[o]}", "modules", root);
-      }
       auto* list = json_object_get(root, "modules");
       if (!json_is_array(list) || !json_array_size(list))
         throw Exception("This file contains no modules");
@@ -184,7 +176,7 @@ inline BeekImportDialog* makeBeekImportDialog(
         entirePatchAudio ? beekEntirePatch : -1, true);
     choices.emplace_back("Keep",
                          "Keep the original Audio modules and their device "
-                         "connections inside the Beekapoo subpatch.",
+                         "connections inside the Beekapoo Subpatch.",
                          entirePatchAudio ? beekEntirePatch : -1);
   } else
     return nullptr;
@@ -486,7 +478,7 @@ void Beekapoo::saveBeekDialog() {
 }
 void Beekapoo::loadBeekDialog() {
   osdialog_filters* filters =
-      osdialog_filters_parse("Rack patches and presets:vcv,vcvs,vcvm");
+      osdialog_filters_parse("Rack patches and selections:vcv,vcvs");
   DEFER({ osdialog_filters_free(filters); });
   char* selected = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, filters);
   if (!selected) return;

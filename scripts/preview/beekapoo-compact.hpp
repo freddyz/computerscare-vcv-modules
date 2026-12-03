@@ -130,7 +130,7 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
     for(auto& p:owner->parameters){require(p.knob->visible,"Narrow sizing must retain every exposed parameter");occupied.push_back(p.knob);}
     for(auto& p:owner->ports){require(p.face->visible,"Narrow sizing must retain every exposed port");occupied.push_back(p.face);}
     for(auto* b:owner->managementButtons)if(b->visible)occupied.push_back(b);
-    for(auto* b:{owner->actionButtons[0],owner->actionButtons[1],owner->actionButtons[3],owner->actionButtons[4],owner->regenerateButton,owner->growButton})if(b->visible)occupied.push_back(b);
+    for(auto* b:{owner->actionButtons[0],owner->actionButtons[1],owner->actionButtons[3],owner->actionButtons[4],owner->regenerateButton,owner->growPatchButton,owner->growButton})if(b->visible)occupied.push_back(b);
     for(int id:{beekapoo::Module::RANDOM_RANGE,beekapoo::Module::RANDOM_PROBABILITY,beekapoo::Module::WIGGLE_RANGE,beekapoo::Module::WIGGLE_PROBABILITY}) {
       auto* knob=owner->getParam(id);if(knob->visible)occupied.push_back(knob);
     }
@@ -158,6 +158,8 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
     int visible=owner->regenerateButton->visible;
     for(auto* b:owner->actionButtons)visible+=b->visible;
     require(visible==plan.columns,"Only the highest priority buttons that fit should render");
+    require(owner->growPatchButton->visible==plan.twoRows,"Grow appears in the two-row action strip only");
+    if(plan.twoRows)require(owner->growPatchButton->box.pos.x==owner->regenerateButton->box.pos.x && owner->growPatchButton->box.pos.y>owner->regenerateButton->box.getBottom(),"Grow sits directly below New Subpatch");
     const int randomKnobs[]={beekapoo::Module::RANDOM_RANGE,beekapoo::Module::RANDOM_PROBABILITY,beekapoo::Module::WIGGLE_RANGE,beekapoo::Module::WIGGLE_PROBABILITY};
     for(int i=0;i<4;++i)require(owner->getParam(randomKnobs[i])->visible==(i<plan.knobCount),"Action knobs show only when their space fits");
     if(n==5)require(plan.knobCount==4,"All four action knobs must fit on a wider panel");
@@ -168,7 +170,7 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
       auto* menu=dynamic_cast<ui::Menu*>(overlay->children.front());
       require(menu&&menu->children.size()==8,"Functions menu must include Save and Eject alongside patch functions");
       auto it=menu->children.begin();
-      require(dynamic_cast<ui::MenuItem*>(*it++)->text=="Grow"&&dynamic_cast<ui::MenuItem*>(*it)->text=="Compact subpatch","Grow must be the first function");
+      require(dynamic_cast<ui::MenuItem*>(*it++)->text=="Grow"&&dynamic_cast<ui::MenuItem*>(*it)->text=="Compact Subpatch","Grow must be the first function");
       bool save=false,eject=false,unlock=false,clearLabels=false;
       for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child)) {
         unlock|=item->text=="Unlock all params";

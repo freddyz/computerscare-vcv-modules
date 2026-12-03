@@ -77,7 +77,23 @@ void testBeekRegenerate(Add add,Require require) {
       };
       name=m->getPatchName();
       if(i==0&&wanted.inputs&&wanted.outputs)selfWire(0,wanted.inputs-1);
-      require(owner->regeneratePatch(),"Double dice regeneration must succeed");owner->step();verify();exterior();
+      auto* scroll = APP->scene->rackScroll;
+      scroll->setZoom(.8f);
+      scroll->setGridOffset((owner->box.pos - RACK_OFFSET - Vec(30, 30)) / RACK_GRID_SIZE);
+      scroll->step();
+      const Vec panelBefore = owner->box.pos, offsetBefore = scroll->getGridOffset();
+      const Rect boundsBefore = rack->getModuleContainer()->getChildrenBoundingBox();
+      auto stableView = [&] {
+        auto boundsAfter = rack->getModuleContainer()->getChildrenBoundingBox();
+        require(owner->box.pos == panelBefore && scroll->getGridOffset() == offsetBefore &&
+                    scroll->getZoom() == .8f && boundsAfter.pos == boundsBefore.pos &&
+                    boundsAfter.size == boundsBefore.size,
+                "Regeneration must preserve the normal Rack panel, camera and scrollbar bounds");
+      };
+      require(owner->regeneratePatch(),"Double dice regeneration must succeed");
+      stableView();
+      for (int frame = 0; frame < 4; ++frame) { owner->step(); scroll->step(); stableView(); }
+      verify();exterior();
       verifyArrangement();
       auto after=m->getPatchName();require(after!=name,"Generated names must change on regeneration");
       APP->history->undo();for(int tick=0;tick<20;++tick)owner->step();verify();exterior();require(m->getPatchName()==name,"Undo must restore the previous generated title");
