@@ -1,42 +1,36 @@
-# Beekapoo
+# Beek-A-Poo
 
-**Patch modulizer**
+**Patch Modulizer**
 
-Turn a section of a patch into a module. Modulize a working patch by selecting its modules and choosing **Create Beek-A-Poo** from the selection menu. Expose the parameters, inputs, and outputs you want on the Beekapoo panel.
+Turn a section of a patch into a module. Modulize a working patch by selecting its modules and choosing **Create Beek-A-Poo** from the right-click context menu. Any cables that are going into, or out of the selected modules will be automatically "exposed" on the Beek-A-Poo front panel.
 
-The original modules keep running inside the Beek, with their settings and connections intact.
+The original modules are still there, running their DSP exactly as before, with all the same internal and external cable connections. Beek-A-Poo merely hides them from view. There is no additional latency introduced by Modulizing a section of a patch.
 
-## Modulize a patch
+The **Eject** button will put all the subpatch modules back in the main rack, and remove the instance of Beek-A-Poo.
 
-- Select the modules to include
-- Choose which parameters, inputs, and outputs to expose
-- Add more modules or combine existing Beeks
+More modules can be added to a Beek-A-Poo's subpatch, just select another set of modules and click the chomping Beek-A-Poo logo to add the selection to that subpatch.
 
-## Edit
+## Exposing Controls
 
-- Edit the original modules and cables
-- Expose parameters, inputs, and outputs
-- Add or remove modules
-- Eject returns the inner modules to the rack and removes the Beek. Deleting a Beek deletes its inner modules too.
+Any param, input jack, or output jack can be exposed to the Beek-A-Poo front panel. In Edit mode, toggle the "Expose" button to see which controls/jacks are currently exposed. Clicking an item will toggle it between being exposed or unexposed. A input or output jack which is externally connected (to the rest of the patch NOT in the Beek-A-Poo subpatch) cannot be un-Exposed.
 
-## Panel
+## MIDI Mapping
 
-The visual look is completely determined by the manufacturers, modules, and internal cables of the subpatch.
+Any existing MIDI maps to a module's params should remain un-changed when the module is put inside a Beekapoo subpatch. The Param (Knob or Button) shown on the front panel is acutally the exact same param behind-the-scenes.
 
-- Resize and arrange controls: by control type, parameters by module, or all controls by module.
-- Rename
-- Light and dark themes
-- Patching, polyphony, and MIDI mapping
+## Front Panel
+
+The panel can be resized by dragging the handles on either side of the module. The params and jacks will re-arrange and re-size themselves to fit. The module title and visual look is completely determined by the manufacturers, modules, and internal cables of the subpatch. So, the same patch will always have the same name.
 
 ## Randomization and patch generation
 
-- Wiggle and Randomize: exposed versus all. At 100% Wiggle range, each change is at most ±20% of the parameter’s full range.
-- Generate new subpatch
-- Grow subpatch
-- Module sets choose which modules generation and Grow can use. Sets are shared; each Beek chooses its own set.
-- Lock parameters or whole modules to exclude them from randomization and parameter-step recall.
+There are a number of buttons and controls on the front panel, which will appear as the module gets wider.
 
-## Parameter steps
+<FILL IN>
+
+## Parameter Sequencing
+
+Beekapoo can also sequence the paramaters of a subpatch. This can be used as "presets", or to sequence. The various transport controls are:
 
 Save parameter snapshots and recall them manually or with a clock. Steps change parameter values, not modules or cables.
 
@@ -48,32 +42,44 @@ Save parameter snapshots and recall them manually or with a clock. Steps change 
 - Steps include all inner parameters except momentary buttons. Locked and MIDI-mapped parameters are left unchanged during recall, randomize and wiggle.
 - Saving the Rack patch preserves both the live parameter values and the snapshots.
 
+Note 1: When you **Eject** the subpatch, the sequence will be lost, and the param values of the subpatch modules will be set at the currently active Beekapoo sequence step.
+
+Note 2: Steps of a Beekapoo do not include patch assets. A sampler or something could potentially end up with a huge amount of data, so I felt it best to just leave that out.
+
 ## Actions CV
 
-Each channel controls one action. A mono cable controls only channel 1.
+A single polyphonic cable is used to control the various functions. Note that this cable does NOT obey "standard polyphonic behavior": a monophonic cable will only control the ch1 action: which wiggles the exposed params.
 
 | Channel | Action                      |
 | ------- | --------------------------- |
-| 1       | Wiggle exposed              |
-| 2       | Wiggle all                  |
-| 3       | Randomize exposed           |
-| 4       | Randomize all               |
+| 1       | Wiggle exposed params       |
+| 2       | Wiggle all subpatch params  |
+| 3       | Randomize exposed params    |
+| 4       | Randomize all subpatch      |
 | 5       | Generate new subpatch       |
 | 6       | Grow                        |
 | 7       | Clock                       |
 | 8       | Reset                       |
 | 9       | Scan: 0–10 V selects a step |
 
-## Save and share
+## Saving and Loading
 
-- Save Beek / Load Beek
-- Duplicate, with or without cables
-- Presets and selections
-- Samples and required plugins
+### Saving
+
+A Beekapoo module can be saved for future use or sharing by the "Save" button on the panel, or the three-dot menu. This will save as a normal `.vcv` patch file, which will include the Beekapoo instance and all the subpatch modules.
+
+### Loading
+
+- A previously saved Beekapoo `.vcv` file. This will load as expected.
+
+- Any `.vcv` patch file
+  - When importing another patch, Beekapoo will ask if you want to remove the Audio Interface modules, and expose all patched inputs/outputs from them as the Beekapoo inputs/outputs. You can also choose to leave the Audio modules where they are.
+
+- A `.vcvm` file <fill in>
 
 ## Shortcuts
 
-Hold **~** for keyboard shortcuts.
+Hold **~** to see the available keyboard shortcuts
 
 - **Q / W**: wiggle exposed / all. **R / T**: randomize exposed / all.
 - **Space**: clock on/off. **Z / X**: previous / next step. **B**: reset.
