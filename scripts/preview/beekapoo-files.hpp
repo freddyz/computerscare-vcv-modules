@@ -335,6 +335,7 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
   require(APP->patch->path==patchPath && APP->history->actionIndex==historyIndex,"Export must leave patch path and history alone");
   {
     beekapoo::BeekPatchFile saved(path);
+    require(!json_object_get(json_object_get(saved.modules.at(ownerId),"data"),"contents"),"Export stores each inner module only once, with no embedded contents");
     require(saved.modules.size()==3 && saved.beeks.size()==1 && !saved.modules.count(outsideId),"Export must contain only the Beek and its children");
     require(json_array_size(json_object_get(saved.root,"cables"))==2,"Export must retain child and wrapper CV wiring, excluding outside cables");
     require(system::exists(system::join(saved.temporary.path,"modules",std::to_string(sampleId),"audio-index.txt")),"Export must bundle Phlooper patch storage");
@@ -392,6 +393,7 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
   auto* second=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(1500,0)));auto secondId=second->module->id;
   rack->deselectAll();rack->select(secondChild,true);second->collapse();
   auto multiple=output+"/two-beeks.vcv";APP->patch->save(multiple);
+  omitBeekArchiveContents(multiple); // Import must work from native modules alone, including assets.
   auto* receiver=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(1800,0)));
   bool choose=false;try{receiver->loadBeek(multiple);}catch(const Exception&){choose=true;}
   require(choose && receiver->members.empty(),"Multi-Beek files must require a choice before changing the target");

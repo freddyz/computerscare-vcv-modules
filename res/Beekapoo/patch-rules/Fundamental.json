@@ -2278,6 +2278,55 @@
           "outputs": [7]
         }
       ]
+    },
+    "Process": {
+      "inputs": {
+        "0": {
+          "label": "Slew"
+        },
+        "1": {
+          "label": "IN"
+        },
+        "2": {
+          "label": "Gate"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Sample & hold",
+          "requiresInputs": [[1]]
+        },
+        "1": {
+          "label": "Sample & hold 2",
+          "requiresInputs": [[1]]
+        },
+        "2": {
+          "label": "Track & hold",
+          "requiresInputs": [[1]]
+        },
+        "3": {
+          "label": "Hold & track",
+          "requiresInputs": [[1]]
+        },
+        "4": {
+          "label": "Slew",
+          "requiresInputs": [[1]]
+        },
+        "5": {
+          "label": "Glide",
+          "requiresInputs": [[1]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Slew",
+          "expose": true
+        },
+        "1": {
+          "label": "Gate",
+          "expose": true
+        }
+      }
     }
   }
 }

@@ -176,31 +176,37 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   clickCard(pickerFor(delay));editor->models->offset=Vec();
   isolation();
   editor->choose(other);editor->step();
-  require(m->getGenerationSet()==subset,"Browsing a different set must not change the Beek selection");
-  editor->useSelected();require(m->getGenerationSet()==other,"Use this set must change this Beek");
-  APP->history->undo();require(m->getGenerationSet()==subset,"Set selection supports undo without changing Subpatch");
-  APP->history->redo();require(m->getGenerationSet()==other,"Set selection supports redo");
-  click(editor->defaultRow);require(sets.defaultId==other,"Default checkbox must select the default for future Beeks");
+  require(m->getGenerationSet()==other,"Choosing a set applies it immediately to this Beek");
+  editor->undo();require(m->getGenerationSet()==subset&&editor->selectedId()==subset,"Editor Undo restores both chosen set and selection");
+  editor->redo();require(m->getGenerationSet()==other&&editor->selectedId()==other,"Editor Redo restores the active set");
+  click(editor->defaultRow);require(editor->setAnnotation(other).find("Default")!=std::string::npos && editor->setAnnotation(subset).find("Default")==std::string::npos,"Dropdown marks only the default set");require(sets.defaultId==other,"Default checkbox must select the default for future Beeks");
   beekapoo::Module next;require(next.getGenerationSet()==other,"Changed default must apply to the next created module");
-  editor->name->setText("B · wavetable + filter");
-  require(sets.find(other)->name==editor->name->text,"Rename must preserve stable set identity");
-  editor->undo();editor->step();require(editor->name->text=="B · wavetable","Undo must refresh the displayed name");
-  editor->redo();editor->step();require(editor->name->text=="B · wavetable + filter","Redo must restore the displayed name");
+  editor->renameSet("B · wavetable + filter");
+  require(sets.find(other)->name==editor->current()->name,"Rename must preserve stable set identity");
+  editor->undo();editor->step();require(editor->current()->name=="B · wavetable","Undo must refresh the displayed name");
+  editor->redo();editor->step();require(editor->current()->name=="B · wavetable + filter","Redo must restore the displayed name");
   editor->change([&]{editor->current()->modules.insert({"NotInstalled","MissingModel"});});editor->step();
   auto* missing=editor->findCard({"NotInstalled","MissingModel"});require(missing&&!missing->preview,"Unavailable models remain editable placeholders");
   editor->undo();editor->step();isolation();
   auto sceneBox=APP->scene->box;
-  APP->scene->box.size=Vec(480,360);editor->step();
-  require(editor->zoom->box.pos.x>=0 && editor->zoom->box.pos.y>=0 && editor->zoom->box.getRight()<=480 && editor->zoom->box.getBottom()<=360,"Set editor must fit a small Rack window");
+  for (Vec size : {Vec(480,360), Vec(1440,900), Vec(900,1200)}) {
+    APP->scene->box.size=size;editor->step();
+    require(std::abs(editor->zoom->box.pos.x-12)<.01f &&
+                std::abs(editor->zoom->box.pos.y-12)<.01f &&
+                std::abs(size.x-editor->zoom->box.getRight()-12)<.01f &&
+                std::abs(size.y-editor->zoom->box.getBottom()-12)<.01f,
+            "Set editor must fill the window with equal 12-pixel margins on every side");
+    checkFit();
+  }
   APP->scene->box=sceneBox;
   editor->choose("default");editor->search->setText("");editor->step();
   auto standard=editor->current()->modules;auto undoCount=editor->editCursor;
   clickCard(pickerFor({"Fundamental","Delay"}));
   clickCard(editor->findCard({"Fundamental","VCO"}));
-  editor->addModel({"Fundamental","VCO2"});editor->deleteSet();editor->name->setText("Changed");
+  editor->addModel({"Fundamental","VCO2"});editor->deleteSet();editor->renameSet("Changed");
   require(editor->current()->modules==standard&&editor->current()->name=="Default"&&editor->editCursor==undoCount,"Default rejects adding, removing, renaming and deleting without pushing undo entries");
-  require(!editor->name->visible&&!editor->deleteSetButton->visible,"Read-only set must not present rename/delete controls");
-  editor->chooseSet(true);editor->step();require(!editor->readOnly()&&editor->current()->modules==standard,"Duplicate Default makes an editable copy");
+  require(!editor->renameSetButton->enabled()&&!editor->deleteSetButton->enabled(),"Read-only set disables rename/delete without moving toolbar actions");
+  editor->chooseSet(true,"Default copy");auto copyId=editor->selectedId();editor->step();require(m->getGenerationSet()==copyId,"Duplicate selects the new copy for this Beek");require(!editor->readOnly()&&editor->current()->modules==standard,"Duplicate Default makes an editable copy");
   clickCard(editor->findCard({"Fundamental","VCO"}));require(editor->current()->modules.size()==standard.size()-1,"Duplicate membership is editable");
   editor->undo();editor->step();require(editor->current()->modules==standard,"Undo restores editable duplicate membership");
   require(sets.find("default")->modules==standard,"Editing a copy must leave Default intact");
@@ -209,6 +215,14 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   require(editor->hint.find("No available")==std::string::npos,"Switching sets must clear stale generation errors");
   editor->fitRack();
   checkFit();
+  const float fitScale=editor->rackScale;
+  editor->zoomInButton->action();editor->step();
+  require(std::abs(editor->rackScale-fitScale*1.25f)<.001f,"Zoom in must enlarge module previews");
+  for(auto* c:editor->cards)require(c->box.getRight()*editor->rackScale<=editor->rackZoom->box.size.x+.1f && c->box.getBottom()*editor->rackScale<=editor->rackZoom->box.size.y+.1f,"Zoomed previews must remain reachable by scrolling");
+  editor->zoomOutButton->action();editor->step();
+  require(std::abs(editor->rackScale-fitScale)<.001f,"Zoom out must reverse zoom in");
+  editor->zoomInButton->action();editor->zoomFitButton->action();editor->step();checkFit();isolation();
+  require(editor->rackZoomFactor==1.f && std::abs(editor->rackScale-fitScale)<.001f,"Fit must restore automatic sizing without editing the module set");
   require(editor->panel->box.size.y>=900,"Editor must provide a taller collection area");
   require(editor->buttons.front()->text=="Done"&&editor->buttons.front()->box.pos.x==16,"Done belongs at the top left");
   struct DrawProbe : widget::Widget {
@@ -218,13 +232,26 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   };
   auto* drawProbe=new DrawProbe;drawProbe->box.size=Vec(10,10);editor->cards.front()->preview->addChild(drawProbe);
   // A fresh capture of the complete browser previews, including display layers.
+  APP->scene->box.size=Vec(1440,900);
   editor->step();
+  auto* editorParent=editor->parent;editorParent->removeChild(editor);
+  capture(editor,output+"/module-sets-window.png",1,false);
+  editorParent->addChild(editor);
+  editor->showSetMenu();
+  auto* dropdown = dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
+  require(dropdown && dropdown != editor, "Set selector opens a native dropdown");
+  dropdown->step();
+  capture(APP->scene,output+"/module-sets-dropdown.png",1,false);
+  APP->scene->removeChild(dropdown);delete dropdown;
   auto pos=editor->panel->box.pos;auto* panelParent=editor->panel->parent;panelParent->removeChild(editor->panel);editor->panel->box.pos=Vec();
   capture(editor->panel,output+"/module-sets.png",scale,false);editor->panel->box.pos=pos;panelParent->addChild(editor->panel);
   require(drawProbe->base>0&&drawProbe->light==drawProbe->base,"Browser display layer must render exactly once, not double-draw text or lights");
   // A larger collection must also fit, then render another set without changing the patch.
-  editor->chooseSet(false);
-  editor->name->setText("Oscillators + modulation");
+  editor->chooseSet(false, "Oscillators + modulation");
+  auto createdId=editor->selectedId();editor->undo();require(!sets.find(createdId)&&sets.find(m->getGenerationSet()),"Undo New removes the set and restores a valid active set");
+  editor->redo();require(editor->selectedId()==createdId&&m->getGenerationSet()==createdId,"Redo New restores and selects the same set");
+  editor->deleteSet();require(!sets.find(createdId)&&sets.find(m->getGenerationSet()),"Deleting the active set selects an existing fallback");
+  editor->undo();require(sets.find(createdId)&&m->getGenerationSet()==createdId,"Undo Delete restores the set and active choice together");
   for(const auto& slug:{"VCO","VCO2","LFO","Noise","ADSR","Delay","VCF","VCA","8vert","Mixer","SequentialSwitch1","SequentialSwitch2"}) {
     auto* model=plugin::getModel("Fundamental",slug);
     if(model&&generated::unavailableReason(model).empty())editor->addModel({"Fundamental",slug});
@@ -234,10 +261,12 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   pos=editor->panel->box.pos;panelParent->removeChild(editor->panel);editor->panel->box.pos=Vec();
   capture(editor->panel,output+"/module-sets-expanded.png",scale,false);editor->panel->box.pos=pos;panelParent->addChild(editor->panel);
   settings::preferDarkPanels=previousDark;
+  APP->scene->box=sceneBox;editor->step();
   editor->search->setText("VC");editor->step();require(!editor->models->container->children.empty(),"Search should retain matching module names");
   widget::EventContext context;widget::Widget::HoverKeyEvent key;key.context=&context;key.action=GLFW_PRESS;key.key=GLFW_KEY_ESCAPE;key.mods=0;key.pos=Vec();
   editor->onHoverKey(key);
   require(editor->closed&&owner->editSession,"Escape must close sets without exiting Subpatch editing");
+  auto finalChoice=m->getGenerationSet();APP->history->undo();require(m->getGenerationSet()==subset,"Closing the editor records the final choice as one Rack undo action");APP->history->redo();require(m->getGenerationSet()==finalChoice,"Rack Redo restores the final choice");
   editor->parent->removeChild(editor);delete editor;
   static_cast<beekapoo::RackEditSession*>(owner->editSession.get())->finish(true);
   rack->clear();APP->history->clear();

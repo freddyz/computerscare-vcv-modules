@@ -60,10 +60,7 @@ StepValues captureSequenceValues() {
 }
 json_t* sequenceJson() {
   auto* root = json_object();
-  auto* steps = json_array();
-  for (const auto& values : sequence.steps)
-    json_array_append_new(steps, stepValuesToJson(values));
-  json_object_set_new(root, "steps", steps);
+  saveSequenceSteps(root, sequence.steps);
   auto* m = getModule<Module>();
   json_object_set_new(root, "clockEnabled",
                       json_boolean(m && m->clockEnabled.load()));

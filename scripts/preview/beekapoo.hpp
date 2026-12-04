@@ -79,6 +79,7 @@ inline void routeBeekInput(beekapoo::Beekapoo* owner, beekapoo::Beekapoo::Port& 
 #include "beekapoo-knobs.hpp"
 #include "beekapoo-buttons.hpp"
 #include "beekapoo-fonts.hpp"
+#include "beekapoo-serialization-fixtures.hpp"
 #include "beekapoo-files.hpp"
 #include "beekapoo-audio-import.hpp"
 #include "beekapoo-generator.hpp"
@@ -89,6 +90,7 @@ inline void routeBeekInput(beekapoo::Beekapoo* owner, beekapoo::Beekapoo::Port& 
 #include "beekapoo-compact.hpp"
 #include "beekapoo-panel-groups.hpp"
 #include "beekapoo-sequence.hpp"
+#include "beekapoo-serialization.hpp"
 #include "beekapoo-keyboard.hpp"
 #include "beekapoo-resize.hpp"
 #include "beekapoo-actions-tooltip.hpp"
@@ -312,6 +314,24 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   if(std::getenv("BEEKAPOO_REPRO_IMPORT")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_IMPORT_REVIEW")){testBeekImportReview(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_EDIT_PANEL")){testBeekGenerator(output,scale,add,require);return;}
+  if(std::getenv("BEEKAPOO_SERIALIZATION")) {
+    std::vector<std::string> failures;
+    auto run=[&](const char* name, const std::function<void()>& test) {
+      try { test(); }
+      catch(const std::exception& e) { failures.push_back(std::string(name)+": "+e.what()); }
+      rack->clear();APP->history->clear();
+    };
+    run("Serialization",[&]{testBeekSerialization(output,scale,add,require,gainModel,mapperModel);});
+    run("Files and assets",[&]{testBeekPatchFiles(output,scale,add,require,gainModel);});
+    run("Sequence",[&]{testBeekSequence(output,scale,add,require,gainModel);});
+    run("Routing and copy cables",[&]{testBeekGenerator(output,scale,add,require);});
+    if(!failures.empty()) {
+      std::string message="Serialization suite failures:";
+      for(const auto& failure:failures)message+="\n"+failure;
+      throw std::runtime_error(message);
+    }
+    return;
+  }
   if(std::getenv("BEEKAPOO_FILES")){testBeekPatchFiles(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_ACTIONS_TOOLTIP")){testBeekActionsTooltip(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_RESIZE")){testBeekResize(add,require,gainModel);return;}
@@ -328,7 +348,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   if(std::getenv("BEEKAPOO_COMPACT"))return;
   if(std::getenv("BEEKAPOO_CONTEXT_CHECKS"))return;
   if(std::getenv("BEEKAPOO_LABELS")){testBeekGenerator(output,scale,add,require);return;}
-  if(std::getenv("BEEKAPOO_HEADER_TITLE")||std::getenv("BEEKAPOO_CUSTOM_LABELS")||std::getenv("BEEKAPOO_DEFINITION_EXAMPLES")||std::getenv("BEEKAPOO_SEQUENCE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_STATE")||std::getenv("BEEKAPOO_SHARED_INPUTS")||std::getenv("BEEKAPOO_CABLE_STATE")||std::getenv("BEEKAPOO_MODULE_SETS")||std::getenv("BEEKAPOO_COPY_CABLES")||std::getenv("BEEKAPOO_SECTION_CONTROLS")||std::getenv("BEEKAPOO_REGENERATE")||std::getenv("BEEKAPOO_POLYPHONY")||std::getenv("BEEKAPOO_CHOMP")||std::getenv("BEEKAPOO_NAME_EDITOR")||std::getenv("BEEKAPOO_THEMES")||std::getenv("BEEKAPOO_TITLE_CASES")||std::getenv("BEEKAPOO_PARAM_BLOCKS")||std::getenv("BEEKAPOO_CONTROL_SPECTRUM")||std::getenv("BEEKAPOO_GENERATED_SPECTRUM")||std::getenv("BEEKAPOO_THREE_EXAMPLES")||std::getenv("BEEKAPOO_RECOVER_PATCH")){testBeekGenerator(output,scale,add,require);return;}
+  if(std::getenv("BEEKAPOO_EDIT_LIFECYCLE")||std::getenv("BEEKAPOO_HEADER_TITLE")||std::getenv("BEEKAPOO_CUSTOM_LABELS")||std::getenv("BEEKAPOO_DEFINITION_EXAMPLES")||std::getenv("BEEKAPOO_SEQUENCE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_STATE")||std::getenv("BEEKAPOO_SHARED_INPUTS")||std::getenv("BEEKAPOO_CABLE_STATE")||std::getenv("BEEKAPOO_MODULE_SETS")||std::getenv("BEEKAPOO_COPY_CABLES")||std::getenv("BEEKAPOO_SECTION_CONTROLS")||std::getenv("BEEKAPOO_REGENERATE")||std::getenv("BEEKAPOO_POLYPHONY")||std::getenv("BEEKAPOO_CHOMP")||std::getenv("BEEKAPOO_NAME_EDITOR")||std::getenv("BEEKAPOO_THEMES")||std::getenv("BEEKAPOO_TITLE_CASES")||std::getenv("BEEKAPOO_PARAM_BLOCKS")||std::getenv("BEEKAPOO_CONTROL_SPECTRUM")||std::getenv("BEEKAPOO_GENERATED_SPECTRUM")||std::getenv("BEEKAPOO_THREE_EXAMPLES")||std::getenv("BEEKAPOO_RECOVER_PATCH")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_PRINT_SPECTRUM")) {
     renderBeekapooPrintSpectrum(gainModel,output,scale);
     return;
@@ -2064,6 +2084,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     parent->addChild(panel);rack->clear();
   }
 
+  testBeekSerialization(output,scale,add,require,gainModel,mapperModel);
   testBeekCombine(add,require,gainModel);
   testBeekPatchFiles(output,scale,add,require,gainModel);
   testBeekGenerator(output,scale,add,require);

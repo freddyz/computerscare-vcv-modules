@@ -11,6 +11,21 @@ struct ModuleSetChoice : history::ModuleAction {
 };
 
 struct ModuleSetEditor : ui::MenuOverlay {
+  struct SetButton : ActionButton {
+    void draw(const DrawArgs& args) override {
+      textInset = 12;
+      ActionButton::draw(args);
+      auto* vg = args.vg;
+      float x = box.size.x - 12, y = box.size.y * .5f;
+      nvgBeginPath(vg);
+      nvgMoveTo(vg, x - 4, y - 2);
+      nvgLineTo(vg, x + 4, y - 2);
+      nvgLineTo(vg, x, y + 3);
+      nvgClosePath(vg);
+      nvgFillColor(vg, foregroundColor());
+      nvgFill(vg);
+    }
+  };
   struct Row : widget::OpaqueWidget {
     std::string label;
     bool checkbox = false, enabled = true, hovered = false;
@@ -116,7 +131,7 @@ struct ModuleSetEditor : ui::MenuOverlay {
   };
   struct Snapshot {
     std::vector<ModuleSet> sets;
-    std::string defaultId, viewed;
+    std::string defaultId, viewed, chosen;
   };
   struct Edit {
     Snapshot before, after;
@@ -127,9 +142,12 @@ struct ModuleSetEditor : ui::MenuOverlay {
   widget::ZoomWidget *zoom, *rackZoom;
   ui::ScrollWidget *models, *rackScroll;
   Canvas* canvas;
-  Field *name, *search;
+  Field* search;
   Row* defaultRow;
-  ActionButton* deleteSetButton = nullptr;
+  ActionButton *setButton = nullptr, *renameSetButton = nullptr,
+               *deleteSetButton = nullptr;
+  ActionButton *zoomOutButton = nullptr, *zoomInButton = nullptr,
+               *zoomFitButton = nullptr;
   std::vector<Card*> cards;
   std::vector<ActionButton*> buttons;
   std::vector<Edit> edits;
@@ -138,7 +156,8 @@ struct ModuleSetEditor : ui::MenuOverlay {
   bool favoritesOnly = false;
   int filterTag = -1;
   float rackScale = .65f;
-  std::string brand = "Fundamental", viewedId, displayedId;
+  float rackZoomFactor = 1.f;
+  std::string brand = "Fundamental", viewedId, displayedId, initialChoice;
   std::string hint = "Click a module on either side to include or remove it.";
 
   static void text(NVGcontext* vg, float x, float y, const std::string& value,
@@ -154,7 +173,7 @@ struct ModuleSetEditor : ui::MenuOverlay {
   }
   explicit ModuleSetEditor(Beekapoo* group) : owner(group) {
     previousFocus = APP->event->getSelectedWidget();
-    viewedId = group->getModule<Module>()->getGenerationSet();
+    viewedId = initialChoice = group->getModule<Module>()->getGenerationSet();
     bgColor = nvgRGBA(0, 0, 0, 170);
     panel = new Panel(this);
     panel->box.size = Vec(1100, 900);
@@ -162,8 +181,9 @@ struct ModuleSetEditor : ui::MenuOverlay {
     addChild(zoom);
     zoom->addChild(panel);
     auto button = [&](const std::string& title, Rect r,
-                      std::function<void()> action) {
-      auto* b = new ActionButton;
+                      std::function<void()> action, bool dropdown = false) {
+      auto* b = dropdown ? static_cast<ActionButton*>(new SetButton)
+                         : new ActionButton;
       b->text = title;
       b->textSize = 15;
       b->configure(r.size.x, r.size.y, 2, 1, .7f, unsigned(r.pos.x + 823));
@@ -174,75 +194,59 @@ struct ModuleSetEditor : ui::MenuOverlay {
       return b;
     };
     button("Done", Rect(Vec(16, 12), Vec(76, 30)), [this] { close(); });
-    auto* choose = button("", Rect(Vec(16, 51), Vec(258, 30)), [this] {
-      WeakPtr<ModuleSetEditor> self = this;
-      auto* menu = createMenu();
-      for (const auto& set : moduleSets().sets) {
-        auto id = set.id;
-        menu->addChild(createCheckMenuItem(
-            set.name, ModuleSets::isReadOnly(id) ? "read-only" : "",
-            [self, id] { return self && self->selectedId() == id; },
-            [self, id] {
-              if (self) self->choose(id);
-            }));
-      }
-    });
-    choose->caption = [this] {
+    setButton = button(
+        "", Rect(Vec(16, 51), Vec(300, 30)), [this] { showSetMenu(); }, true);
+    setButton->caption = [this] {
       auto* s = current();
-      return s ? s->name : "Missing set — choose a set";
-    };
-    button("New", Rect(Vec(284, 51), Vec(60, 30)),
-           [this] { chooseSet(false); });
-    button("Duplicate", Rect(Vec(352, 51), Vec(97, 30)),
-           [this] { chooseSet(true); });
-    deleteSetButton =
-        button("Delete set", Rect(Vec(457, 51), Vec(100, 30)), [this] {
-          if (readOnly()) return;
-          if (selectedId() == "fundamental") {
-            hint = "The Fundamental set can be edited, but not deleted.";
-            return;
-          }
-          WeakPtr<ModuleSetEditor> self = this;
-          auto* menu = createMenu();
-          menu->addChild(createMenuItem("Delete this saved set", "", [self] {
-            if (self) self->deleteSet();
-          }));
-        });
-    auto* use = button("Use this set", Rect(Vec(567, 51), Vec(126, 30)),
-                       [this] { useSelected(); });
-    use->pressed = [this] {
-      return owner &&
-             owner->getModule<Module>()->getGenerationSet() == selectedId();
-    };
-    use->caption = [this] {
-      return owner && owner->getModule<Module>()->getGenerationSet() ==
-                          selectedId()
-                 ? "Using this set"
-                 : "Use this set";
+      return s ? s->name : "Choose a set";
     };
     defaultRow = new Row;
     defaultRow->checkbox = true;
     defaultRow->label = "Default for new Beeks";
-    defaultRow->box = Rect(Vec(708, 51), Vec(376, 30));
+    defaultRow->box = Rect(Vec(328, 51), Vec(230, 30));
     defaultRow->selected = [this] {
       return selectedId() == moduleSets().defaultId;
     };
     defaultRow->action = [this] {
-      if (current())
+      if (current() && selectedId() != moduleSets().defaultId)
         change([&] { moduleSets().defaultId = selectedId(); }, false);
     };
     panel->addChild(defaultRow);
-    name = new Field;
-    name->box = Rect(Vec(16, 91), Vec(258, 28));
-    name->placeholder = "Set name";
-    name->changed = [this](const std::string& value) {
-      auto v = string::trim(value);
-      if (current() && !readOnly() && !v.empty() && current()->name != v)
-        change([&] { current()->name = v; }, false);
+    button("New…", Rect(Vec(570, 51), Vec(72, 30)),
+           [this] { promptName(false, false); });
+    button("Duplicate…", Rect(Vec(650, 51), Vec(110, 30)),
+           [this] { promptName(true, false); });
+    renameSetButton = button("Rename…", Rect(Vec(768, 51), Vec(96, 30)),
+                             [this] { promptName(false, true); });
+    renameSetButton->enabled = [this] { return current() && !readOnly(); };
+    deleteSetButton =
+        button("Delete…", Rect(Vec(872, 51), Vec(90, 30)), [this] {
+          if (!current() || readOnly() || selectedId() == "fundamental") return;
+          auto message = "Delete module set \"" + current()->name + "\"?";
+          if (osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK_CANCEL,
+                               message.c_str()))
+            deleteSet();
+        });
+    deleteSetButton->enabled = [this] {
+      return current() && !readOnly() && selectedId() != "fundamental";
     };
-    panel->addChild(name);
-    button("Undo", Rect(Vec(284, 91), Vec(76, 28)), [this] { undo(); });
-    button("Redo", Rect(Vec(370, 91), Vec(76, 28)), [this] { redo(); });
+    auto* undoButton =
+        button("Undo", Rect(Vec(16, 91), Vec(76, 28)), [this] { undo(); });
+    auto* redoButton =
+        button("Redo", Rect(Vec(102, 91), Vec(76, 28)), [this] { redo(); });
+    undoButton->enabled = [this] { return editCursor > 0; };
+    redoButton->enabled = [this] { return editCursor < edits.size(); };
+    zoomOutButton = button("−", Rect(Vec(670, 91), Vec(30, 28)),
+                           [this] { changeZoom(.8f); });
+    zoomInButton = button("+", Rect(Vec(706, 91), Vec(30, 28)),
+                          [this] { changeZoom(1.25f); });
+    zoomFitButton = button("Fit", Rect(Vec(742, 91), Vec(48, 28)), [this] {
+      rackZoomFactor = 1.f;
+      fitRack();
+    });
+    zoomOutButton->help = [] { return "Zoom out"; };
+    zoomInButton->help = [] { return "Zoom in"; };
+    zoomFitButton->help = [] { return "Fit all selected modules"; };
     search = new Field;
     search->box = Rect(Vec(16, 135), Vec(258, 29));
     search->placeholder = "Search modules, brands, tags";
@@ -332,7 +336,8 @@ struct ModuleSetEditor : ui::MenuOverlay {
   bool readOnly() const { return ModuleSets::isReadOnly(viewedId); }
   ModuleSet* current() { return moduleSets().find(viewedId); }
   Snapshot snapshot() {
-    return {moduleSets().sets, moduleSets().defaultId, viewedId};
+    return {moduleSets().sets, moduleSets().defaultId, viewedId,
+            owner ? owner->getModule<Module>()->getGenerationSet() : viewedId};
   }
   void record(Snapshot before) {
     edits.resize(editCursor);
@@ -352,6 +357,7 @@ struct ModuleSetEditor : ui::MenuOverlay {
     moduleSets().sets = state.sets;
     moduleSets().defaultId = state.defaultId;
     viewedId = state.viewed;
+    if (owner) owner->getModule<Module>()->setGenerationSet(state.chosen);
     displayedId.clear();
     moduleSets().save();
     rackDirty = true;
@@ -364,35 +370,80 @@ struct ModuleSetEditor : ui::MenuOverlay {
   }
   void choose(const std::string& id) {
     if (!moduleSets().find(id) || viewedId == id) return;
-    viewedId = id;
-    rackDirty = true;
+    change([&] {
+      viewedId = id;
+      applySelection();
+    });
     rackScroll->offset = Vec();
     hint = readOnly()
                ? "Default is read-only. Duplicate to customize."
                : "Click a module on either side to include or remove it.";
   }
-  void useSelected() {
+  void applySelection() {
     if (!owner || !current()) return;
-    auto* m = owner->getModule<Module>();
-    if (m->getGenerationSet() == viewedId) return;
-    auto* action = new ModuleSetChoice;
-    action->name = "choose Beekapoo module set";
-    action->moduleId = m->id;
-    action->before = m->getGenerationSet();
-    action->after = viewedId;
-    m->setGenerationSet(viewedId);
+    owner->getModule<Module>()->setGenerationSet(viewedId);
     owner->generationError.clear();
-    APP->history->push(action);
   }
-  void chooseSet(bool copy) {
-    change([&] { viewedId = moduleSets().add(copy, viewedId); });
+  void chooseSet(bool copy, const std::string& label = "") {
+    change([&] {
+      viewedId = moduleSets().add(copy, viewedId);
+      if (!string::trim(label).empty()) current()->name = string::trim(label);
+      applySelection();
+    });
     rackScroll->offset = Vec();
+  }
+  void renameSet(const std::string& label) {
+    auto value = string::trim(label);
+    if (!current() || readOnly() || value.empty() || value == current()->name)
+      return;
+    change([&] { current()->name = value; }, false);
+  }
+  void promptName(bool copy, bool rename) {
+    if (rename && (!current() || readOnly())) return;
+    auto initial = rename && current() ? current()->name
+                   : copy && current() ? current()->name + " copy"
+                                       : "New set";
+    char* answer = osdialog_prompt(OSDIALOG_INFO,
+                                   rename ? "Rename module set"
+                                   : copy ? "Duplicate module set"
+                                          : "New module set",
+                                   initial.c_str());
+    if (!answer) return;
+    std::string value = string::trim(answer);
+    std::free(answer);
+    if (value.empty()) return;
+    if (rename)
+      renameSet(value);
+    else
+      chooseSet(copy, value);
+  }
+  std::string setAnnotation(const std::string& id) const {
+    std::string result =
+        id == moduleSets().defaultId ? "Default " CHECKMARK_STRING : "";
+    if (ModuleSets::isReadOnly(id))
+      result += result.empty() ? "read-only" : " · read-only";
+    return result;
+  }
+  void showSetMenu() {
+    WeakPtr<ModuleSetEditor> self = this;
+    auto* menu = createMenu();
+    menu->box.pos = setButton->getAbsoluteOffset(Vec(0, setButton->box.size.y));
+    for (const auto& set : moduleSets().sets) {
+      auto id = set.id;
+      menu->addChild(createCheckMenuItem(
+          set.name, setAnnotation(id),
+          [self, id] { return self && self->selectedId() == id; },
+          [self, id] {
+            if (self) self->choose(id);
+          }));
+    }
   }
   void deleteSet() {
     if (readOnly() || viewedId == "fundamental") return;
     change([&] {
       moduleSets().remove(viewedId);
       viewedId = moduleSets().defaultId;
+      applySelection();
     });
   }
   Card* findCard(const ModuleKey& key) {
@@ -451,7 +502,7 @@ struct ModuleSetEditor : ui::MenuOverlay {
         bestWidth = width;
       }
     }
-    rackScale = std::max(.001f, bestScale);
+    rackScale = std::max(.001f, bestScale * rackZoomFactor);
     Vec size = rackScroll->box.size / rackScale;
     float x = 0, y = 0;
     for (auto* c : cards) {
@@ -461,11 +512,22 @@ struct ModuleSetEditor : ui::MenuOverlay {
       }
       c->box.pos = Vec(x, y);
       x += c->box.size.x;
+      size = size.max(c->box.getBottomRight() + Vec(8, 8));
     }
     canvas->box.size = size;
     rackZoom->setZoom(rackScale);
-    rackZoom->box.size = rackScroll->box.size;
+    rackZoom->box.size = size * rackScale;
     rackScroll->offset = Vec();
+  }
+  void changeZoom(float factor) {
+    const Vec center =
+        (rackScroll->offset + rackScroll->box.size * .5f) / rackScale;
+    rackZoomFactor = clamp(rackZoomFactor * factor, .25f, 4.f);
+    fitRack();
+    const Vec maximum = (rackZoom->box.size - rackScroll->box.size).max(Vec());
+    rackScroll->offset = (center * rackScale - rackScroll->box.size * .5f)
+                             .max(Vec())
+                             .min(maximum);
   }
   void rebuildRack() {
     for (auto* c : cards) {
@@ -528,12 +590,23 @@ struct ModuleSetEditor : ui::MenuOverlay {
   }
   bool textFocused() const {
     auto* w = APP->event->getSelectedWidget();
-    return w == name || w == search;
+    return w == search;
   }
   void close() {
     if (closed) return;
     closed = true;
-    if (owner) owner->moduleSetEditor = nullptr;
+    if (owner) {
+      auto* m = owner->getModule<Module>();
+      if (m->getGenerationSet() != initialChoice) {
+        auto* action = new ModuleSetChoice;
+        action->name = "choose Beekapoo module set";
+        action->moduleId = m->id;
+        action->before = initialChoice;
+        action->after = m->getGenerationSet();
+        APP->history->push(action);
+      }
+      owner->moduleSetEditor = nullptr;
+    }
     if (APP && APP->event) APP->event->setSelectedWidget(previousFocus.get());
     hide();
     requestDelete();
@@ -545,21 +618,22 @@ struct ModuleSetEditor : ui::MenuOverlay {
       return;
     }
     box = parent->box.zeroPos();
-    float scale = std::min(std::max(100.f, box.size.x - 24) / 1100.f,
-                           std::max(100.f, box.size.y - 24) / 900.f);
+    const Vec available = (box.size - Vec(24, 24)).max(Vec(100, 100));
+    float scale = std::min(available.x / 1100.f, available.y / 900.f);
+    const Vec size = (available / scale).max(Vec(1100, 900));
+    if (panel->box.size != size) {
+      panel->box.size = size;
+      models->box.size.y = size.y - models->box.pos.y - 54;
+      rackScroll->box.size = size - rackScroll->box.pos - Vec(16, 54);
+      fitRack();
+    }
     zoom->setZoom(scale);
     zoom->box = Rect((box.size - panel->box.size * scale) * .5f,
                      panel->box.size * scale);
     if (displayedId != viewedId) {
       displayedId = viewedId;
-      auto callback = name->changed;
-      name->changed = nullptr;
-      name->setText(current() ? current()->name : "");
-      name->changed = std::move(callback);
       rackDirty = true;
     }
-    name->visible = !readOnly();
-    deleteSetButton->visible = !readOnly();
     if (rackDirty) rebuildRack();
     if (dirty) rebuild();
     widget::Widget::step();
@@ -707,18 +781,17 @@ void ModuleSetEditor::Panel::draw(const DrawArgs& args) {
   ModuleSetEditor::text(vg, 300, 20, "Choose modules for new patches and Grow",
                         13);
   auto* set = editor->current();
-  if (editor->readOnly())
-    ModuleSetEditor::text(vg, 16, 99, "Read-only · Duplicate to customize", 12);
+
   ModuleSetEditor::text(
-      vg, 470, 98,
+      vg, 300, 98,
       string::f("%zu modules  ·  %d%%", set ? set->modules.size() : 0,
                 int(editor->rackScale * 100)),
       13);
   widget::OpaqueWidget::draw(args);
   nvgSave(vg);
-  nvgIntersectScissor(vg, 16, 858, box.size.x - 32, 36);
+  nvgIntersectScissor(vg, 16, box.size.y - 42, box.size.x - 32, 36);
   ModuleSetEditor::text(
-      vg, 16, 858,
+      vg, 16, box.size.y - 42,
       moduleSets().error.empty()
           ? (editor->readOnly()
                  ? "Default is read-only. Duplicate to customize."
@@ -726,8 +799,8 @@ void ModuleSetEditor::Panel::draw(const DrawArgs& args) {
           : moduleSets().error,
       13);
   ModuleSetEditor::text(
-      vg, 16, 879,
-      "Changes save automatically. Sets are shared; each Beek chooses its own. "
+      vg, 16, box.size.y - 21,
+      "Saved automatically. Choosing a set applies it to this Beek. "
       "  Undo: Mod+Z · Redo: Mod+Shift+Z · Close: Esc",
       11);
   nvgRestore(vg);

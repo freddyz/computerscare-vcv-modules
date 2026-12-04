@@ -47,6 +47,44 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
     require(found==2,"Both snapshot actions remain available in menu");
   };
   checkMenu(false);
+  auto singleSave = [&] {
+    owner->saveGroup();
+    auto* state = m->dataToJson();
+    auto* seq = json_object_get(json_object_get(state,"group"),"sequence");
+    require(json_is_object(seq)&&!json_object_get(seq,"steps"),
+            "Single-step module serialization omits the entire snapshot array");
+    auto* uiState = owner->sequenceJson();
+    require(!json_object_get(uiState,"steps"),"Single-step history/group serialization also omits snapshots");
+    json_decref(uiState);
+    require(json_array_size(json_object_get(json_object_get(state,"contents"),"modules"))==1,
+            "Portable contents are unchanged by single-step sequence compaction");
+    return state;
+  };
+  // Older files with one saved step still load; its stale values must not
+  // override the live module, and the next save drops the redundant bank.
+  auto* legacy = singleSave();
+  auto* legacySteps = json_array();
+  json_array_append_new(legacySteps,beekapoo::stepValuesToJson({{child->id,0,.12f}}));
+  json_object_set_new(json_object_get(json_object_get(legacy,"group"),"sequence"),"steps",legacySteps);
+  m->dataFromJson(legacy);owner->step();m->process({});json_decref(legacy);
+  require(child->params[0].getValue()==.5f&&owner->sequence.steps.size()==1,
+          "Legacy single-step snapshot does not change the live sound");
+  json_decref(singleSave());
+  // A full Rack save/load must reconstruct 1/1 from the actual child values.
+  m->clockEnabled=true;m->scanEnabled=true;m->clockedScan=true;
+  json_decref(singleSave());
+  auto singleOwnerId=m->id,singleChildId=child->id;
+  auto* singlePatch=APP->engine->toJson();rack->mergeJson(singlePatch);
+  rack->clear();APP->history->clear();APP->engine->fromJson(singlePatch);rack->fromJson(singlePatch);json_decref(singlePatch);
+  owner=dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(singleOwnerId));
+  require(owner,"Single-step patch restores Beek");owner->step();m=owner->getModule<Module>();
+  child=APP->engine->getModule(singleChildId);require(child,"Single-step patch restores child");
+  m->process({});
+  require(owner->sequence.steps.size()==1&&m->playingStep==0&&saved(0,0)==.5f&&child->params[0].getValue()==.5f,
+          "Omitted bank reconstructs one live step without changing parameters");
+  require(m->clockEnabled&&m->scanEnabled&&m->clockedScan,"Single-step saves retain transport settings");
+  m->clockEnabled=false;m->scanEnabled=false;m->clockedScan=false;
+  json_decref(singleSave());
   owner->appendSequenceStep();
   require(saved(0,0)==.5f&&saved(1,0)==.5f&&m->playingStep==1,
           "First capture starts sequencing from current sound, not stale initial values");
@@ -103,6 +141,8 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   auto values=beekapoo::stepValuesFromJson(json_array_get(json_object_get(data,"steps"),0));bool found=false;
   for(const auto& v:values)if(v.param==0)found=v.getValue()==.75f;
   require(found,"Patch saving preserves stored snapshot separately from live edits");
+  require(json_array_size(json_object_get(data,"steps"))==2,
+          "Multi-step saves retain every snapshot");
   // Loading a saved Beek must leave the native live values alone.
   m->dataFromJson(persisted);owner->step();json_decref(persisted);owner->refreshSequenceModified();
   require(child->params[0].getValue()==.66f&&saved(0,0)==.75f&&owner->sequenceModified,"Reload keeps live tweaks and saved snapshot distinct");
@@ -141,6 +181,7 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   select(1);float remaining=saved(0,0);owner->sequenceButtons[6]->action();
   auto* during=m->dataToJson();json_decref(during);m->process({});
   require(owner->sequence.steps.size()==1&&m->playingStep==0&&child->params[0].getValue()==remaining,"Delete active step recalls neighbour without overwriting it");
+  json_decref(singleSave());
   owner->sequenceButtons[6]->action();require(owner->sequence.steps.size()==1,"Last remaining step is retained");
   APP->history->undo();require(owner->sequence.steps.size()==2,"Delete step is undoable");
   owner->toggleRandomLock(child->id,0);owner->toggleRandomLock(child->id,6);

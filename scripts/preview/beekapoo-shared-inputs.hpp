@@ -102,7 +102,7 @@ void testBeekSharedInputs(const std::string& output, float scale, Add add, Requi
       auto merged=ownerId;APP->history->undo();ownerId=oldOwner;signals();APP->history->redo();ownerId=merged;signals();
     }
     // Native patch save/reload retains native proxy slots and all bridges.
-    auto* saved=APP->engine->toJson();rack->mergeJson(saved);rack->clear();APP->history->clear();APP->engine->fromJson(saved);rack->fromJson(saved);json_decref(saved);signals();
+    auto* saved=APP->engine->toJson();rack->mergeJson(saved);omitBeekContents(saved);rack->clear();APP->history->clear();APP->engine->fromJson(saved);rack->fromJson(saved);json_decref(saved);signals();
     auto sharedFile=output+"/shared-input-beek.vcv";owner->saveBeek(sharedFile);
     auto* imported=static_cast<Owner*>(add(modelBeekapooPreview,Vec(2300,0)));
     require(imported->loadBeek(sharedFile),"Save/Load Beek must retain shared mappings");

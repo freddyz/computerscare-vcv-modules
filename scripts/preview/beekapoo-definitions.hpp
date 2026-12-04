@@ -7,7 +7,7 @@ void testBeekDefinitions(Require require) {
   const auto& definitions = generated::definitions();
   require(std::count_if(definitions.begin(), definitions.end(), [](const beekapoo_definitions::Table::value_type& entry) {
     return entry.first.first == "Fundamental";
-  }) == 23, "Expected the deliberately limited Fundamental definitions");
+  }) == 24, "Expected the deliberately limited Fundamental definitions");
   require(!definitions.count({"Fundamental","Split"})&&!definitions.count({"Core","MIDIToCVInterface"}),"Uncertain and Core definitions must be omitted");
   for(const auto& entry:definitions) {
     if (entry.first.first != "Fundamental") continue;

@@ -73,6 +73,7 @@ inline void renderGeneratedBeekRow(beekapoo::Beekapoo* owner,const std::string& 
 #include "beekapoo-themes.hpp"
 #include "beekapoo-name-editor.hpp"
 #include "beekapoo-chomp.hpp"
+#include "beekapoo-edit-lifecycle.hpp"
 #include "beekapoo-polyphony.hpp"
 #include "beekapoo-regenerate.hpp"
 #include "beekapoo-exposure-state.hpp"
@@ -147,6 +148,12 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   if(std::getenv("BEEKAPOO_LABELS")){renderBeekLabels(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_EXPOSURE_PATCH")){testBeekSavedExposure(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_EXPOSURE_STATE")){testBeekExposureState(output,scale,add,require);return;}
+  if(std::getenv("BEEKAPOO_SERIALIZATION")) {
+    testBeekSharedInputs(output,scale,add,require);
+    testBeekCableState(output,scale,add,require);
+    testBeekCopyCables(output,scale,add,require);
+    return;
+  }
   if(std::getenv("BEEKAPOO_SHARED_INPUTS")){testBeekAllAudioInterfaces(output,scale,add,require,plugin::getModel("computerscare","demo-gain"));testBeekSharedInputs(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_CABLE_STATE")){testBeekCableState(output,scale,add,require);testBeekInputMinus(add,require);return;}
   if(std::getenv("BEEKAPOO_MODULE_SETS")){testBeekModuleSets(output,scale,add,require);return;}
@@ -154,6 +161,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   if(std::getenv("BEEKAPOO_SECTION_CONTROLS")){testBeekSectionControls(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_REGENERATE")){testBeekRegenerate(add,require);return;}
   if(std::getenv("BEEKAPOO_POLYPHONY")){renderBeekPolyphony(output,scale,add,require);return;}
+  if(std::getenv("BEEKAPOO_EDIT_LIFECYCLE")){testBeekEditLifecycle(add,require);return;}
   if(std::getenv("BEEKAPOO_CHOMP")){renderBeekChomp(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_NAME_EDITOR")){testBeekNameEditor(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_THEMES")){renderBeekThemes(output,scale,add,require);return;}
@@ -170,6 +178,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   testBeekExposureState(output,scale,add,require);
   renderBeekLabels(output,scale,add,require);
   testBeekRegenerate(add,require);
+  testBeekEditLifecycle(add,require);
   testBeekPlacement(output,scale,add,require);
   if(std::getenv("BEEKAPOO_RECOVER_PATCH")) return;
   if(std::getenv("BEEKAPOO_THREE_EXAMPLES")) {

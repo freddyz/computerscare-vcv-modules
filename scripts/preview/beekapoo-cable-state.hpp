@@ -50,7 +50,7 @@ void testBeekCableState(const std::string& output,float scale,Add add,Require re
   };
   auto settle=[&] {for(int i=0;i<3;++i)rack->step();APP->engine->stepBlock(256);checkBeekCablePresentation(require);};
   auto reload=[&] {
-    auto* saved=APP->engine->toJson();rack->mergeJson(saved);rack->clear();APP->history->clear();
+    auto* saved=APP->engine->toJson();rack->mergeJson(saved);omitBeekContents(saved);rack->clear();APP->history->clear();
     APP->engine->fromJson(saved);rack->fromJson(saved);json_decref(saved);settle();
   };
   auto gainInputs=[&] {

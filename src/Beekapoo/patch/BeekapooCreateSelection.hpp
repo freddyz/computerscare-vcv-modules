@@ -168,7 +168,13 @@ void Beekapoo::mergeSelection() {
   CableMutation mutation;
   auto* transaction = new TopologyHistory(module->id);
   transaction->name = "merge Beekapoos";
-  closeView();
+  // Leaving Edit must finish the packed transition before absorbing another
+  // owner. Merely detaching the editor leaves expanded originals in Rack and
+  // makes addSelection() preserve that unintended expanded state.
+  if (editSession)
+    groupAction(true, false, transaction);
+  else
+    closeView();
   for (auto id : owners)
     if (auto* other = dynamic_cast<Beekapoo*>(rack->getModule(id)))
       other->ejectAction(transaction, false);

@@ -434,10 +434,7 @@ struct Module : engine::Module {
       auto* snapshot = json_deep_copy(group);
       if (auto* sequence = json_object_get(snapshot, "sequence")) {
         auto bank = std::atomic_load(&sequenceBank);
-        auto* steps = json_array();
-        for (const auto& values : bank->steps)
-          json_array_append_new(steps, stepValuesToJson(values));
-        json_object_set_new(sequence, "steps", steps);
+        saveSequenceSteps(sequence, bank->steps);
         json_object_set_new(sequence, "playing",
                             json_integer(playingStep.load()));
       }
@@ -3467,7 +3464,7 @@ struct Beekapoo : app::ModuleWidget {
     if (plugs.input) plugs.input->visible = visible;
     if (plugs.output) plugs.output->visible = visible;
   }
-  void revealMembers(bool together) {
+  void revealMembers(bool together, bool selectMembers = false) {
     if (members.empty()) return;
     closeView();
     if (together) compactMembers();
@@ -3507,7 +3504,9 @@ struct Beekapoo : app::ModuleWidget {
           }
       } while (blocked);
     }
-    rack->deselectAll();
+    // Restoration and membership transitions temporarily reveal originals.
+    // They must not turn that implementation step into a user selection.
+    if (selectMembers) rack->deselectAll();
     for (auto* member : ordered) {
       auto* w = member->widget.get();
       auto* registered =
@@ -3519,7 +3518,7 @@ struct Beekapoo : app::ModuleWidget {
       registered->box.pos =
           together ? cursor + member->position - minimum : member->position;
       member->position = registered->box.pos;
-      rack->select(registered, true);
+      if (selectMembers) rack->select(registered, true);
     }
     expanded = true;
     syncInputCables(true);
@@ -3533,7 +3532,7 @@ struct Beekapoo : app::ModuleWidget {
     saveGroup();
   }
   void expand() {
-    if (!expanded) revealMembers(true);
+    if (!expanded) revealMembers(true, true);
   }
   void endAbstraction() {
     closeView();

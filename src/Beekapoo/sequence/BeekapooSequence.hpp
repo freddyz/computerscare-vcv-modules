@@ -41,6 +41,19 @@ inline json_t* stepValuesToJson(const StepValues& values) {
                           "param", v.param, "value", double(v.getValue())));
   return list;
 }
+inline void saveSequenceSteps(json_t* root,
+                              const std::vector<StepValues>& steps) {
+  // A single step is live mode. The native modules already save its values;
+  // loading an absent bank recreates the initial step from those modules.
+  if (steps.size() <= 1) {
+    json_object_del(root, "steps");
+    return;
+  }
+  auto* list = json_array();
+  for (const auto& values : steps)
+    json_array_append_new(list, stepValuesToJson(values));
+  json_object_set_new(root, "steps", list);
+}
 inline StepValues stepValuesFromJson(json_t* list) {
   StepValues values;
   std::map<std::pair<int64_t, int>, bool> seen;

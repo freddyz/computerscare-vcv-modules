@@ -177,6 +177,28 @@ clock/scan/manual recall, unified locks and legacy migration, MIDI protection,
 separate live/saved state on reload, delete/undo, duplicate isolation, clear-to-current,
 header step selection and control geometry. It renders light/dark panels.
 
+`BEEKAPOO_SERIALIZATION=1 scripts/preview-module.sh beekapoo --no-build --renderer glfw`
+runs the serialization migration regressions without changing the plugin's save
+behavior. Test-only fixtures strip embedded `contents` from native patch archives
+and autosave files, then exercise Rack's actual loading entry points. The suite
+also checks selected-Beek import, ordinary export, module assets, multi-step and
+single-step state, native duplication, clipboard copying, presets, selection
+files, mapper isolation, stacked self-patches, and undo/redo. Clipboard/preset
+tests delete the source and clear its undo history before restoring the copy.
+The previous clipboard text is restored when the test ends.
+
+Set `BEEKAPOO_REQUIRE_LEAN_SERIALIZATION=1` as well to assert the future writer
+contract: ordinary Rack serialization must contain no embedded `contents`.
+That assertion is deliberately expected to fail until the serializer changes;
+the normal suite tests compatibility with lean files and current portable
+commands. Failures in those commands are real regressions, not expected failures.
+The focused suite runs its remaining groups after a failure and exits nonzero.
+
+The focused suite and full Beek preview also run shared-input and cable-presentation
+tests with `contents` removed at reload, covering fan-out, overlapping routes,
+merges, signals, plug positions, and Eject. Focus these with
+`BEEKAPOO_SHARED_INPUTS=1` or `BEEKAPOO_CABLE_STATE=1` respectively.
+
 `BEEKAPOO_KEYBOARD=1 scripts/preview-module.sh beekapoo --no-build` checks native
 momentary/toggle key actions, button-bank release, transport, repeat suppression,
 text/browser/menu guards and mapping identity. It renders the actual shortcut

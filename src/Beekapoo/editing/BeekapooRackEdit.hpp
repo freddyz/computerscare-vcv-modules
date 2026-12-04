@@ -743,7 +743,13 @@ void RackEditHighlight::draw(const DrawArgs& args) {
 void Beekapoo::forgetEditedMembers(const std::set<int64_t>& removed) {
   auto* session = dynamic_cast<RackEditSession*>(editSession.get());
   if (!session) return;
-  for (auto id : removed) session->admitted.erase(id);
+  for (auto id : removed) {
+    session->admitted.erase(id);
+    // Chomp and Remove can both happen before adoptNewModules() observes a
+    // newly created module. Removal is an explicit membership decision, not
+    // another new-module event on the next frame.
+    session->known.insert(id);
+  }
   for (auto it = session->highlights.begin();
        it != session->highlights.end();) {
     auto* highlight = it->get();

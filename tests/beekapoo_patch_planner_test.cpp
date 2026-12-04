@@ -24,6 +24,25 @@ struct TestPlanner : beekapoo_patch::Planner {
 };
 int main() {
   {
+    const auto& process = portLibrary().at({"Fundamental", "Process"});
+    const std::vector<Spec> choices{library()[0], library()[3], process};
+    bool seen = false;
+    for (unsigned seed = 0; seed < 100; ++seed) {
+      TestPlanner planner(seed, choices);
+      auto graph = planner.make(4);
+      assert(!graph.modules.empty() && planner.validate(graph).empty());
+      for (size_t node = 0; node < graph.modules.size(); ++node) {
+        if (graph.modules[node] != 2) continue;
+        seen = true;
+        bool inputConnected = false;
+        for (const auto& cable : graph.cables)
+          inputConnected |= cable.to.node == int(node) && cable.to.port == 1;
+        assert(inputConnected);
+      }
+    }
+    assert(seen);
+  }
+  {
     // Every shipped definition can participate alongside ordinary sources.
     // This also exercises channel matching on processors outside Default.
     for (const auto& entry : portLibrary()) {
