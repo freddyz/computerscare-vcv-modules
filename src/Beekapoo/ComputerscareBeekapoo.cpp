@@ -127,6 +127,7 @@ struct SubpatchNativeRack;
 void installRackHooks();
 void disconnectBeekapooSelection();
 void duplicateBeekapooSelection(bool cables);
+void copyBeekapooSelection();
 history::ModuleChange* incomingGroupPreset(int64_t owner, json_t* root);
 void queueSubpatchDeletion(int64_t owner, const std::vector<int64_t>& members);
 // Temporarily lend the existing Rack's public containers to the subpatch UI.
@@ -178,7 +179,10 @@ struct Module : engine::Module {
     customPatchName = custom;
   }
   json_t* group = nullptr;
-  json_t* contents = nullptr;
+  // Incoming portable state lives only until the pending restore consumes it.
+  json_t* pendingContents = nullptr;
+  int portableSerializationDepth = 0;
+  bool restoreAsPreset = false;
   std::function<json_t*(bool)> captureContents;
   bool copyBoundary = false;
   json_t* copyContents = nullptr;  // borrowed only during a native copy command
@@ -408,15 +412,15 @@ struct Module : engine::Module {
 
   ~Module() override {
     json_decref(group);
-    json_decref(contents);
+    json_decref(pendingContents);
   }
   void saveGroup(json_t* next) {
     std::lock_guard<std::mutex> lock(stateMutex);
     json_decref(group);
     group = next;
     if (!group) {
-      json_decref(contents);
-      contents = nullptr;
+      json_decref(pendingContents);
+      pendingContents = nullptr;
     }
   }
   json_t* dataToJson() override {
@@ -432,7 +436,9 @@ struct Module : engine::Module {
                         json_string(generationSet.c_str()));
     if (group) {
       auto* snapshot = json_deep_copy(group);
-      if (auto* sequence = json_object_get(snapshot, "sequence")) {
+      if (auto* sequence = restorePending
+                               ? nullptr
+                               : json_object_get(snapshot, "sequence")) {
         auto bank = std::atomic_load(&sequenceBank);
         saveSequenceSteps(sequence, bank->steps);
         json_object_set_new(sequence, "playing",
@@ -440,19 +446,28 @@ struct Module : engine::Module {
       }
       json_object_set_new(root, "group", snapshot);
     }
-    auto* fresh = copyContents      ? json_incref(copyContents)
-                  : captureContents ? captureContents(copyBoundary)
-                                    : nullptr;
-    if (fresh)
-      json_object_set_new(root, "contents", fresh);
-    else if (group && contents &&
-             json_array_size(json_object_get(group, "members")) > 0)
-      json_object_set(root, "contents", contents);
+    // Ordinary Rack saves and history snapshots contain references only.
+    // Clipboard/preset/duplicate commands opt into a self-contained package.
+    // A native selection paste can serialize before its first widget step.
+    // Until that import creates its children, the incoming package is the only
+    // copy of their state. Preserve it across recovery, then consume it once.
+    bool incoming = restorePending && pendingContents &&
+                    (restoreAsPreset ||
+                     json_integer_value(json_object_get(group, "owner")) != id);
+    if (incoming || portableSerializationDepth > 0 || copyContents) {
+      auto* fresh = restorePending && pendingContents
+                        ? json_incref(pendingContents)
+                    : copyContents    ? json_incref(copyContents)
+                    : captureContents ? captureContents(copyBoundary)
+                                      : nullptr;
+      if (fresh) json_object_set_new(root, "contents", fresh);
+    }
     return root;
   }
   void dataFromJson(json_t* root) override {
     std::lock_guard<std::mutex> lock(stateMutex);
     freshDefault = false;
+    restoreAsPreset = portableSerializationDepth > 0;
     auto* panel = json_object_get(root, "showEditPanel");
     showEditPanel.store(!json_is_false(panel));
     restoringSequence.store(true, std::memory_order_release);
@@ -478,8 +493,8 @@ struct Module : engine::Module {
     panelWidth.store(std::isfinite(value) ? clamp(value, 45.f, 30000.f)
                                           : 180.f);
     group = json_deep_copy(json_object_get(root, "group"));
-    json_decref(contents);
-    contents = json_deep_copy(json_object_get(root, "contents"));
+    json_decref(pendingContents);
+    pendingContents = json_deep_copy(json_object_get(root, "contents"));
     restorePending = true;
   }
   json_t* takeRestore() {
@@ -487,9 +502,22 @@ struct Module : engine::Module {
     if (!restorePending) return nullptr;
     restorePending = false;
     auto* restored = group ? json_deep_copy(group) : json_object();
-    if (contents) json_object_set(restored, "contents", contents);
+    if (pendingContents) {
+      json_object_set_new(restored, "contents", pendingContents);
+      pendingContents = nullptr;
+    }
     return restored;
   }
+};
+// UI-command scope only; never inferred from timing, autosave, or onSave.
+struct PortableStateScope {
+  Module* module;
+  explicit PortableStateScope(Module* m) : module(m) {
+    ++module->portableSerializationDepth;
+  }
+  ~PortableStateScope() { --module->portableSerializationDepth; }
+  PortableStateScope(const PortableStateScope&) = delete;
+  PortableStateScope& operator=(const PortableStateScope&) = delete;
 };
 // Renaming should not serialize or rebuild the contained patch on undo.
 struct RenameHistory : history::Action {
@@ -1796,6 +1824,14 @@ struct Beekapoo : app::ModuleWidget {
     ModuleWidget::onButton(e);
   }
   void duplicateAction(bool cables);
+  json_t* portableJson();
+  void copyClipboard();
+  bool pasteJsonAction(json_t* root);
+  bool pasteClipboardAction();
+  void loadAction(std::string path);
+  void save(std::string path);
+  void wrapPresetMenu(ui::Menu* menu);
+  void finishPortableRestore();
   void disconnectPanelAction();
   void prepareContainedSave() {
     for (auto& member : members)
@@ -3258,6 +3294,7 @@ struct Beekapoo : app::ModuleWidget {
   int sequenceRestoreDepth = 0;
   void restore(json_t* root) {
     auto* restoring = getModule<Module>();
+    DEFER({ restoring->restoreAsPreset = false; });
     restoring->restoringSequence.store(true, std::memory_order_release);
     ++sequenceRestoreDepth;
     DEFER({
@@ -4157,6 +4194,21 @@ struct Beekapoo : app::ModuleWidget {
       return;
     }
     if ((e.action == GLFW_PRESS || e.action == GLFW_REPEAT) &&
+        (e.mods & RACK_MOD_MASK) == RACK_MOD_CTRL) {
+      if (e.key == GLFW_KEY_C) {
+        if (homeRack->isSelected(this))
+          copyBeekapooSelection();
+        else
+          copyClipboard();
+        e.consume(this);
+        return;
+      }
+      if (e.key == GLFW_KEY_V && pasteClipboardAction()) {
+        e.consume(this);
+        return;
+      }
+    }
+    if ((e.action == GLFW_PRESS || e.action == GLFW_REPEAT) &&
         e.key == GLFW_KEY_R && (e.mods & RACK_MOD_MASK) == RACK_MOD_CTRL) {
       parameterAction(1, true);
       e.consume(this);
@@ -4532,6 +4584,7 @@ struct Beekapoo : app::ModuleWidget {
   }
   void appendContextMenu(ui::Menu* menu) override {
     if (!module) return;
+    wrapPresetMenu(menu);
     // Keep Rack's item labels, shortcuts and order while routing group-aware
     // actions through Beekapoo.
     for (auto next = menu->children.begin(); next != menu->children.end();) {

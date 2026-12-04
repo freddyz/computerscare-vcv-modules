@@ -1,5 +1,5 @@
 #pragma once
-// Characterization tests before removing persistent portable contents.
+// Regression tests for reference-only saves and explicit portable commands.
 // Lean files are made by removing ONLY contents from native Rack saves;
 // portable operations use the actual user commands, with no injected payload.
 template<class Add, class Require>
@@ -64,6 +64,12 @@ void testBeekSerialization(const std::string& output, float scale, Add add,
     return owner;
   };
   auto verify = [&](Owner* owner, bool multiple) {
+    if (owner) {
+      auto* saved = owner->module->dataToJson();
+      require(!json_object_get(saved,"contents") && !owner->getModule<Module>()->pendingContents,
+              "Portable commands release their payload and do not affect later ordinary saves");
+      json_decref(saved);
+    }
     require(owner && owner->members.size() == 2,
             "Serialization restores exactly one voice and one mapper per Beek");
     engine::Module* voice = nullptr;
@@ -101,6 +107,11 @@ void testBeekSerialization(const std::string& output, float scale, Add add,
       if (cw->cable->outputModule == voice &&
           (cw->cable->inputModule == voice || cw->cable->inputModule == owner->module))
         ++selfCables;
+    if (selfCables != 2) {
+      std::fprintf(stderr,"Serialization self-patches: owner=%lld title=%s count=%d voice=%lld\n",(long long)owner->module->id,owner->getModule<Module>()->getPatchName().c_str(),selfCables,(long long)voice->id);
+      auto* debug=APP->engine->toJson();rack->mergeJson(debug);
+      json_dump_file(debug,(output+"/serialization-failure.json").c_str(),JSON_INDENT(2));json_decref(debug);
+    }
     require(selfCables == 2, "Both stacked self-patches survive serialization");
     APP->engine->stepBlock(64);
     for (int ch = 0; ch < 4; ++ch)
@@ -125,7 +136,7 @@ void testBeekSerialization(const std::string& output, float scale, Add add,
   const auto moduleIds = APP->engine->getModuleIds();
   const auto cableIds = APP->engine->getCableIds();
   auto* expected = APP->engine->toJson(); rack->mergeJson(expected);
-  if (std::getenv("BEEKAPOO_REQUIRE_LEAN_SERIALIZATION")) {
+  {
     auto* nodes = json_object_get(expected, "modules");
     for (size_t i = 0; i < json_array_size(nodes); ++i) {
       auto* node = json_array_get(nodes, i);
@@ -151,6 +162,8 @@ void testBeekSerialization(const std::string& output, float scale, Add add,
       require(json_equal(json_object_get(before, "params"), json_object_get(after, "params")),
               "Every native parameter survives lean patch restore, including unexposed controls");
       if (!beekapoo::isBeekPatchModule(before)) continue;
+      require(!json_object_get(json_object_get(after,"data"),"contents"),
+              "Ordinary saves never retain an incoming portable or legacy snapshot");
       auto* a = json_object_get(json_object_get(before, "data"), "group");
       auto* b = json_object_get(json_object_get(after, "data"), "group");
       for (const char* key : {"members", "parameters", "ports", "randomLocks", "customLabels", "sequence"})
@@ -164,6 +177,23 @@ void testBeekSerialization(const std::string& output, float scale, Add add,
   auto archive = output + "/serialization-lean.vcv";
   APP->patch->save(archive); omitBeekArchiveContents(archive);
   APP->patch->load(archive); verifyReload();
+  // Older files may contain stale duplicate values. Native child state wins,
+  // and the next ordinary save drops the old embedded snapshot completely.
+  auto* legacy = APP->engine->toJson(); rack->mergeJson(legacy);
+  auto* legacyNodes = json_object_get(legacy, "modules");
+  for (size_t i = 0; i < json_array_size(legacyNodes); ++i) {
+    auto* node = json_array_get(legacyNodes, i);
+    if (!beekapoo::isBeekPatchModule(node)) continue;
+    auto* owner = dynamic_cast<Owner*>(rack->getModule(json_integer_value(json_object_get(node,"id"))));
+    auto* portable = owner->portableJson();
+    auto* payload = json_object_get(json_object_get(portable,"data"),"contents");
+    auto* children = json_object_get(payload,"modules");
+    for (size_t j = 0; j < json_array_size(children); ++j)
+      json_object_set_new(json_array_get(json_object_get(json_array_get(children,j),"params"),0),"value",json_real(1.91));
+    json_object_set(json_object_get(node,"data"),"contents",payload);
+    json_decref(portable);
+  }
+  APP->patch->fromJson(legacy); json_decref(legacy); verifyReload();
   APP->patch->saveAutosave();
   auto autosave = system::join(APP->patch->autosavePath, "patch.json");
   auto* recovery = json_load_file(autosave.c_str(), 0, nullptr);
@@ -186,10 +216,84 @@ void testBeekSerialization(const std::string& output, float scale, Add add,
   require(rack->getModule(firstId) && rack->getModule(secondId), "Import leaves existing Beeks untouched");
   clear();
 
+  // Native selection paste/duplicate may create a widget before its first
+  // step. A recovery save at that boundary must not lose the incoming package.
+  auto* pendingSource = fixture("Pending copy", true);
+  pendingSource->duplicateAction(false);
+  auto* inFlight = APP->engine->toJson(); rack->mergeJson(inFlight);
+  APP->patch->fromJson(inFlight); json_decref(inFlight); settle();
+  require(owners().size() == 2 && APP->engine->getModuleIds().size() == 6,
+          "Recovery during an unfinished duplicate preserves both complete groups");
+  for (Owner* group : owners()) verify(group, true);
+  clear();
+  Owner* same = fixture("Same owner preset", true);
+  auto originalChild = same->members.front().id;
+  auto samePath = output + "/same-owner.vcvm";
+  same->save(samePath);
+  APP->engine->getModule(originalChild)->params[7].setValue(1.81f);
+  same->loadAction(samePath);
+  require(!same->getModule<Module>()->restorePending && !APP->engine->getModule(originalChild),
+          "Same-owner native preset commits its replacement before another save");
+  settle(); verify(same, true);
+  APP->history->undo(); settle();
+  require(APP->engine->getModule(originalChild) &&
+          APP->engine->getModule(originalChild)->params[7].getValue() == 1.81f,
+          "Same-owner native preset Undo restores the original live parameters");
+  APP->history->redo(); settle(); verify(same, true); clear();
+
+  // Exercise Rack's real lazily-built preset submenu, not only the public
+  // Beek command methods. Preset file actions call base ModuleWidget methods.
+  auto presetMenuAction = [&](Owner* owner, const std::string& label, char shortcut) {
+    owner->createContextMenu();
+    ui::MenuOverlay* overlay = nullptr;
+    for (auto* child : APP->scene->children)
+      if (auto* candidate = dynamic_cast<ui::MenuOverlay*>(child)) overlay = candidate;
+    require(overlay, "Native module menu opened");
+    bool invoked = false;
+    std::function<void(ui::Menu*, int)> visit = [&](ui::Menu* menu, int depth) {
+      for (auto* child : menu->children) {
+        auto* item = dynamic_cast<ui::MenuItem*>(child);
+        if (!item || invoked) continue;
+        bool matches = shortcut ? !item->rightText.empty() && item->rightText.back() == shortcut
+                                : item->text == label;
+        if (matches) {
+          widget::Widget::ActionEvent event; item->onAction(event); invoked = true;
+        } else if (depth < 3) {
+          std::unique_ptr<ui::Menu> nested(item->createChildMenu());
+          if (nested) visit(nested.get(), depth + 1);
+        }
+      }
+    };
+    for (auto* child : overlay->children)
+      if (auto* menu = dynamic_cast<ui::Menu*>(child)) visit(menu, 0);
+    APP->scene->removeChild(overlay); delete overlay;
+    require(invoked, "Native preset command found and invoked");
+  };
+  auto selectionMenuCopy = [&] {
+    ui::Menu menu; rack->appendSelectionContextMenu(&menu);
+    auto* hooks = findBeekRackHooks(); require(hooks, "Selection hooks installed");
+    hooks->wrapMenus(&menu);
+    int portableItems = 0; bool copied = false;
+    for (auto* child : menu.children)
+      if (auto* item = dynamic_cast<beekapoo::GroupPortableMenuItem*>(child)) {
+        ++portableItems;
+        if (!item->rightText.empty() && item->rightText.back() == 'C') {
+          widget::Widget::ActionEvent event; item->onAction(event); copied = true;
+        }
+      }
+    require(portableItems == 2 && copied, "Native selection Copy and Save are portable commands");
+  };
   // No test supplies contents to these operations. The source is deleted and
   // its history discarded before paste/load, so a cached live pointer cannot pass.
+  auto keyboard = [&](widget::Widget* target, int code) {
+    APP->event->setSelectedWidget(nullptr);
+    widget::EventContext context; widget::Widget::HoverKeyEvent event;
+    event.context = &context; event.key = code; event.action = GLFW_PRESS; event.mods = RACK_MOD_CTRL;
+    target->onHoverKey(event);
+    require(event.isConsumed(), "Portable keyboard command is handled before Rack's reference-only default");
+  };
   std::vector<std::string> failures;
-  for (int operation = 0; operation < 6; ++operation) {
+  for (int operation = 0; operation < 9; ++operation) {
     try {
     std::printf("Serialization portable command %d\n", operation); std::fflush(stdout);
     auto* source = fixture("Portable source", true);
@@ -201,20 +305,37 @@ void testBeekSerialization(const std::string& output, float scale, Add add,
       rack->deselectAll(); rack->select(source, true);
       beekapoo::duplicateBeekapooSelection(false);
     }
-    if (operation == 2) source->copyClipboard();
-    if (operation == 3) { rack->deselectAll(); rack->select(source, true); rack->copyClipboardSelection(); }
+    if (operation == 2) presetMenuAction(source, "", 'C');
+    if (operation == 7) { rack->deselectAll(); keyboard(source, GLFW_KEY_C); }
+    if (operation == 8) {
+      rack->deselectAll(); rack->select(source, true);
+      APP->event->setHoveredWidget(rack);
+      keyboard(findBeekRackHooks(), GLFW_KEY_C);
+      APP->event->setHoveredWidget(nullptr);
+    }
+    if (operation == 3) { rack->deselectAll(); rack->select(source, true); selectionMenuCopy(); }
     if (operation == 4) source->save(path);
-    if (operation == 5) { rack->deselectAll(); rack->select(source, true); rack->saveSelection(path); }
+    if (operation == 6) {
+      auto dir = system::join(source->model->getUserPresetDirectory(), "Serialization-regression");
+      system::createDirectories(dir);
+      path = system::join(dir, "Portable regression.vcvm");
+      source->save(path);
+    }
+    if (operation == 5) { rack->deselectAll(); rack->select(source, true); beekapoo::saveBeekapooSelection(path); }
     Owner* restored = nullptr;
     if (operation >= 2) {
       source->deleteGroupAction(); settle(); APP->history->clear();
       require(APP->engine->getModuleIds().empty() && APP->engine->getCableIds().empty(),
               "Copy/preset source and all children are gone before paste/load");
-      if (operation == 2 || operation == 4) {
+      if (operation == 2 || operation == 4 || operation == 6 || operation == 7) {
         restored = static_cast<Owner*>(add(modelBeekapooPreview, Vec(300, 0)));
         if (operation == 2) require(restored->pasteClipboardAction(), "Native module clipboard paste succeeds");
+        else if (operation == 7) keyboard(restored, GLFW_KEY_V);
+        else if (operation == 6) presetMenuAction(restored, "Portable regression", 0);
         else restored->loadAction(path);
-      } else if (operation == 3) rack->pasteClipboardAction();
+        require(!restored->getModule<Module>()->restorePending,
+                "Native preset/paste completes before returning, so an immediate save is safe");
+      } else if (operation == 3 || operation == 8) rack->pasteClipboardAction();
       else rack->loadSelection(path);
     }
     settle();
@@ -254,7 +375,7 @@ void testBeekSerialization(const std::string& output, float scale, Add add,
   auto* b = fixture("Two-copy B", true);
   const auto originals = ids(APP->engine->getModuleIds());
   rack->deselectAll(); rack->select(a, true); rack->select(b, true);
-  rack->copyClipboardSelection();
+  beekapoo::copyBeekapooSelection();
   beekapoo::deleteSelectionIncludingContents(); settle(); APP->history->clear();
   require(APP->engine->getModuleIds().empty(), "Delete both source Beeks before selection paste");
   rack->pasteClipboardAction(); settle();

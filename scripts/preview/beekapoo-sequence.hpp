@@ -56,8 +56,8 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
     auto* uiState = owner->sequenceJson();
     require(!json_object_get(uiState,"steps"),"Single-step history/group serialization also omits snapshots");
     json_decref(uiState);
-    require(json_array_size(json_object_get(json_object_get(state,"contents"),"modules"))==1,
-            "Portable contents are unchanged by single-step sequence compaction");
+    require(!json_object_get(state,"contents"),
+            "Ordinary single-step saves do not embed a second copy of child parameters");
     return state;
   };
   // Older files with one saved step still load; its stale values must not
@@ -188,7 +188,7 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   owner->saveGroup();auto* savedLocks=m->dataToJson();
   m->dataFromJson(savedLocks);owner->step();json_decref(savedLocks);
   require(owner->randomLocked(child->id,0)&&owner->randomLocked(child->id,6),"Unified locks survive reload");
-  rack->deselectAll();rack->select(owner,true);rack->cloneSelectionAction(false);beekapoo::Beekapoo* clone=nullptr;
+  rack->deselectAll();rack->select(owner,true);beekapoo::duplicateBeekapooSelection(false);beekapoo::Beekapoo* clone=nullptr;
   for(auto* w:rack->getModules())if(w!=owner)if(auto* b=dynamic_cast<beekapoo::Beekapoo*>(w))clone=b;
   require(clone,"Native clone created");clone->step();require(clone->randomLocks.size()==2,"Clone keeps unified locks");
   for(const auto& lock:clone->randomLocks)require(lock.first!=child->id,"Clone remaps locks");

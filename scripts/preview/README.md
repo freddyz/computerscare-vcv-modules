@@ -147,7 +147,8 @@ hidden bridge plugs, Undo/Redo and repair of old phantom connections.
 
 `BEEKAPOO_CONTEXT_CHECKS=1 scripts/preview-module.sh beekapoo --no-build`
 checks graphics cleanup and recreation for all exposed jack sizes, then tests
-window-before-scene shutdown with collapsed, expanded and editing subpatches.
+window-before-scene shutdown with collapsed, expanded and editing subpatches,
+including hovered and dragged resize handles on both sides.
 
 `BEEKAPOO_MODULE_SETS=1 scripts/preview-module.sh beekapoo --no-build` checks
 module-set persistence, per-Beek selection, defaults, restricted generation and
@@ -178,21 +179,14 @@ separate live/saved state on reload, delete/undo, duplicate isolation, clear-to-
 header step selection and control geometry. It renders light/dark panels.
 
 `BEEKAPOO_SERIALIZATION=1 scripts/preview-module.sh beekapoo --no-build --renderer glfw`
-runs the serialization migration regressions without changing the plugin's save
-behavior. Test-only fixtures strip embedded `contents` from native patch archives
-and autosave files, then exercise Rack's actual loading entry points. The suite
-also checks selected-Beek import, ordinary export, module assets, multi-step and
-single-step state, native duplication, clipboard copying, presets, selection
-files, mapper isolation, stacked self-patches, and undo/redo. Clipboard/preset
-tests delete the source and clear its undo history before restoring the copy.
-The previous clipboard text is restored when the test ends.
-
-Set `BEEKAPOO_REQUIRE_LEAN_SERIALIZATION=1` as well to assert the future writer
-contract: ordinary Rack serialization must contain no embedded `contents`.
-That assertion is deliberately expected to fail until the serializer changes;
-the normal suite tests compatibility with lean files and current portable
-commands. Failures in those commands are real regressions, not expected failures.
-The focused suite runs its remaining groups after a failure and exits nonzero.
+checks that ordinary patch saves and autosaves contain no embedded `contents`,
+while portable commands retain the complete Subpatch. It exercises native patch
+loading/recovery, old files with stale embedded snapshots, selected-Beek import,
+export and module assets, single/multiple sequence steps, clipboard and native
+preset menus, selection files, mapper isolation, self-patches, and undo/redo.
+Clipboard/preset tests delete the source and clear its undo history before
+restoring the copy. The previous clipboard text is restored when the test ends.
+The suite runs its remaining groups after a failure and exits nonzero.
 
 The focused suite and full Beek preview also run shared-input and cable-presentation
 tests with `contents` removed at reload, covering fan-out, overlapping routes,

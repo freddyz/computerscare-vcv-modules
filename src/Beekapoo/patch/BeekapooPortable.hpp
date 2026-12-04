@@ -1,5 +1,5 @@
 #pragma once
-// Capture only when Rack serializes the module, never on the audio/UI tick.
+// Capture only for an explicit portable command, never a patch save or UI tick.
 json_t* Beekapoo::portableContents(bool external) {
   if (members.empty()) return nullptr;
   auto* result = json_object();
@@ -103,11 +103,14 @@ history::ModuleChange* incomingGroupPreset(int64_t owner, json_t* root) {
     return nullptr;
   auto* candidate = dynamic_cast<history::ModuleChange*>(
       state->actions[state->actionIndex - 1]);
-  // Native preset paste strips the root module ID. Reset/randomize snapshots
-  // retain it. Already-handled presets use ContainedPresetHistory instead.
+  // Native Load serializes the destination again (with its ID), whereas
+  // Paste records the ID-stripped source. Both must join child history.
+  auto* m = dynamic_cast<Module*>(APP->engine->getModule(owner));
   if (!candidate || dynamic_cast<GroupHistory*>(candidate) ||
       candidate->moduleId != owner ||
-      json_object_get(candidate->newModuleJ, "id"))
+      (json_object_get(candidate->newModuleJ, "id") &&
+       json_integer_value(json_object_get(root, "owner")) == owner &&
+       !(m && m->restoreAsPreset)))
     return nullptr;
   auto* data = json_object_get(candidate->newModuleJ, "data");
   if (!json_equal(json_object_get(data, "contents"),
@@ -534,10 +537,31 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
                                 : outside->getOutput(end.port))
                        : nullptr;
       };
+      std::set<int64_t> reusedSelfPatches;
       for (const auto& boundary : boundaries) {
         auto* input = resolveBoundary(boundary.input, true);
         auto* output = resolveBoundary(boundary.output, false);
         if (!input || !output) continue;
+        // A recalled preset may already contain these same panel self-patches.
+        // Match one saved cable per existing cable, preserving stacked counts
+        // instead of doubling the signal on every recall.
+        bool restoredSelfPatch = false;
+        if (boundary.input.ordinal >= 0 && boundary.output.ordinal >= 0)
+          for (auto& wire : wires)
+            if (auto* cw = wire.get()) {
+              auto* c = cw->cable;
+              if (panelCableIds.count(c->id) &&
+                  !reusedSelfPatches.count(c->id) &&
+                  c->inputModule == input->module &&
+                  c->inputId == input->portId &&
+                  c->outputModule == output->module &&
+                  c->outputId == output->portId) {
+                reusedSelfPatches.insert(c->id);
+                restoredSelfPatch = true;
+                break;
+              }
+            }
+        if (restoredSelfPatch) continue;
         auto* cable = new engine::Cable;
         cable->inputModule = input->module;
         cable->inputId = input->portId;
@@ -624,6 +648,7 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
   }
 }
 #include "Beekapoo/patch/BeekapooCopy.hpp"
+#include "Beekapoo/patch/BeekapooPortableCommands.hpp"
 void Beekapoo::duplicateAction(bool cables) {
   if (!module) return;
   ScopedGroupCopyPolicy scope({this}, cables);

@@ -99,6 +99,18 @@ struct GroupDuplicateMenuItem : ui::MenuItem {
     delegate->onAction(e);
   }
 };
+struct GroupPortableMenuItem : ui::MenuItem {
+  std::unique_ptr<ui::MenuItem> original;
+  explicit GroupPortableMenuItem(ui::MenuItem* item) : original(item) {
+    text = item->text;
+    rightText = item->rightText;
+    disabled = item->disabled;
+  }
+  void onAction(const ActionEvent& e) override {
+    PortableSelectionScope scope;
+    original->onAction(e);
+  }
+};
 // Insert the contained removals in the same native delete action. Restoring
 // children and cables completes before the recreated container's next step.
 inline bool attachContainedRemoval(history::Action* action, int64_t owner,
@@ -228,6 +240,19 @@ struct BeekapooRackHooks : widget::Widget {
       }
       return;
     }
+    // Native Copy and Save selection need a portable package. Locate them
+    // in the verified native section, before replacing its final commands.
+    auto start = actual;
+    std::advance(start, -int(native.children.size()));
+    for (int index : {3, 5}) {
+      auto at = start;
+      std::advance(at, index);
+      if (auto* item = dynamic_cast<ui::MenuItem*>(*at)) {
+        auto* wrapper = new GroupPortableMenuItem(item);
+        menu->addChildAbove(wrapper, item);
+        menu->removeChild(item);
+      }
+    }
     // Rack's final three selection commands are Duplicate, Duplicate with
     // cables, and Delete. Do not recurse into arbitrary module submenus.
     auto end = actual;
@@ -276,17 +301,24 @@ struct BeekapooRackHooks : widget::Widget {
   void onHoverKey(const HoverKeyEvent& e) override {
     bool deleting = (e.key == GLFW_KEY_DELETE || e.key == GLFW_KEY_BACKSPACE) &&
                     !(e.mods & RACK_MOD_MASK);
+    bool copying =
+        e.key == GLFW_KEY_C && (e.mods & RACK_MOD_MASK) == RACK_MOD_CTRL;
     bool duplicating = e.key == GLFW_KEY_D && (e.mods & RACK_MOD_CTRL);
     bool disconnecting =
         e.key == GLFW_KEY_U && (e.mods & RACK_MOD_MASK) == RACK_MOD_CTRL;
     if (e.action != GLFW_PRESS ||
-        (!deleting && !duplicating && !disconnecting) ||
+        (!deleting && !duplicating && !disconnecting && !copying) ||
         APP->scene->browser->visible || !hasSelectedGroup())
       return;
     auto* hovered = APP->event->getHoveredWidget();
     if (!hovered || (!dynamic_cast<app::RackWidget*>(hovered) &&
                      !hovered->getAncestorOfType<app::RackWidget>()))
       return;
+    if (copying) {
+      copyBeekapooSelection();
+      e.consume(this);
+      return;
+    }
     if (deleting) {
       deleteSelectionIncludingContents();
       e.consume(this);

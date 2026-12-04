@@ -16,10 +16,8 @@ void testBeekHeaderTitle(const std::string& output,float scale,Add add,Require r
       auto* data=json_object_get(node,"data");
       savedName=json_string_value(json_object_get(data,"name"));
       savedWidth=json_number_value(json_object_get(data,"panelWidth"));
-      auto* group=json_deep_copy(json_object_get(data,"group"));
-      json_object_set(group,"contents",json_object_get(data,"contents"));
-      require(owner->importContents(group),"Import only contained modules, no outer audio device");
-      json_decref(group);found=true;break;
+      require(owner->loadBeek(file,json_integer_value(json_object_get(node,"id"))),"Import only contained modules, no outer audio device");
+      found=true;break;
     }
     require(found,"Saved patch must contain Beekapoo");
   } else require(owner->generateDefaultPatch(4),"Header fixture needs modules");

@@ -512,7 +512,7 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
     for(int tick=0;tick<3;++tick)rack->step();checkBeekCablePresentation(require);
   }
   rack->deselectAll();rack->select(second,true);
-  auto selection=output+"/shared-beek.vcvs";rack->saveSelection(selection);
+  auto selection=output+"/shared-beek.vcvs";beekapoo::saveBeekapooSelection(selection);
   require(receiver->loadBeek(selection) && receiver->members.size()==1,"Load Beek must accept native selections");
   require(receiver->loadBeek(selection,beekapoo::beekEntirePatch) && receiver->members.size()==1,"Entire patch must also load native selections with embedded Beek contents");
   // Damage file endpoints independently. Failure must retain the destination,

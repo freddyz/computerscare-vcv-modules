@@ -35,8 +35,7 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
       auto* saved=json_object_get(data,"group");if(!json_is_object(saved))continue;
       rack->clear();APP->history->clear();
       auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,RACK_OFFSET));
-      auto* root=json_deep_copy(saved);json_object_set(root,"contents",json_object_get(data,"contents"));
-      require(owner->importContents(root),"Saved Subpatch must import without its audio interface");json_decref(root);
+      require(owner->loadBeek(file,json_integer_value(json_object_get(item,"id"))),"Saved Subpatch must import without its audio interface");
       require(bounds(owner,false).size.y<=2*RACK_GRID_HEIGHT,"Broken saved rows must recover to a visible block");
       APP->scene->box.size=Vec(1200,740);APP->scene->rackScroll->box=Rect(Vec(0,30),Vec(1200,710));
       owner->requestedWidth=150;owner->layoutControls();owner->editSubpatch();centered(owner);

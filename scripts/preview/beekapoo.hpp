@@ -913,7 +913,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   host->closeView();
   // A copied/pasted container must not take ownership of the original group.
   auto* copy=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(645,0)));
-  json_t* state=host->module->dataToJson();copy->module->dataFromJson(state);json_decref(state);copy->step();
+  json_t* state=host->portableJson();copy->module->dataFromJson(json_object_get(state,"data"));json_decref(state);copy->step();
   require(copy->members.size()==2 && host->members.size()==2 && !a->visible,"Copied container must clone rather than steal its group");
   std::vector<int64_t> copiedIds;for(auto& member:copy->members){require(member.id!=aId && member.id!=bId,"Copied members must have new engine IDs");copiedIds.push_back(member.id);}
   require(copy->parameters.size()==host->parameters.size() && copy->ports.size()==host->ports.size(),"Copy must preserve mappings");
@@ -1155,7 +1155,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   require(cableIds().size()==realCableIds.size()+2,"With-cables duplicate must copy incoming and internal connections");
   APP->history->undo();require(APP->engine->getModuleIds().size()==initialModuleCount+1 && cableIds()==realCableIds,"With-cables duplicate undo must remove its complete wiring");
   // Rack's selection format contains the complete subpatch, not just live IDs.
-  rack->deselectAll();rack->select(realHost,true);auto* fragment=rack->selectionToJson();
+  rack->deselectAll();rack->select(realHost,true);auto* fragment=beekapoo::portableBeekapooSelection();
   require(json_object_get(json_object_get(json_array_get(json_object_get(fragment,"modules"),0),"data"),"contents"),"Saved selection must embed the Subpatch");
   rack->pasteJsonAction(fragment);json_decref(fragment);APP->event->setDraggedWidget(nullptr,GLFW_MOUSE_BUTTON_LEFT);
   cloned=nullptr;for(auto* w:rack->getModules())if(auto* candidate=dynamic_cast<beekapoo::Beekapoo*>(w))if(candidate!=realHost)cloned=candidate;
@@ -1775,7 +1775,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   require(reviewHost->members.size()==3 && !reviewHost->addSelectionButton->visible,"Add button must add the selection and then hide");
   APP->history->undo();reviewHost->step();
   require(reviewHost->members.size()==2 && rack->getModule(selectedExtraId)->visible,"Add button must preserve native group undo");
-  auto* preset=reviewHost->toJson();
+  auto* preset=reviewHost->portableJson();
   auto* presetTarget=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(600,0)));
   rack->deselectAll();rack->select(rack->getModule(selectedExtraId),true);presetTarget->step();
   require(presetTarget->addSelectionButton->visible,"An empty Beekapoo must offer adding selected modules");
@@ -1858,7 +1858,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   {
     auto* original=add(gainModel,Vec(0,0));auto originalId=original->module->id;
     auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(180,0)));
-    rack->select(original,true);owner->collapse();auto* saved=owner->toJson();
+    rack->select(original,true);owner->collapse();auto* saved=owner->portableJson();
     original->module->params[0].setValue(.19f);
     owner->pasteJsonAction(saved);owner->step();
     require(owner->members.size()==1 && owner->members[0].id!=originalId && !rack->getModule(originalId),"Same-instance preset recall must replace children instead of reusing live settings");

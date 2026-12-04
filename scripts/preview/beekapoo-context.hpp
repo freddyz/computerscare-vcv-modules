@@ -43,7 +43,7 @@ template<class Add,class Require>
 void testBeekGroupShutdown(Add add,Require require) {
   auto* rack=APP->scene->rack;
   auto* model=plugin::getModel("computerscare","demo-gain");
-  for(int mode=0;mode<3;++mode) {
+  for(int mode=0;mode<3;++mode) for(int interaction=0;interaction<5;++interaction) {
     rack->clear();APP->history->clear();
     auto* child=add(model,Vec());
     auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(240,0)));
@@ -59,6 +59,17 @@ void testBeekGroupShutdown(Add add,Require require) {
       widget::Widget::DrawArgs args;args.vg=vg;args.clipBox=Rect(Vec(),Vec(64,64));args.fb=nullptr;
       p.face->draw(args);nvgEndFrame(vg);
     }
+    // Keep native event references alive through teardown, just as when the
+    // user quits while hovering or dragging either edge of the module.
+    if(interaction) {
+      auto* handle=interaction%2 ? owner->leftHandle : owner->rightHandle;
+      APP->event->setHoveredWidget(handle);
+      require(APP->event->hoveredWidget==handle,"Resize handle must be hovered before shutdown");
+      if(interaction>=3) {
+        APP->event->setDraggedWidget(handle,GLFW_MOUSE_BUTTON_LEFT);
+        require(APP->event->draggedWidget==handle,"Resize handle must be dragged before shutdown");
+      }
+    }
     widget::Widget::ContextDestroyEvent destroyed;destroyed.vg=APP->window->vg;
     APP->scene->onContextDestroy(destroyed);
     {
@@ -70,8 +81,9 @@ void testBeekGroupShutdown(Add add,Require require) {
       rack->clear();
     }
     require(APP->engine->getModuleIds().empty(),"Quit must remove the owner and all Subpatch modules");
+    require(!APP->event->hoveredWidget && !APP->event->draggedWidget,"Quit must release hovered and dragged resize handles");
     widget::Widget::ContextCreateEvent created;created.vg=APP->window->vg;
     APP->scene->onContextCreate(created);
   }
-  std::puts("Beek shutdown: collapsed, expanded and active Edit sessions destroy cleanly after window shutdown");
+  std::puts("Beek shutdown: collapsed, expanded and active Edit sessions, with idle/hovered/dragged left and right handles, destroy cleanly after window shutdown");
 }

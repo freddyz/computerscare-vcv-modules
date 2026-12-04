@@ -50,6 +50,7 @@ struct ComputerscareResizeHandle : OpaqueWidget {
   }
   void onEnter(const event::Enter& e) override {
     OpaqueWidget::onEnter(e);
+    if (!APP || !APP->window || !APP->window->win) return;
     static GLFWcursor* resizeCursor = nullptr;
     if (!resizeCursor)
       resizeCursor = glfwCreateStandardCursor(GLFW_HRESIZE_CURSOR);
@@ -57,7 +58,7 @@ struct ComputerscareResizeHandle : OpaqueWidget {
   }
   void onLeave(const event::Leave& e) override {
     OpaqueWidget::onLeave(e);
-    glfwSetCursor(APP->window->win, nullptr);
+    resetCursor();
   }
   void onDragStart(const event::DragStart& e) override {
     if (e.button != GLFW_MOUSE_BUTTON_LEFT) return;
@@ -104,6 +105,13 @@ struct ComputerscareResizeHandle : OpaqueWidget {
 
   void onDragEnd(const event::DragEnd& e) override {
     OpaqueWidget::onDragEnd(e);
-    glfwSetCursor(APP->window->win, nullptr);
+    resetCursor();
+  }
+
+ private:
+  static void resetCursor() {
+    // Rack finalizes hovered/dragged widgets after destroying its window.
+    if (APP && APP->window && APP->window->win)
+      glfwSetCursor(APP->window->win, nullptr);
   }
 };
