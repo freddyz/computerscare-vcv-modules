@@ -60,19 +60,34 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
     m.process(args);
     for(int ch=0;ch<16;++ch) {
       cv.setVoltage(10,ch);m.process(args);
-      unsigned expected=ch<6?1u<<beekapoo::Module::polyAction(ch):0;
+      const unsigned masks[]={0,0,0,1,8,2,16,64,128,0,0,0,0,0,0,0};
+      unsigned expected=masks[ch];
       require(m.pendingActions.exchange(0)==expected,"Poly action channel must trigger only its assigned action");
       m.process(args);require(m.pendingActions.exchange(0)==0,"Held gate must not retrigger");
       cv.setVoltage(0,ch);m.process(args);
     }
-    for(int ch=0;ch<6;++ch)cv.setVoltage(10,ch);
+    for(int ch=3;ch<9;++ch)cv.setVoltage(10,ch);
     m.process(args);require(m.pendingActions.exchange(0)==219,"Simultaneous action channels must retain every trigger");
     cv.channels=0;m.process(args);require(m.pendingActions.exchange(0)==0,"Disconnected poly CV must not trigger stale voices");
-    cv.channels=1;m.process(args);
-    require(m.pendingActions.exchange(0)==1,"Mono CV must only wiggle exposed parameters, never broadcast to other actions");
+    cv.channels=1;cv.setVoltage(10,0);m.process(args);
+    require(m.pendingActions.exchange(0)==0,"Mono clock CV must never fire randomization or broadcast to other actions");
     cv.channels=0;m.process(args);
     m.inputs[1].setVoltage(10);m.process(args);
     require(m.pendingActions.exchange(0)==0,"Reserved input slots must not trigger actions");
+    for(int i=0;i<4;++i) {
+      int param=beekapoo::Module::settingParam(i);
+      m.params[param].setValue(.37f);
+      cv.channels=9+i;m.process(args);
+      require(m.actionSetting(param)==.37f,"Missing amount/probability lane uses its knob, even with stale voltage");
+      cv.channels=10+i;
+      for(float voltage:{-15.f,-5.f,-2.5f,0.f,2.5f,10.f,15.f}) {
+        cv.setVoltage(voltage,9+i);m.process(args);
+        require(m.actionSetting(param)==clamp(.37f+voltage/10.f,0.f,1.f),"Amount/probability CV adds to the knob, then clamps to 0–100 percent");
+        require(m.params[param].getValue()==.37f,"CV must not overwrite saved knob settings");
+      }
+    }
+    cv.channels=0;m.process(args);
+    for(int i=0;i<4;++i)require(m.actionSetting(beekapoo::Module::settingParam(i))==.37f,"Disconnect restores every knob setting");
   }
   {
     beekapoo::Module state;state.model=modelBeekapooPreview;

@@ -210,6 +210,37 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
   auto* previousState = preset ? json_incref(preset->oldModuleJ) : toJson();
   DEFER({ json_decref(previousState); });
   bool committing = false;
+  // A CableWidget takes ownership only after setCable() resolves both jacks.
+  // Keep engine registration guarded until then: missing widget ports must
+  // never leave an engine cable behind during rollback.
+  auto makeCable = [&](engine::Module* input, int in, engine::Module* output,
+                       int out) {
+    auto* inputWidget = homeRack->getModule(input->id);
+    auto* outputWidget = homeRack->getModule(output->id);
+    if (!inputWidget || !inputWidget->getInput(in))
+      throw Exception("No input jack %d on %s/%s", in,
+                      input->model->plugin->slug.c_str(),
+                      input->model->slug.c_str());
+    if (!outputWidget || !outputWidget->getOutput(out))
+      throw Exception("No output jack %d on %s/%s", out,
+                      output->model->plugin->slug.c_str(),
+                      output->model->slug.c_str());
+    auto cable = std::unique_ptr<engine::Cable>(new engine::Cable);
+    cable->inputModule = input;
+    cable->inputId = in;
+    cable->outputModule = output;
+    cable->outputId = out;
+    auto cw = std::unique_ptr<app::CableWidget>(new app::CableWidget);
+    APP->engine->addCable(cable.get());
+    try {
+      cw->setCable(cable.get());
+    } catch (...) {
+      APP->engine->removeCable(cable.get());
+      throw;
+    }
+    cable.release();  // cw now removes the engine cable on any later failure.
+    return cw;
+  };
   try {
     if (!json_is_array(list) || !json_array_size(list))
       throw Exception("No contained modules in preset");
@@ -401,20 +432,16 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
           in >= int(input->inputs.size()) || out >= int(output->outputs.size()))
         throw Exception("Invalid cable endpoint: input %lld:%d, output %lld:%d",
                         (long long)oldIn, in, (long long)oldOut, out);
-      auto* cable = new engine::Cable;
-      cable->inputModule = input;
-      cable->inputId = in;
-      cable->outputModule = output;
-      cable->outputId = out;
-      APP->engine->addCable(cable);
       if (input == module && in >= Module::inputBase &&
           in < Module::inputBase + Module::routeCapacity)
         ensureInputEndpoints(in - Module::inputBase);
-      auto* cw = new app::CableWidget;
-      cw->setCable(cable);
-      cw->fromJson(item);
-      homeRack->addCable(cw);
+      auto pending = makeCable(input, in, output, out);
+      pending->fromJson(item);
+      auto* cw = pending.get();
+      auto* cable = cw->cable;
       wires.push_back(cw);
+      homeRack->addCable(cw);
+      pending.release();
       cableIds[json_integer_value(json_object_get(item, "id"))] = cable->id;
       if (routedPort || json_is_true(json_object_get(item, "routed")))
         importedRouted.insert(cable->id);
@@ -562,16 +589,14 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
               }
             }
         if (restoredSelfPatch) continue;
-        auto* cable = new engine::Cable;
-        cable->inputModule = input->module;
-        cable->inputId = input->portId;
-        cable->outputModule = output->module;
-        cable->outputId = output->portId;
-        APP->engine->addCable(cable);
-        auto* cw = new app::CableWidget;
-        cw->setCable(cable);
+        auto pending = makeCable(input->module, input->portId, output->module,
+                                 output->portId);
+        auto* cw = pending.get();
+        auto* cable = cw->cable;
         cw->color = boundary.color;
+        wires.push_back(cw);
         homeRack->addCable(cw);
+        pending.release();
         panelCableIds.insert(cable->id);
         knownCableIds.insert(cable->id);
         auto* addition = new history::CableAdd;

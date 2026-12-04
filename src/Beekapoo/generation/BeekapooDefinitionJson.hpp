@@ -120,11 +120,11 @@ inline Table parse(json_t* root) {
   json_object_foreach(modules, slug, module) {
     std::string where = std::string(manufacturer) + "/" + slug;
     if (!*slug) fail(where, "empty module slug");
-    fields(
-        module,
-        {"description", "inputs", "outputs", "preferredOutputs", "parameters",
-         "initialData", "channels", "initialMasks", "randomGeneration"},
-        where);
+    fields(module,
+           {"description", "inputs", "outputs", "preferredOutputs",
+            "parameters", "initialData", "channels", "initialMasks",
+            "randomGeneration", "preferDifferentSources"},
+           where);
     Spec spec;
     spec.slug = slug;
     if (auto* randomGeneration = json_object_get(module, "randomGeneration")) {
@@ -136,6 +136,13 @@ inline Table parse(json_t* root) {
     auto* outputs = json_object_get(module, "outputs");
     auto ins = ids(inputs, where + "/inputs"),
          outs = ids(outputs, where + "/outputs");
+    for (const auto& group :
+         groups(json_object_get(module, "preferDifferentSources"), ins,
+                where + "/preferDifferentSources")) {
+      if (group.anyOf.size() < 2)
+        fail(where + "/preferDifferentSources", "expected at least two inputs");
+      spec.preferDifferentSources.push_back(group.anyOf);
+    }
     std::set<int> required;
     const char* key;
     json_t* rule;
@@ -158,8 +165,10 @@ inline Table parse(json_t* root) {
              where + "/outputs/" + key);
       auto requirements = groups(json_object_get(rule, "requiresInputs"), ins,
                                  where + "/outputs/" + key);
+      // Reserve mandatory jacks, not every member of an OR group. An unused
+      // alternative (e.g. mixer CV1 when IN2 is wired) can still be exposed.
       for (const auto& group : requirements)
-        required.insert(group.anyOf.begin(), group.anyOf.end());
+        if (group.anyOf.size() == 1) required.insert(group.anyOf.front());
       spec.outputs.push_back(
           {id(key, where), requirements,
            priorities.count(id(key, where)) ? 1 : 0,

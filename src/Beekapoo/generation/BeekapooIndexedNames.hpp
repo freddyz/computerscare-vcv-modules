@@ -11,6 +11,9 @@
 namespace beekapoo_names {
 struct NamePart {
   bool word = false;
+  bool choice = false;
+  std::vector<NamePart> children;
+  uint64_t limit = 0;
   std::string literal, alphabet;
   unsigned length = 0;
   uint64_t minimum = 0, maximum = 0;
@@ -39,6 +42,19 @@ inline uint64_t checkedProduct(uint64_t a, uint64_t b) {
   return a * b;
 }
 inline uint64_t partSize(const IndexedNames& config, const NamePart& part) {
+  if (!part.children.empty()) {
+    uint64_t size = part.choice ? 0 : 1;
+    for (const auto& child : part.children) {
+      uint64_t n = partSize(config, child);
+      if (part.choice) {
+        if (n > UINT64_MAX - size)
+          throw std::runtime_error("Naming choice overflow");
+        size += n;
+      } else
+        size = checkedProduct(size, n);
+    }
+    return part.limit ? std::min(size, part.limit) : size;
+  }
   if (part.word) return config.words.size();
   if (!part.values.empty()) return part.values.size();
   if (!part.alphabet.empty()) {
@@ -129,6 +145,49 @@ inline std::string mutateWord(const IndexedNames& config, std::string word,
                                  rule.replacements.size()]);
   return word;
 }
+// Nested templates use the same finite rank space as the outer format.
+inline std::string renderNamePart(const IndexedNames& config,
+                                  const NamePart& part, uint64_t digit,
+                                  uint64_t seed) {
+  if (!part.children.empty()) {
+    if (part.limit) {
+      auto unlimited = part;
+      unlimited.limit = 0;
+      uint64_t capacity = partSize(config, unlimited);
+      uint64_t stride =
+          beekapoo::mixIdentity(0x74656d706c617465ull, capacity) % capacity;
+      while (gcd(stride, capacity) != 1) stride = (stride + 1) % capacity;
+      digit = addModulo(multiplyModulo(digit, stride, capacity), capacity / 3,
+                        capacity);
+    }
+    std::string result;
+    for (size_t i = 0; i < part.children.size(); ++i) {
+      const auto& child = part.children[i];
+      uint64_t radix = partSize(config, child);
+      if (part.choice && digit >= radix) {
+        digit -= radix;
+        continue;
+      }
+      result += renderNamePart(config, child, digit % radix,
+                               beekapoo::mixIdentity(seed, i));
+      if (part.choice) break;
+      digit /= radix;
+    }
+    return result;
+  }
+  if (part.word) return mutateWord(config, config.words[digit], seed);
+  if (!part.values.empty()) return part.values[digit];
+  if (!part.alphabet.empty()) {
+    std::string letters(part.length, ' ');
+    for (size_t j = part.length; j > 0; --j) {
+      letters[j - 1] = part.alphabet[digit % part.alphabet.size()];
+      digit /= part.alphabet.size();
+    }
+    return letters;
+  }
+  if (part.number) return std::to_string(part.minimum + digit);
+  return part.literal;
+}
 inline std::string indexedNameAt(const IndexedNames& config, uint64_t index,
                                  uint64_t mutationStyle = 0) {
   if (!config.size || index >= config.size)
@@ -147,24 +206,10 @@ inline std::string indexedNameAt(const IndexedNames& config, uint64_t index,
       const auto& part = format.parts[i];
       uint64_t radix = partSize(config, part), digit = rank % radix;
       rank /= radix;
-      if (part.word)
-        result +=
-            mutateWord(config, config.words[digit],
-                       beekapoo::mixIdentity(
-                           original, beekapoo::mixIdentity(mutationStyle, i)));
-      else if (!part.values.empty())
-        result += part.values[digit];
-      else if (!part.alphabet.empty()) {
-        std::string letters(part.length, ' ');
-        for (size_t j = part.length; j > 0; --j) {
-          letters[j - 1] = part.alphabet[digit % part.alphabet.size()];
-          digit /= part.alphabet.size();
-        }
-        result += letters;
-      } else if (part.number)
-        result += std::to_string(part.minimum + digit);
-      else
-        result += part.literal;
+      result += renderNamePart(
+          config, part, digit,
+          beekapoo::mixIdentity(original,
+                                beekapoo::mixIdentity(mutationStyle, i)));
     }
     return result;
   }

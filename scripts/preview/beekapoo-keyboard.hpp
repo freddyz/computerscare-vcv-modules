@@ -53,7 +53,7 @@ void testBeekKeyboard(const std::string& output, float scale, Add add, Require r
       auto* button=owner->actionButtons[actionIds[channel]];
       for(const auto& binding:beekapoo::keyBindings())if(binding.key==keys[channel]&&binding.mods==0)
         require(owner->shortcutButton(binding.action)==button,"Each Q/W/R/T key must address its matching CV action");
-      require(button->help().find("Actions CV ch "+std::to_string(channel+1))!=std::string::npos,"Button tooltip must report the matching channel");
+      require(button->help().find("Actions CV ch "+std::to_string(Module::FIRST_ACTION_CHANNEL+channel+1))!=std::string::npos,"Button tooltip must report the matching channel");
       if(!button->visible)continue;
       require(button->box.pos.y>previousY||(button->box.pos.y==previousY&&button->box.pos.x>previousX),"Visible action buttons must retain Q/W/R/T reading order at every width");
       previousX=button->box.pos.x;previousY=button->box.pos.y;
@@ -63,9 +63,10 @@ void testBeekKeyboard(const std::string& output, float scale, Add add, Require r
   auto before = owner->sequence.steps.size();
   key(GLFW_KEY_N);key(GLFW_KEY_N, GLFW_REPEAT);key(GLFW_KEY_N, GLFW_RELEASE);
   require(owner->sequence.steps.size()==before+1, "Save new Sequence Step fires once per key press");
-  key(GLFW_KEY_SPACE);require(m->clockEnabled.load(), "Space enables clock");
-  key(GLFW_KEY_SPACE,GLFW_REPEAT);require(m->clockEnabled.load(), "Space repeat does not toggle");
+  require(m->clockEnabled.load(), "New Beek starts with Clock enabled");
   key(GLFW_KEY_SPACE);require(!m->clockEnabled.load(), "Space disables clock");
+  key(GLFW_KEY_SPACE,GLFW_REPEAT);require(!m->clockEnabled.load(), "Space repeat does not toggle");
+  key(GLFW_KEY_SPACE);require(m->clockEnabled.load(), "Space enables clock");
   key(GLFW_KEY_B);m->process({});require(m->playingStep==0, "B resets");
   key(GLFW_KEY_X);m->process({});require(m->playingStep==1, "X advances");
   key(GLFW_KEY_Z);m->process({});require(m->playingStep==0, "Z recalls previous step");
@@ -84,7 +85,7 @@ void testBeekKeyboard(const std::string& output, float scale, Add add, Require r
   key(GLFW_KEY_D,GLFW_PRESS,GLFW_MOD_SHIFT);require(owner->sequence.steps.size()==1,"Shift D keeps the final step");key(GLFW_KEY_N);
   auto* text = new ui::TextField;rack->addChild(text);APP->event->setSelectedWidget(text);
   before = owner->sequence.steps.size();key(GLFW_KEY_N);key(GLFW_KEY_SPACE);
-  require(owner->sequence.steps.size()==before&&!m->clockEnabled.load(), "Text entry does not trigger shortcuts");
+  require(owner->sequence.steps.size()==before&&m->clockEnabled.load(), "Text entry does not trigger shortcuts");
   APP->event->setSelectedWidget(nullptr);rack->removeChild(text);delete text;
   APP->scene->browser->visible=true;key(GLFW_KEY_N);require(owner->sequence.steps.size()==before, "Browser typing is ignored");APP->scene->browser->visible=false;
   auto* menu=createMenu();key(GLFW_KEY_N);require(owner->sequence.steps.size()==before, "Modal menu blocks shortcuts");auto* overlay=menu->parent;overlay->parent->removeChild(overlay);delete overlay;

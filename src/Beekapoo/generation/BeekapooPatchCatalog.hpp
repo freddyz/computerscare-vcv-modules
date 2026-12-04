@@ -97,6 +97,8 @@ struct Spec {
   bool explicitParameters = false;
   bool randomGeneration = true;
   std::vector<Channel> channels;
+  // Groups of inputs that prefer distinct source output jacks, when possible.
+  std::vector<std::vector<int>> preferDifferentSources;
   std::vector<DataMask> initialMasks;
   Spec(std::string slug = {}, std::vector<Control> inputs = {},
        std::vector<Output> outputs = {}, std::vector<Control> parameters = {},

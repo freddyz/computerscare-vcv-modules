@@ -24,6 +24,113 @@ struct TestPlanner : beekapoo_patch::Planner {
 };
 int main() {
   {
+    auto logic=portLibrary().at({"Fundamental","Logic"});
+    Spec source{"Source",{},{{0,{}},{1,{}}}};
+    std::vector<Spec> specs{source,logic};
+    Plan p;p.modules={0,1};p.outputs={{1,2}};
+    p.cables={{{0,0},{1,0}},{{0,0},{1,1}}};
+    auto original=p;
+    TestPlanner planner(42,specs);
+    planner.diversifyInputSources(p);
+    assert(planner.validate(p).empty());
+    assert((p.cables[0].from==Endpoint{0,0}));
+    assert((p.cables[1].from==Endpoint{0,1})); // Different jacks on one module count.
+    assert(p.outputs==original.outputs&&p.inputs==original.inputs&&p.parameters==original.parameters);
+    specs[0].outputs.pop_back();
+    TestPlanner limited(42,specs);p=original;
+    limited.diversifyInputSources(p);
+    assert(limited.validate(p).empty()&&p.cables[0].from==p.cables[1].from);
+    // An alternative whose prerequisite isn't connected must not be used.
+    specs[0].inputRules={{0}};
+    specs[0].outputs.push_back({1,{{{0}}}});
+    TestPlanner conditional(42,specs);p=original;
+    conditional.diversifyInputSources(p);
+    assert(conditional.validate(p).empty()&&p.cables[0].from==p.cables[1].from);
+  }
+  {
+    std::vector<Spec> specs{portLibrary().at({"Fundamental","VCMixer"})};
+    bool cv=false,signal=false;
+    for(unsigned seed=0;seed<1000;++seed) {
+      TestPlanner planner(seed,specs);auto p=planner.make(4);
+      assert(p.modules.size()==4&&planner.validate(p).empty());
+      for(int node=0;node<4;++node) {
+        std::map<int,Endpoint> inputs;
+        for(auto c:p.cables)if(c.to.node==node)inputs[c.to.port]=c.from;
+        assert(inputs.count(1)&&(inputs.count(5)||inputs.count(2)));
+        int second=inputs.count(5)?5:2;
+        assert(!(inputs[1]==inputs[second]));
+        cv|=second==5;signal|=second==2;
+      }
+    }
+    assert(cv&&signal);
+  }
+  {
+    // No source and no spare jacks: all four modules must form a real loop.
+    const std::vector<Spec> choices{{"Processor", {{0}}, {{0, {{{0}}}}}, {{0}}, {}, {{0}}}};
+    for(unsigned seed=0;seed<1000;++seed) {
+      TestPlanner planner(seed,choices);
+      auto p=planner.make(4);
+      assert(p.modules.size()==4 && p.cables.size()==4 && p.inputs.empty());
+      assert(!p.outputs.empty() && planner.validate(p).empty());
+      for(int i=0;i<4;++i) {
+        bool found=false;
+        for(auto c:p.cables)found|=c.from==Endpoint{(i+3)%4,0}&&c.to==Endpoint{i,0};
+        assert(found);
+      }
+      auto broken=p;broken.cables.pop_back();
+      assert(!planner.validate(broken).empty());
+    }
+    ExposureCounts exact{0,1,4};
+    assert(TestPlanner(1,choices).make(4,&exact).modules.size()==4);
+    exact.inputs=1;
+    assert(TestPlanner(1,choices).make(4,&exact).modules.empty());
+  }
+  {
+    const std::vector<Spec> processors{
+      portLibrary().at({"Fundamental","VCF"}),
+      portLibrary().at({"Fundamental","Delay"}),
+      portLibrary().at({"Fundamental","Process"}),
+      portLibrary().at({"Fundamental","Logic"}),
+      portLibrary().at({"Fundamental","Compare"})};
+    std::set<int> seen;
+    for(unsigned seed=0;seed<1000;++seed) {
+      TestPlanner planner(seed,processors);
+      auto p=planner.make(4);
+      assert(p.modules.size()==4 && planner.validate(p).empty());
+      seen.insert(p.modules.begin(),p.modules.end());
+      for(int node=0;node<4;++node) {
+        bool in=false,out=false;
+        for(auto c:p.cables){in|=c.to.node==node;out|=c.from.node==node;}
+        assert(in&&out);
+        if(p.modules[node]>=3) {
+          std::vector<Endpoint> sources;
+          for(auto c:p.cables)if(c.to.node==node)sources.push_back(c.from);
+          assert(sources.size()==2&&!(sources[0]==sources[1]));
+        }
+      }
+    }
+    assert(seen.size()==processors.size());
+    for(const char* slug:{"Logic","Compare"}) {
+      const std::vector<Spec> choices{portLibrary().at({"Fundamental",slug})};
+      TestPlanner planner(0,choices);
+      for(const auto& out:choices[0].outputs) {
+        assert(out.requirements.size()==2);
+        assert(out.requirements[0].anyOf==std::vector<int>{0});
+        assert(out.requirements[1].anyOf==std::vector<int>{1});
+        Plan p;p.modules={0,0};p.outputs={{0,out.port}};
+        p.cables={{{0,out.port},{1,0}},{{0,out.port},{1,1}},
+                  {{1,out.port},{0,0}},{{1,out.port},{0,1}}};
+        assert(planner.validate(p).empty());
+        for(size_t i=0;i<p.cables.size();++i) {
+          auto broken=p;broken.cables.erase(broken.cables.begin()+i);
+          assert(!planner.validate(broken).empty());
+        }
+      }
+      auto p=planner.make(4);
+      assert(p.modules.size()==4&&p.inputs.empty()&&planner.validate(p).empty());
+    }
+  }
+  {
     const auto& process = portLibrary().at({"Fundamental", "Process"});
     const std::vector<Spec> choices{library()[0], library()[3], process};
     bool seen = false;
@@ -390,7 +497,7 @@ int main() {
     auto p=planner.make();
     assert(planner.validate(p).empty());
     assert(p.modules.size()>=3 && p.modules.size()<=11);
-    assert(p.inputs.size()>=1 && p.inputs.size()<=3 && p.outputs.size()>=1 && p.outputs.size()<=3);
+    assert(p.inputs.size()<=3 && p.outputs.size()>=1 && p.outputs.size()<=3);
     exposedCounts.insert({int(p.inputs.size()),int(p.outputs.size())});
     counts.insert(int(p.modules.size()));
     for(auto e:p.inputs) destinations.insert(std::string(library()[p.modules[e.node]].slug)+":"+std::to_string(e.port));
@@ -406,6 +513,8 @@ int main() {
       if((type==0||type==1)&&e.port==5)assert(outputUsed(e.node,3));
       if(type==7&&e.port>0)assert(inputUsed(e.node,e.port));
     }
+    for(int node=0;node<int(p.modules.size());++node)
+      if(p.modules[node]==7)assert(outputUsed(node,0));
     auto checkInput=[&](Endpoint e) {
       auto type=p.modules[e.node];
       if((type==0||type==1)&&e.port==3)assert(outputUsed(e.node,3));
@@ -418,14 +527,23 @@ int main() {
     // an output cable and can have CV patched into it.
     for(size_t i=0;i<p.cables.size();++i) {
       auto c=p.cables[i]; bool required=false;
-      for(const auto& o:library()[p.modules[c.to.node]].outputs)
-        for(const auto& r:o.requirements)
-          required |= std::find(r.anyOf.begin(),r.anyOf.end(),c.to.port)!=r.anyOf.end();
+      for(const auto& o:library()[p.modules[c.to.node]].outputs) {
+        if(!outputUsed(c.to.node,o.port))continue;
+        for(const auto& r:o.requirements) {
+          bool contains=false,alternative=false;
+          for(int port:r.anyOf) {
+            contains|=port==c.to.port;
+            alternative|=port!=c.to.port&&inputUsed(c.to.node,port);
+          }
+          required|=contains&&!alternative;
+        }
+      }
       if(required) { auto broken=p;broken.cables.erase(broken.cables.begin()+i);assert(!planner.validate(broken).empty()); }
     }
   }
-  assert(exposedCounts.size()==9);
-  assert(counts.size()==9 && destinations.size()>15 && mixerOutputs==std::set<int>{0} && mixerChannels==std::set<int>{1});
+  for(int inputs=1;inputs<=3;++inputs)for(int outputs=1;outputs<=3;++outputs)
+    assert(exposedCounts.count({inputs,outputs}));
+  assert(counts.size()==9 && destinations.size()>15 && mixerOutputs.count(0)&&std::all_of(mixerOutputs.begin(),mixerOutputs.end(),[](int id){return id>=0&&id<=2;}) && mixerChannels==std::set<int>({1,2}));
   // Formerly filtered inputs must be reachable in generated patches too.
   for (const auto* port : {"VCO:2", "VCF:2", "Delay:1", "Delay:3", "Delay:5", "ADSR:5"})
     assert(destinations.count(port));
@@ -436,10 +554,12 @@ int main() {
   mixer.cables={{{0,0},{1,2}}};assert(!planner.validate(mixer).empty()); // Skip-first-channel rejected.
   planner.orderChannels(mixer);assert(planner.validate(mixer).empty());
   assert(mixer.outputs[0].port==1&&mixer.cables[0].to.port==1);
-  mixer.outputs={{1,0}};assert(planner.validate(mixer).empty());
-  mixer.parameters={{1,2}};assert(!planner.validate(mixer).empty());
+  mixer.outputs={{1,0}};assert(!planner.validate(mixer).empty()); // IN1 alone is insufficient for MIX.
+  mixer.cables.push_back({{0,1},{1,5}});assert(planner.validate(mixer).empty()); // IN1 + CV1.
+  mixer.cables.back().to.port=2;assert(planner.validate(mixer).empty()); // IN1 + IN2.
+  mixer.parameters={{1,3}};assert(!planner.validate(mixer).empty());
   mixer.parameters={{1,1}};assert(planner.validate(mixer).empty());
-  mixer.inputs={{1,6}};assert(!planner.validate(mixer).empty());
+  mixer.inputs={{1,7}};assert(!planner.validate(mixer).empty());
   mixer.inputs={{1,5}};assert(planner.validate(mixer).empty());
   for(const char* slug:{"8vert","Mutes","Pulses","SHASR","Mixer","VCMixer"}) {
     std::vector<Spec> specs{library()[0],portLibrary().at({"Fundamental",slug})};

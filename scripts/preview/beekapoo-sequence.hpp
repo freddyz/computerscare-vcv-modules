@@ -12,7 +12,10 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   auto* m=owner->getModule<Module>();
   auto saved=[&](int step,int param){for(const auto& v:owner->sequence.steps.at(step))if(v.param==param)return v.getValue();return -99.f;};
   auto select=[&](int step){owner->selectSequenceStep(step);m->process({});};
-  require(owner->sequence.steps.size()==1&&!m->clockEnabled&&!m->scanEnabled,"One initial step, Clock/Scan Off");
+  require(owner->sequence.steps.size()==1&&m->clockEnabled&&!m->scanEnabled,"One initial step, Clock On and Scan Off");
+  m->clockEnabled=false;
+  auto* clockOff=owner->sequenceJson();m->clockEnabled=true;owner->loadSequence(clockOff);json_decref(clockOff);
+  require(!m->clockEnabled,"Reload must preserve an explicitly disabled clock");
   require(saved(0,1)==-99,"Momentaries excluded");
   for (int index : {1, 2, 4, 5, 6}) {
     require(!owner->sequenceButtons[index]->isEnabled(), "Single-step transport action must be disabled");
@@ -122,7 +125,7 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   require(m->playingStep==1&&saved(0,0)==.75f,"Scan preserves departing snapshot");
   m->clockedScan=true;m->inputs[Module::ACTIONS_INPUT].setVoltage(0,Module::SCAN_CHANNEL);m->process({});
   require(m->playingStep==1,"Clocked Scan waits");pulse(Module::CLOCK_CHANNEL);require(m->playingStep==0,"Clocked Scan recalls on pulse");
-  m->clockedScan=false;m->inputs[Module::ACTIONS_INPUT].channels=8;
+  m->clockedScan=false;m->inputs[Module::ACTIONS_INPUT].channels=1;
   m->process({});require(m->playingStep==0,"Absent Scan channel cannot recall steps");
   m->clockEnabled=false;m->scanEnabled=false;m->inputs[Module::ACTIONS_INPUT].channels=0;
   owner->toggleRandomLock(child->id,0);child->params[0].setValue(.9f);select(1);
@@ -157,7 +160,7 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
     m->manualClocks=2;m->manualResets=1;m->requestedStep=0;m->pendingActions=1;
     m->dataFromJson(clockedSave);
     auto epoch=m->sequenceRecallEpoch.load();
-    m->inputs[Module::ACTIONS_INPUT].channels=7;
+    m->inputs[Module::ACTIONS_INPUT].channels=1;
     for(int sample=0;sample<128;++sample) {
       m->inputs[Module::ACTIONS_INPUT].setVoltage(sample%2?10.f:0.f,Module::CLOCK_CHANNEL);m->process({});
     }
@@ -278,15 +281,15 @@ void testBeekSavedSequence(const std::string& output,float scale,Require require
     auto* m=dynamic_cast<beekapoo::Module*>(APP->engine->getModule(id));require(m,"Restored sequence engine");
     std::vector<std::pair<engine::Param*,float>> live;
     for(auto childId:ids)if(childId!=id)for(auto& p:APP->engine->getModule(childId)->params)live.push_back({&p,p.getValue()});
-    m->inputs[beekapoo::Module::ACTIONS_INPUT].channels=7;
-    for(int sample=0;sample<256;++sample){m->inputs[beekapoo::Module::ACTIONS_INPUT].setVoltage(sample%2?10:0,6);m->process({});}
+    m->inputs[beekapoo::Module::ACTIONS_INPUT].channels=1;
+    for(int sample=0;sample<256;++sample){m->inputs[beekapoo::Module::ACTIONS_INPUT].setVoltage(sample%2?10:0,beekapoo::Module::CLOCK_CHANNEL);m->process({});}
     rack->fromJson(patch);
     auto* owner=dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(id));require(owner,"Restored sequence panel");owner->step();m->process({});
     require(m->playingStep==active,"Saved patch keeps the active step through startup");
     for(auto p:live)require(p.first->getValue()==p.second,"Saved patch keeps every native live parameter through restoration");
     for(int step=0;step<4;++step) {
-      m->inputs[beekapoo::Module::ACTIONS_INPUT].setVoltage(0,6);m->process({});
-      m->inputs[beekapoo::Module::ACTIONS_INPUT].setVoltage(10,6);m->process({});
+      m->inputs[beekapoo::Module::ACTIONS_INPUT].setVoltage(0,beekapoo::Module::CLOCK_CHANNEL);m->process({});
+      m->inputs[beekapoo::Module::ACTIONS_INPUT].setVoltage(10,beekapoo::Module::CLOCK_CHANNEL);m->process({});
       int expected=(active+step+1)%owner->sequence.steps.size();require(m->playingStep==expected,"Saved patch clock advances exactly once");
       for(const auto& v:owner->sequence.steps[expected]) {
         auto* q=APP->engine->getModule(v.module)->getParamQuantity(v.param);

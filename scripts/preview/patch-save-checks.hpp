@@ -13,11 +13,32 @@ void checkPatchSaves(rack::widget::Widget*& toolbar,Capture capture) {
   auto folderItem=[&](ui::Menu* menu){for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child))if(item->text=="Save in patch folder")return item;return static_cast<ui::MenuItem*>(nullptr);};
   auto close=[](ui::Menu* menu){auto* overlay=menu->parent;APP->scene->removeChild(overlay);delete overlay;};
   auto toggle=[&](){auto* menu=options();auto* item=folderItem(menu);require(item,"Folder option exists");event::Action action;item->onAction(action);close(menu);};
+  auto preview=[&]() {
+    auto* menu=options();menu->step();
+    bool current=false;std::pair<std::string,std::string> names;
+    for(auto* child:menu->children) {
+      if(auto* label=dynamic_cast<ui::MenuLabel*>(child)) {
+        current|=label->text=="Current patch: "+(APP->patch->path.empty()?std::string("Unsaved"):system::getFilename(APP->patch->path));
+        require(label->text.find("sibling")==std::string::npos&&label->text.find("increment trailing")==std::string::npos,"Save menu shows filenames instead of naming jargon");
+      }
+      if(auto* item=dynamic_cast<ui::MenuItem*>(child)) {
+        if(item->text=="Save version")names.first=item->rightText;
+        if(item->text=="Save branch")names.second=item->rightText;
+      }
+    }
+    require(current&&!names.first.empty()&&!names.second.empty(),"Save menu shows the current patch and both target filenames");
+    close(menu);return names;
+  };
   std::string previous=APP->patch->path;
   auto* initialMenu=options();initialMenu->step();bool folderOn=!folderItem(initialMenu)->rightText.empty();close(initialMenu);if(!folderOn)toggle();
   std::string scratch=asset::user("save-tests-"+std::to_string(random::u32()));system::createDirectories(scratch);
   auto source=[&](const char* filename){std::string path=system::join(scratch,filename);{std::ofstream file(path);file<<"original";}APP->patch->path=path;return path;};
+  APP->patch->path.clear();
+  require(preview().first=="Choose filename…","Unsaved patch must not invent a destination");
   source("patchxyz.vcv");
+  auto firstNames=preview();
+  require(firstNames.first=="patchxyz1.vcv"&&preview()==firstNames,"Preview names are stable across reopening");
+  require(!system::exists(system::join(scratch,"patchxyz")),"Preview must not create a folder or patch");
   auto* dirty=new history::Action;dirty->name="preview save edit";APP->history->push(dirty);
   click("Save version");
   std::string folder=system::join(scratch,"patchxyz");
@@ -28,7 +49,9 @@ void checkPatchSaves(rack::widget::Widget*& toolbar,Capture capture) {
   json_error_t error;json_t* saved=json_load_file(system::join(unpacked,"patch.json").c_str(),0,&error);
   require(saved&&!json_is_true(json_object_get(saved,"unsaved")),"Patch archive itself records clean saved history");json_decref(saved);
   click("Save version");require(APP->patch->path==system::join(folder,"patchxyz2.vcv"),"Further saves reuse the flat folder");
+  auto branchNames=preview();
   click("Save branch");std::string branch=system::getStem(APP->patch->path);
+  require(system::getFilename(APP->patch->path)==branchNames.second,"Save branch writes exactly the previewed name");
   require(system::getDirectory(APP->patch->path)==folder&&branch.find("patchxyz2-")==0,"Branch appends word inside the same folder");
   click("Save branch");std::string sibling=system::getStem(APP->patch->path);
   require(sibling!=branch&&computerscare::patch_saves::branchBase(sibling)=="patchxyz2"&&system::getDirectory(APP->patch->path)==folder,"Root branch save creates a sibling without nesting folders or filename suffixes");
@@ -62,11 +85,20 @@ void checkPatchSaves(rack::widget::Widget*& toolbar,Capture capture) {
   require(!single&&computerscare::patch_saves::branchBase(combined)=="full"&&system::getDirectory(APP->patch->path)==full,"Full single-word namespace saves concatenated words in the same folder");
   click("Save branch");require(computerscare::patch_saves::branchBase(system::getStem(APP->patch->path))=="full","Concatenated branch roots also create siblings");
   auto* menu=options();menu->step();require(folderItem(menu)->rightText.find(CHECKMARK_STRING)!=std::string::npos,"Folder mode defaults/restores to on");close(menu);
+  source("Goodlord11-peak6.vcv");
+  auto displayed=preview();
+  auto* saveMenu=options();saveMenu->step();
+  ui::MenuItem* saveAction=nullptr;
+  for(auto* child:saveMenu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child))if(item->text=="Save version")saveAction=item;
+  require(saveAction,"Save version is actionable in the menu");
+  event::Action saveEvent;saveAction->onAction(saveEvent);close(saveMenu);
+  require(system::getFilename(APP->patch->path)==displayed.first,"Menu action saves the displayed filename");
+  preview();
   toolbar->step();
   capture(toolbar,"04-patch-saves.png");
   menu=options();auto* overlay=menu->parent;overlay->removeChild(menu);APP->scene->removeChild(overlay);delete overlay;
   widget::Widget composition;composition.box.size=Vec(toolbar->box.size.x,240);
-  Vec position=toolbar->box.pos;APP->scene->removeChild(toolbar);toolbar->box.pos=Vec();composition.addChild(toolbar);composition.addChild(menu);menu->step();menu->box.pos=Vec(300,32);composition.box.size.y=menu->box.size.y+40;
+  Vec position=toolbar->box.pos;APP->scene->removeChild(toolbar);toolbar->box.pos=Vec();composition.addChild(toolbar);composition.addChild(menu);menu->step();menu->box.pos=Vec(300,32);composition.box.size.y=menu->box.size.y+40;composition.box.size.x=std::max(composition.box.size.x,menu->box.getRight()+8.f);
   capture(&composition,"05-patch-save-options.png");
   composition.removeChild(toolbar);composition.removeChild(menu);delete menu;toolbar->box.pos=position;APP->scene->addChild(toolbar);
   APP->patch->path=previous;

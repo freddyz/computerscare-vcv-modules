@@ -31,7 +31,7 @@ def validate(data):
     if not isinstance(data['modules'], dict):
         raise ValueError('Modules must be keyed by model slug')
     for slug, module in data['modules'].items():
-        if not slug or set(module) - {'inputs', 'outputs', 'preferredOutputs', 'parameters', 'initialData', 'description', 'channels', 'initialMasks', 'randomGeneration'}:
+        if not slug or set(module) - {'inputs', 'outputs', 'preferredOutputs', 'parameters', 'initialData', 'description', 'channels', 'initialMasks', 'randomGeneration', 'preferDifferentSources'}:
             raise ValueError(f'{slug}: unknown module fields')
         if 'randomGeneration' in module and not isinstance(module['randomGeneration'], bool):
             raise ValueError(f'{slug}: randomGeneration must be a boolean')
@@ -41,6 +41,9 @@ def validate(data):
             if not isinstance(ports, dict) or any(not k.isdigit() or str(int(k)) != k for k in ports):
                 raise ValueError(f'{slug}: ports must use nonnegative numeric IDs')
             ids[side] = {int(k) for k in ports}
+        different = groups(module.get('preferDifferentSources', []), ids['inputs'])
+        if any(len(group) < 2 for group in different):
+            raise ValueError(f'{slug}: preferDifferentSources needs at least two inputs per group')
         for side in ('inputs', 'outputs'):
             for port, rule in module.get(side, {}).items():
                 allowed = {'label', 'requiresInputs'} | ({'requiresOutputs'} if side == 'inputs' else {'exposeParameters'})
@@ -144,9 +147,11 @@ def generate():
         data=json.loads(path.read_text()); validate(data)
         for slug,module in sorted(data['modules'].items()):
             lines.append('    { Spec s; s.slug = '+q(slug)+';')
+            for group in module.get('preferDifferentSources', []):
+                lines.append('      s.preferDifferentSources.push_back({'+', '.join(map(str, group))+'});')
             if module.get('randomGeneration') is False:
                 lines.append('      s.randomGeneration = false;')
-            required={i for r in module.get('outputs',{}).values() for g in r.get('requiresInputs',[]) for i in g}
+            required={g[0] for r in module.get('outputs',{}).values() for g in r.get('requiresInputs',[]) if len(g)==1}
             for side in ('inputs','outputs'):
                 for key,rule in sorted(module.get(side,{}).items(),key=lambda p:int(p[0])):
                     req=cpp_groups(rule.get('requiresInputs',[]))

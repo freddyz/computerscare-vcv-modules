@@ -61,12 +61,13 @@ class Planner {
           return false;
         });
   }
-  int chooseOutput(const Spec& spec, bool needsInput) {
+  int chooseOutput(const Spec& spec, int needsInput = -1) {
     int priority = -1;
     std::vector<int> choices;
     for (int i = 0; i < int(spec.outputs.size()); ++i) {
       const auto& out = spec.outputs[i];
-      if (!out.requirements.empty() != needsInput) continue;
+      if (needsInput >= 0 && !out.requirements.empty() != bool(needsInput))
+        continue;
       if (out.priority > priority) {
         priority = out.priority;
         choices.clear();
@@ -92,6 +93,60 @@ class Planner {
  public:
   explicit Planner(uint32_t seed, const std::vector<Spec>& catalog)
       : random(seed), specs(catalog) {}
+  // Apply soft preferences after construction, preserving all hard rules and
+  // output reachability. Keep the anchor cable so its source still contributes.
+  void diversifyInputSources(Plan& p) {
+    if (!validate(p).empty()) return;
+    for (int node = 0; node < int(p.modules.size()); ++node) {
+      const auto& groups = specs[p.modules[node]].preferDifferentSources;
+      for (const auto& group : groups) {
+        std::vector<Endpoint> seen;
+        for (int input : group) {
+          auto cable = std::find_if(
+              p.cables.begin(), p.cables.end(),
+              [&](const Cable& c) { return c.to == Endpoint{node, input}; });
+          if (cable == p.cables.end()) continue;
+          if (std::find(seen.begin(), seen.end(), cable->from) != seen.end()) {
+            std::vector<Endpoint> excluded, used, spare;
+            // A repair must respect overlapping preference groups as well.
+            for (const auto& related : groups) {
+              if (std::find(related.begin(), related.end(), input) ==
+                  related.end())
+                continue;
+              for (const auto& other : p.cables)
+                if (other.to.node == node && other.to.port != input &&
+                    std::find(related.begin(), related.end(), other.to.port) !=
+                        related.end())
+                  excluded.push_back(other.from);
+            }
+            for (int source = 0; source < int(p.modules.size()); ++source) {
+              if (source == node) continue;
+              for (const auto& out : specs[p.modules[source]].outputs) {
+                Endpoint candidate{source, out.port};
+                if (std::find(excluded.begin(), excluded.end(), candidate) !=
+                    excluded.end())
+                  continue;
+                bool active = std::find(p.outputs.begin(), p.outputs.end(),
+                                        candidate) != p.outputs.end();
+                for (const auto& c : p.cables) active |= c.from == candidate;
+                (active ? used : spare).push_back(candidate);
+              }
+            }
+            shuffle(used);
+            shuffle(spare);
+            used.insert(used.end(), spare.begin(), spare.end());
+            Endpoint original = cable->from;
+            for (auto candidate : used) {
+              cable->from = candidate;
+              if (validate(p).empty()) break;
+              cable->from = original;
+            }
+          }
+          seen.push_back(cable->from);
+        }
+      }
+    }
+  }
   // Pack equivalent channel rows in order only while creating a new graph.
   // Inputs, outputs and parameters move together; existing patches never do.
   void orderChannels(Plan& p) const {
@@ -171,7 +226,7 @@ class Planner {
     // Draw once per new patch, independently of graph construction retries.
     int requestedInputs = exact ? exact->inputs : 1 + pick(3);
     int requestedOutputs = exact ? exact->outputs : 1 + pick(3);
-    std::vector<int> sources, processors;
+    std::vector<int> sources, processors, starters;
     for (int i = 0; i < int(specs.size()); ++i) {
       bool free = false, required = false;
       for (const auto& out : specs[i].outputs) {
@@ -180,8 +235,9 @@ class Planner {
       }
       if (free) sources.push_back(i);
       if (required) processors.push_back(i);
+      if (free || required) starters.push_back(i);
     }
-    if (sources.empty()) return {};
+    if (starters.empty()) return {};
     for (int attempt = 0; attempt < 256; ++attempt) {
       // Retry with more capacity rather than silently changing the panel.
       if (exact && attempt && attempt % 8 == 0) ++count;
@@ -193,24 +249,36 @@ class Planner {
         p.cables.push_back({a, b});
         return true;
       };
-      p.modules.push_back(sources[pick(int(sources.size()))]);
+      p.modules.push_back(starters[pick(int(starters.size()))]);
       auto chooseOutput = [&](int node) {
         const auto& spec = specs[p.modules[node]];
         int index = this->chooseOutput(spec, false);
         return Endpoint{node, index < 0 ? -1 : spec.outputs[index].port};
       };
-      Endpoint main = chooseOutput(0);
+      const auto& first = specs[p.modules.front()];
+      int firstOutput = this->chooseOutput(first);
+      if (firstOutput < 0) continue;
+      std::vector<int> feedbackInputs;
+      if (!requiredInputs(
+              first, first.outputs[firstOutput], [&](int n) { return pick(n); },
+              feedbackInputs))
+        continue;
+      Endpoint main{0, first.outputs[firstOutput].port};
       p.outputs = {main};
       for (int i = 1; i < count; ++i) {
         std::vector<Endpoint> targets;
         for (int j = 0; j < i; ++j) {
           for (const auto& in : specs[p.modules[j]].modulationInputs)
-            if (!occupied.count({j, in.id}) && useful(p, j, in))
+            if (!occupied.count({j, in.id}) &&
+                !(j == 0 &&
+                  std::find(feedbackInputs.begin(), feedbackInputs.end(),
+                            in.id) != feedbackInputs.end()) &&
+                useful(p, j, in))
               targets.push_back({j, in.id});
         }
         // Extra generators modulate a live path. Otherwise extend that path
         // through a processor. No node is added as unused decoration.
-        bool modulator = !targets.empty() &&
+        bool modulator = !sources.empty() && !targets.empty() &&
                          (processors.empty() || (i > 1 && pick(100) < 45));
         if (!modulator && processors.empty()) break;
         if (modulator) {
@@ -227,10 +295,7 @@ class Planner {
           const auto& chosen = specs[type].outputs[outputIndex];
           std::vector<int> needed;
           if (!requiredInputs(
-                  specs[type], chosen,
-                  [this, &type](int n) {
-                    return specs[type].channels.empty() ? pick(n) : 0;
-                  },
+                  specs[type], chosen, [this](int n) { return pick(n); },
                   needed))
             break;
           for (int input : needed) wire(main, {i, input});
@@ -239,6 +304,9 @@ class Planner {
         }
       }
       if (int(p.modules.size()) != count) continue;
+      // A processor can start the graph too. Close its reserved prerequisites
+      // from the end of the chain before testing output/control eligibility.
+      for (int input : feedbackInputs) wire(main, {0, input});
       if (requestedOutputs > 1) {
         std::vector<Endpoint> additional;
         for (int i = 0; i < count; ++i)
@@ -272,7 +340,8 @@ class Planner {
         } else if (!eligible.empty())
           p.parameters.push_back({i, eligible[pick(int(eligible.size()))]});
       }
-      int inputCount = requestedInputs;
+      int inputCount = exact ? requestedInputs
+                             : std::min(requestedInputs, int(p.inputs.size()));
       auto required = requiredParameters(p);
       for (auto e : required)
         if (std::find(p.parameters.begin(), p.parameters.end(), e) ==
@@ -296,6 +365,7 @@ class Planner {
       p.parameters.insert(p.parameters.end(), required.begin(), required.end());
       orderChannels(p);
       if (!validate(p).empty()) continue;
+      diversifyInputSources(p);
       // A deliberately output-free panel still gets a connected inner patch.
       if (exact && exact->outputs == 0) p.outputs.clear();
       return p;

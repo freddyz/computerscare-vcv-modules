@@ -11,10 +11,22 @@ struct ModuleSetChoice : history::ModuleAction {
 };
 
 struct ModuleSetEditor : ui::MenuOverlay {
-  struct SetButton : ActionButton {
+  struct EditorButton : ActionButton {
+    std::shared_ptr<window::Font> labelFont() override {
+      return APP->window->uiFont;
+    }
+    std::string displayLabel() override { return label(); }
+    void draw(const DrawArgs& args) override {
+      nvgSave(args.vg);
+      nvgFontBlur(args.vg, 0);
+      ActionButton::draw(args);
+      nvgRestore(args.vg);
+    }
+  };
+  struct SetButton : EditorButton {
     void draw(const DrawArgs& args) override {
       textInset = 12;
-      ActionButton::draw(args);
+      EditorButton::draw(args);
       auto* vg = args.vg;
       float x = box.size.x - 12, y = box.size.y * .5f;
       nvgBeginPath(vg);
@@ -57,9 +69,8 @@ struct ModuleSetEditor : ui::MenuOverlay {
           nvgStroke(vg);
         }
       }
-      nvgFontFaceId(
-          vg, APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"))
-                  ->handle);
+      nvgFontFaceId(vg, APP->window->uiFont->handle);
+      nvgFontBlur(vg, 0);
       nvgFontSize(vg, 14);
       nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
       nvgFillColor(vg, enabled ? nvgRGB(234, 238, 236) : nvgRGB(135, 141, 139));
@@ -86,7 +97,7 @@ struct ModuleSetEditor : ui::MenuOverlay {
       widget::OpaqueWidget::onButton(e);
     }
   };
-  struct Field : computerscare::type::Field {
+  struct Field : ui::TextField {
     std::function<void(const std::string&)> changed;
     void onChange(const ChangeEvent& e) override {
       ui::TextField::onChange(e);
@@ -136,6 +147,10 @@ struct ModuleSetEditor : ui::MenuOverlay {
   struct Edit {
     Snapshot before, after;
   };
+  ModuleSets draft;
+  std::vector<ModuleSet> savedSets;
+  std::string savedDefault;
+  WeakPtr<ui::MenuOverlay> closePrompt;
   WeakPtr<Beekapoo> owner;
   WeakPtr<widget::Widget> previousFocus;
   Panel* panel;
@@ -144,10 +159,11 @@ struct ModuleSetEditor : ui::MenuOverlay {
   Canvas* canvas;
   Field* search;
   Row* defaultRow;
-  ActionButton *setButton = nullptr, *renameSetButton = nullptr,
-               *deleteSetButton = nullptr;
+  ActionButton *saveButton = nullptr, *setButton = nullptr,
+               *renameSetButton = nullptr, *deleteSetButton = nullptr;
   ActionButton *zoomOutButton = nullptr, *zoomInButton = nullptr,
                *zoomFitButton = nullptr;
+  std::vector<widget::Widget*> collectionControls;
   std::vector<Card*> cards;
   std::vector<ActionButton*> buttons;
   std::vector<Edit> edits;
@@ -162,8 +178,8 @@ struct ModuleSetEditor : ui::MenuOverlay {
 
   static void text(NVGcontext* vg, float x, float y, const std::string& value,
                    float size = 14, NVGcolor color = nvgRGB(231, 234, 231)) {
-    auto font =
-        APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
+    auto font = APP->window->uiFont;
+    nvgFontBlur(vg, 0);
     if (!font) return;
     nvgFontFaceId(vg, font->handle);
     nvgFontSize(vg, size);
@@ -171,7 +187,11 @@ struct ModuleSetEditor : ui::MenuOverlay {
     nvgFillColor(vg, color);
     nvgText(vg, x, y, value.c_str(), nullptr);
   }
-  explicit ModuleSetEditor(Beekapoo* group) : owner(group) {
+  explicit ModuleSetEditor(Beekapoo* group)
+      : draft(moduleSets()),
+        savedSets(draft.sets),
+        savedDefault(draft.defaultId),
+        owner(group) {
     previousFocus = APP->event->getSelectedWidget();
     viewedId = initialChoice = group->getModule<Module>()->getGenerationSet();
     bgColor = nvgRGBA(0, 0, 0, 170);
@@ -183,7 +203,7 @@ struct ModuleSetEditor : ui::MenuOverlay {
     auto button = [&](const std::string& title, Rect r,
                       std::function<void()> action, bool dropdown = false) {
       auto* b = dropdown ? static_cast<ActionButton*>(new SetButton)
-                         : new ActionButton;
+                         : new EditorButton;
       b->text = title;
       b->textSize = 15;
       b->configure(r.size.x, r.size.y, 2, 1, .7f, unsigned(r.pos.x + 823));
@@ -194,28 +214,32 @@ struct ModuleSetEditor : ui::MenuOverlay {
       return b;
     };
     button("Done", Rect(Vec(16, 12), Vec(76, 30)), [this] { close(); });
+    saveButton = button("Save", Rect(Vec(974, 12), Vec(110, 30)),
+                        [this] { saveChanges(); });
+    saveButton->enabled = [this] { return hasChanges(); };
+    saveButton->help = [] { return "Save all module-set changes"; };
     setButton = button(
         "", Rect(Vec(16, 51), Vec(300, 30)), [this] { showSetMenu(); }, true);
     setButton->caption = [this] {
       auto* s = current();
-      return s ? s->name : "Choose a set";
+      return s ? s->name + (setChanged(viewedId) ? " *" : "") : "Choose a set";
     };
     defaultRow = new Row;
     defaultRow->checkbox = true;
     defaultRow->label = "Default for new Beeks";
     defaultRow->box = Rect(Vec(328, 51), Vec(230, 30));
-    defaultRow->selected = [this] {
-      return selectedId() == moduleSets().defaultId;
-    };
+    defaultRow->selected = [this] { return selectedId() == draft.defaultId; };
     defaultRow->action = [this] {
-      if (current() && selectedId() != moduleSets().defaultId)
-        change([&] { moduleSets().defaultId = selectedId(); }, false);
+      if (current() && selectedId() != draft.defaultId)
+        change([&] { draft.defaultId = selectedId(); }, false);
     };
     panel->addChild(defaultRow);
     button("New…", Rect(Vec(570, 51), Vec(72, 30)),
            [this] { promptName(false, false); });
-    button("Duplicate…", Rect(Vec(650, 51), Vec(110, 30)),
-           [this] { promptName(true, false); });
+    auto* duplicateButton =
+        button("Duplicate…", Rect(Vec(650, 51), Vec(110, 30)),
+               [this] { promptName(true, false); });
+    duplicateButton->enabled = [this] { return current() && !everything(); };
     renameSetButton = button("Rename…", Rect(Vec(768, 51), Vec(96, 30)),
                              [this] { promptName(false, true); });
     renameSetButton->enabled = [this] { return current() && !readOnly(); };
@@ -330,21 +354,110 @@ struct ModuleSetEditor : ui::MenuOverlay {
     auto* rails = new app::RailWidget;
     rails->box.size = Vec(10000, 10000);
     canvas->addChild(rails);
-    APP->event->setSelectedWidget(search);
+    collectionControls = {search,        brandButton,  fav,
+                          tags,          models,       rackScroll,
+                          zoomOutButton, zoomInButton, zoomFitButton};
+    APP->event->setSelectedWidget(
+        everything() ? static_cast<widget::Widget*>(panel) : search);
   }
   std::string selectedId() const { return viewedId; }
+  bool everything() const { return viewedId == "everything"; }
+  std::string readOnlyHint() const {
+    return everything() ? "Everything follows your installed modules."
+                        : "Default is read-only. Duplicate to customize.";
+  }
   bool readOnly() const { return ModuleSets::isReadOnly(viewedId); }
-  ModuleSet* current() { return moduleSets().find(viewedId); }
+  ModuleSet* current() { return draft.find(viewedId); }
   Snapshot snapshot() {
-    return {moduleSets().sets, moduleSets().defaultId, viewedId,
+    return {draft.sets, draft.defaultId, viewedId,
             owner ? owner->getModule<Module>()->getGenerationSet() : viewedId};
   }
+  static const ModuleSet* findSet(const std::vector<ModuleSet>& sets,
+                                  const std::string& id) {
+    for (const auto& set : sets)
+      if (set.id == id) return &set;
+    return nullptr;
+  }
+  static bool sameSet(const ModuleSet* a, const ModuleSet* b) {
+    if (!a || !b) return a == b;
+    return a->id == b->id && a->name == b->name && a->modules == b->modules &&
+           a->positions == b->positions;
+  }
+  bool setChanged(const std::string& id) const {
+    return !sameSet(findSet(draft.sets, id), findSet(savedSets, id));
+  }
+  bool hasChanges() const {
+    if (draft.defaultId != savedDefault ||
+        draft.sets.size() != savedSets.size())
+      return true;
+    for (const auto& set : draft.sets)
+      if (setChanged(set.id)) return true;
+    return false;
+  }
+  bool saveChanges() {
+    auto merged = moduleSets();
+    std::set<std::string> ids;
+    for (const auto& s : savedSets) ids.insert(s.id);
+    for (const auto& s : draft.sets) ids.insert(s.id);
+    for (const auto& id : ids) {
+      if (!setChanged(id)) continue;
+      if (!sameSet(findSet(savedSets, id), merged.find(id))) {
+        draft.error =
+            "This set changed in another editor. Close and reopen before "
+            "saving.";
+        return false;
+      }
+      auto* value = draft.find(id);
+      if (value) {
+        if (auto* existing = merged.find(id))
+          *existing = *value;
+        else
+          merged.sets.push_back(*value);
+      } else {
+        merged.sets.erase(
+            std::remove_if(merged.sets.begin(), merged.sets.end(),
+                           [&](const ModuleSet& s) { return s.id == id; }),
+            merged.sets.end());
+      }
+    }
+    if (draft.defaultId != savedDefault) {
+      if (merged.defaultId != savedDefault) {
+        draft.error =
+            "The default changed in another editor. Close and reopen before "
+            "saving.";
+        return false;
+      }
+      merged.defaultId = draft.defaultId;
+    }
+    if (!merged.find(merged.defaultId)) merged.defaultId = "default";
+    if (!merged.save()) {
+      draft.error = merged.error;
+      return false;
+    }
+    moduleSets() = std::move(merged);
+    savedSets = draft.sets;
+    savedDefault = draft.defaultId;
+    draft.error.clear();
+    applySelection();
+    hint = "Saved.";
+    return true;
+  }
+  void discardChanges() {
+    draft.sets = savedSets;
+    draft.defaultId = savedDefault;
+    draft.error.clear();
+    if (!draft.find(viewedId)) viewedId = draft.defaultId;
+    if (owner &&
+        !moduleSets().find(owner->getModule<Module>()->getGenerationSet()))
+      applySelection();
+    rackDirty = true;
+  }
   void record(Snapshot before) {
+    draft.error.clear();
     edits.resize(editCursor);
     edits.push_back({std::move(before), snapshot()});
     if (edits.size() > 80) edits.erase(edits.begin());
     editCursor = edits.size();
-    moduleSets().save();
     if (owner) owner->generationError.clear();
   }
   void change(const std::function<void()>& action, bool rebuild = true) {
@@ -354,12 +467,13 @@ struct ModuleSetEditor : ui::MenuOverlay {
     if (rebuild) rackDirty = true;
   }
   void restore(const Snapshot& state) {
-    moduleSets().sets = state.sets;
-    moduleSets().defaultId = state.defaultId;
+    draft.error.clear();
+    draft.sets = state.sets;
+    draft.defaultId = state.defaultId;
     viewedId = state.viewed;
-    if (owner) owner->getModule<Module>()->setGenerationSet(state.chosen);
+    if (owner && moduleSets().find(state.chosen))
+      owner->getModule<Module>()->setGenerationSet(state.chosen);
     displayedId.clear();
-    moduleSets().save();
     rackDirty = true;
   }
   void undo() {
@@ -369,24 +483,26 @@ struct ModuleSetEditor : ui::MenuOverlay {
     if (editCursor < edits.size()) restore(edits[editCursor++].after);
   }
   void choose(const std::string& id) {
-    if (!moduleSets().find(id) || viewedId == id) return;
+    if (!draft.find(id) || viewedId == id) return;
     change([&] {
       viewedId = id;
       applySelection();
     });
     rackScroll->offset = Vec();
     hint = readOnly()
-               ? "Default is read-only. Duplicate to customize."
+               ? readOnlyHint()
                : "Click a module on either side to include or remove it.";
   }
   void applySelection() {
     if (!owner || !current()) return;
-    owner->getModule<Module>()->setGenerationSet(viewedId);
+    if (moduleSets().find(viewedId))
+      owner->getModule<Module>()->setGenerationSet(viewedId);
     owner->generationError.clear();
   }
   void chooseSet(bool copy, const std::string& label = "") {
+    if (copy && everything()) return;
     change([&] {
-      viewedId = moduleSets().add(copy, viewedId);
+      viewedId = draft.add(copy, viewedId, false);
       if (!string::trim(label).empty()) current()->name = string::trim(label);
       applySelection();
     });
@@ -399,6 +515,7 @@ struct ModuleSetEditor : ui::MenuOverlay {
     change([&] { current()->name = value; }, false);
   }
   void promptName(bool copy, bool rename) {
+    if (copy && everything()) return;
     if (rename && (!current() || readOnly())) return;
     auto initial = rename && current() ? current()->name
                    : copy && current() ? current()->name + " copy"
@@ -419,16 +536,21 @@ struct ModuleSetEditor : ui::MenuOverlay {
   }
   std::string setAnnotation(const std::string& id) const {
     std::string result =
-        id == moduleSets().defaultId ? "Default " CHECKMARK_STRING : "";
-    if (ModuleSets::isReadOnly(id))
-      result += result.empty() ? "read-only" : " · read-only";
+        id == draft.defaultId ? "Default " CHECKMARK_STRING : "";
+    auto append = [&](const std::string& label) {
+      result += (result.empty() ? "" : " · ") + label;
+    };
+    if (owner && owner->getModule<Module>()->getGenerationSet() == id)
+      append("Active");
+    if (setChanged(id)) append("Unsaved");
+    if (ModuleSets::isReadOnly(id)) append("read-only");
     return result;
   }
   void showSetMenu() {
     WeakPtr<ModuleSetEditor> self = this;
     auto* menu = createMenu();
     menu->box.pos = setButton->getAbsoluteOffset(Vec(0, setButton->box.size.y));
-    for (const auto& set : moduleSets().sets) {
+    for (const auto& set : draft.sets) {
       auto id = set.id;
       menu->addChild(createCheckMenuItem(
           set.name, setAnnotation(id),
@@ -441,8 +563,8 @@ struct ModuleSetEditor : ui::MenuOverlay {
   void deleteSet() {
     if (readOnly() || viewedId == "fundamental") return;
     change([&] {
-      moduleSets().remove(viewedId);
-      viewedId = moduleSets().defaultId;
+      draft.remove(viewedId, false);
+      viewedId = draft.defaultId;
       applySelection();
     });
   }
@@ -465,7 +587,7 @@ struct ModuleSetEditor : ui::MenuOverlay {
   void toggleModel(const ModuleKey& key) {
     if (!current()) return;
     if (readOnly()) {
-      hint = "Default is read-only. Duplicate to customize.";
+      hint = readOnlyHint();
       return;
     }
     if (current()->modules.count(key)) {
@@ -548,6 +670,10 @@ struct ModuleSetEditor : ui::MenuOverlay {
     models->container->clearChildren();
     models->offset = Vec();
     std::vector<std::pair<ModuleKey, plugin::Model*>> entries;
+    if (everything()) {
+      dirty = false;
+      return;
+    }
     auto filter = string::lowercase(search->text);
     for (auto* p : plugin::plugins)
       for (auto* model : p->models) {
@@ -592,8 +718,25 @@ struct ModuleSetEditor : ui::MenuOverlay {
     auto* w = APP->event->getSelectedWidget();
     return w == search;
   }
-  void close() {
+  void close(bool discard = false) {
     if (closed) return;
+    if (hasChanges() && !discard && owner) {
+      if (closePrompt) return;
+      auto* menu = createMenu();
+      closePrompt = dynamic_cast<ui::MenuOverlay*>(menu->parent);
+      menu->addChild(createMenuLabel("Unsaved module-set changes"));
+      WeakPtr<ModuleSetEditor> self = this;
+      menu->addChild(createMenuItem("Save and close", "", [self] {
+        if (self && self->saveChanges()) self->close();
+      }));
+      menu->addChild(createMenuItem("Discard changes", "", [self] {
+        if (self) self->close(true);
+      }));
+      menu->addChild(createMenuItem("Cancel", "", [] {}));
+      return;
+    }
+    if (discard) discardChanges();
+    if (closePrompt) closePrompt->requestDelete();
     closed = true;
     if (owner) {
       auto* m = owner->getModule<Module>();
@@ -619,20 +762,26 @@ struct ModuleSetEditor : ui::MenuOverlay {
     }
     box = parent->box.zeroPos();
     const Vec available = (box.size - Vec(24, 24)).max(Vec(100, 100));
-    float scale = std::min(available.x / 1100.f, available.y / 900.f);
-    const Vec size = (available / scale).max(Vec(1100, 900));
+    // Keep editor text at native size; only previews need zooming. Shrink the
+    // whole editor only when the window is too narrow for its toolbar.
+    float scale = std::min({1.f, available.x / 1100.f, available.y / 360.f});
+    const Vec size = available / scale;
     if (panel->box.size != size) {
       panel->box.size = size;
       models->box.size.y = size.y - models->box.pos.y - 54;
       rackScroll->box.size = size - rackScroll->box.pos - Vec(16, 54);
       fitRack();
     }
+    saveButton->box.pos.x = panel->box.size.x - 126;
     zoom->setZoom(scale);
     zoom->box = Rect((box.size - panel->box.size * scale) * .5f,
                      panel->box.size * scale);
     if (displayedId != viewedId) {
       displayedId = viewedId;
-      rackDirty = true;
+      rackDirty = dirty = true;
+      for (auto* control : collectionControls) control->visible = !everything();
+      if (everything() && APP->event->getSelectedWidget() == search)
+        APP->event->setSelectedWidget(panel);
     }
     if (rackDirty) rebuildRack();
     if (dirty) rebuild();
@@ -650,6 +799,12 @@ struct ModuleSetEditor : ui::MenuOverlay {
       e.consume(this);
       return;
     }
+    if (e.action == GLFW_PRESS && e.key == GLFW_KEY_S &&
+        mods == RACK_MOD_CTRL) {
+      saveChanges();
+      e.consume(this);
+      return;
+    }
     if (!textFocused() && e.action == GLFW_PRESS) {
       if (e.key == GLFW_KEY_Z && mods == RACK_MOD_CTRL)
         undo();
@@ -657,7 +812,7 @@ struct ModuleSetEditor : ui::MenuOverlay {
                 mods == (RACK_MOD_CTRL | GLFW_MOD_SHIFT)) ||
                (e.key == GLFW_KEY_Y && mods == RACK_MOD_CTRL))
         redo();
-      else if (e.key == GLFW_KEY_SPACE && !mods) {
+      else if (e.key == GLFW_KEY_SPACE && !mods && !everything()) {
         APP->event->setSelectedWidget(search);
         search->selectAll();
       }
@@ -778,31 +933,50 @@ void ModuleSetEditor::Panel::draw(const DrawArgs& args) {
   nvgFillColor(vg, nvgRGB(45, 49, 47));
   nvgFill(vg);
   ModuleSetEditor::text(vg, 110, 13, "Module sets", 24);
-  ModuleSetEditor::text(vg, 300, 20, "Choose modules for new patches and Grow",
+  ModuleSetEditor::text(vg, 300, 20,
+                        editor->hasChanges()
+                            ? "Unsaved changes"
+                            : "Choose modules for new patches and Grow",
                         13);
   auto* set = editor->current();
 
-  ModuleSetEditor::text(
-      vg, 300, 98,
-      string::f("%zu modules  ·  %d%%", set ? set->modules.size() : 0,
-                int(editor->rackScale * 100)),
-      13);
+  if (!editor->everything())
+    ModuleSetEditor::text(
+        vg, 300, 98,
+        string::f("%zu modules  ·  %d%%", set ? set->modules.size() : 0,
+                  int(editor->rackScale * 100)),
+        13);
+  if (editor->everything()) {
+    ModuleSetEditor::text(vg, 32, 170, "Everything", 28);
+    ModuleSetEditor::text(
+        vg, 32, 218,
+        "Use all eligible installed modules. No preview collection.", 17);
+    ModuleSetEditor::text(vg, 32, 252,
+                          "Uses module definitions when available; otherwise "
+                          "infers connections and controls.",
+                          15);
+    ModuleSetEditor::text(
+        vg, 32, 282, "Newly installed modules are included automatically.", 15);
+    ModuleSetEditor::text(vg, 32, 326,
+                          "Hidden modules, Beekapoo, expanders and modules "
+                          "without usable outputs are skipped.",
+                          14);
+    ModuleSetEditor::text(
+        vg, 32, 352, "Definitions that disable generation are also respected.",
+        14);
+  }
   widget::OpaqueWidget::draw(args);
   nvgSave(vg);
   nvgIntersectScissor(vg, 16, box.size.y - 42, box.size.x - 32, 36);
   ModuleSetEditor::text(
       vg, 16, box.size.y - 42,
-      moduleSets().error.empty()
-          ? (editor->readOnly()
-                 ? "Default is read-only. Duplicate to customize."
-                 : editor->hint)
-          : moduleSets().error,
+      editor->draft.error.empty()
+          ? (editor->readOnly() ? editor->readOnlyHint() : editor->hint)
+          : editor->draft.error,
       13);
   ModuleSetEditor::text(
       vg, 16, box.size.y - 21,
-      "Saved automatically. Choosing a set applies it to this Beek. "
-      "  Undo: Mod+Z · Redo: Mod+Shift+Z · Close: Esc",
-      11);
+      "Save: Mod+S · Undo: Mod+Z · Redo: Mod+Shift+Z · Close: Esc", 11);
   nvgRestore(vg);
 }
 

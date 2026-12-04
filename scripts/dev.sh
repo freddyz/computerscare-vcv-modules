@@ -298,6 +298,7 @@ run_tests() {
   python3 scripts/generate-blunch-random-test-fixture.py /tmp/cs_blunch_random_fixture.hpp
   g++ -std=c++11 -I src -include /tmp/cs_blunch_random_fixture.hpp tests/beekapoo_name_generator_test.cpp src/Blunch/BlunchRandomProgram.cpp -o /tmp/cs_beekapoo_name_generator_test
   /tmp/cs_beekapoo_name_generator_test
+  python3 tests/test_beekapoo_name_json.py
   g++ -std=c++11 -I src -include /tmp/cs_blunch_random_fixture.hpp tests/blunch_language_test.cpp src/Blunch/BlunchRandomProgram.cpp src/BlunchLanguage/Tokenizer.cpp src/BlunchLanguage/Parser.cpp src/BlunchLanguage/Evaluator.cpp -o /tmp/cs_blunch_language_test
   /tmp/cs_blunch_language_test
   g++ -std=c++11 -I src tests/text_editor_undo_test.cpp -o /tmp/cs_text_editor_undo_test

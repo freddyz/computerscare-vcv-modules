@@ -337,6 +337,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   if(std::getenv("BEEKAPOO_RESIZE")){testBeekResize(add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_KEYBOARD")){testBeekKeyboard(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_SEQUENCE")){testBeekSequence(output,scale,add,require,gainModel);return;}
+  if(std::getenv("BEEKAPOO_FEEDBACK")){testBeekGenerator(output,scale,add,require);return;}
   // Focused dialog/label captures need not render the full layout gallery.
   if(std::getenv("BEEKAPOO_NAME_EDITOR")||std::getenv("BEEKAPOO_CUSTOM_LABELS")){
     testBeekGenerator(output,scale,add,require);return;
@@ -348,7 +349,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   if(std::getenv("BEEKAPOO_COMPACT"))return;
   if(std::getenv("BEEKAPOO_CONTEXT_CHECKS"))return;
   if(std::getenv("BEEKAPOO_LABELS")){testBeekGenerator(output,scale,add,require);return;}
-  if(std::getenv("BEEKAPOO_EDIT_LIFECYCLE")||std::getenv("BEEKAPOO_HEADER_TITLE")||std::getenv("BEEKAPOO_CUSTOM_LABELS")||std::getenv("BEEKAPOO_DEFINITION_EXAMPLES")||std::getenv("BEEKAPOO_SEQUENCE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_STATE")||std::getenv("BEEKAPOO_SHARED_INPUTS")||std::getenv("BEEKAPOO_CABLE_STATE")||std::getenv("BEEKAPOO_MODULE_SETS")||std::getenv("BEEKAPOO_COPY_CABLES")||std::getenv("BEEKAPOO_SECTION_CONTROLS")||std::getenv("BEEKAPOO_REGENERATE")||std::getenv("BEEKAPOO_POLYPHONY")||std::getenv("BEEKAPOO_CHOMP")||std::getenv("BEEKAPOO_NAME_EDITOR")||std::getenv("BEEKAPOO_THEMES")||std::getenv("BEEKAPOO_TITLE_CASES")||std::getenv("BEEKAPOO_PARAM_BLOCKS")||std::getenv("BEEKAPOO_CONTROL_SPECTRUM")||std::getenv("BEEKAPOO_GENERATED_SPECTRUM")||std::getenv("BEEKAPOO_THREE_EXAMPLES")||std::getenv("BEEKAPOO_RECOVER_PATCH")){testBeekGenerator(output,scale,add,require);return;}
+  if(std::getenv("BEEKAPOO_EVERYTHING_STRESS")||std::getenv("BEEKAPOO_EDIT_LIFECYCLE")||std::getenv("BEEKAPOO_HEADER_TITLE")||std::getenv("BEEKAPOO_CUSTOM_LABELS")||std::getenv("BEEKAPOO_DEFINITION_EXAMPLES")||std::getenv("BEEKAPOO_SEQUENCE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_PATCH")||std::getenv("BEEKAPOO_EXPOSURE_STATE")||std::getenv("BEEKAPOO_SHARED_INPUTS")||std::getenv("BEEKAPOO_CABLE_STATE")||std::getenv("BEEKAPOO_MODULE_SETS")||std::getenv("BEEKAPOO_COPY_CABLES")||std::getenv("BEEKAPOO_SECTION_CONTROLS")||std::getenv("BEEKAPOO_REGENERATE")||std::getenv("BEEKAPOO_POLYPHONY")||std::getenv("BEEKAPOO_CHOMP")||std::getenv("BEEKAPOO_NAME_EDITOR")||std::getenv("BEEKAPOO_THEMES")||std::getenv("BEEKAPOO_TITLE_CASES")||std::getenv("BEEKAPOO_PARAM_BLOCKS")||std::getenv("BEEKAPOO_CONTROL_SPECTRUM")||std::getenv("BEEKAPOO_GENERATED_SPECTRUM")||std::getenv("BEEKAPOO_THREE_EXAMPLES")||std::getenv("BEEKAPOO_RECOVER_PATCH")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_PRINT_SPECTRUM")) {
     renderBeekapooPrintSpectrum(gainModel,output,scale);
     return;
@@ -676,19 +677,19 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     APP->history->undo();
     size_t historySize=APP->history->actions.size();
     engine::Module::ProcessArgs args;args.sampleRate=48000;args.sampleTime=1.f/48000;args.frame=0;
-    auto& actions=own->inputs[beekapoo::Module::ACTIONS_INPUT];actions.channels=4;
-    actions.setVoltage(5,2);own->process(args);host->step();
+    auto& actions=own->inputs[beekapoo::Module::ACTIONS_INPUT];actions.channels=7;
+    actions.setVoltage(5,5);own->process(args);host->step();
     require(APP->history->actions.size()==historySize && gainA->getParamQuantity(0)->getValue()==savedA[0],"Visible randomize CV must not fill undo history or affect hidden parameters");
-    actions.setVoltage(0,2);own->process(args);
+    actions.setVoltage(0,5);own->process(args);
     for(int channel=0;channel<4;++channel) {
       int index=beekapoo::Module::polyAction(channel);
       int beforeRandom=gainA->randomCalls,beforeReset=gainA->resetCalls;
-      host->actionPulse[index]=0;actions.setVoltage(0,channel);own->process(args);
-      actions.setVoltage(5,channel);own->process(args);host->step();
+      host->actionPulse[index]=0;actions.setVoltage(0,beekapoo::Module::FIRST_ACTION_CHANNEL+channel);own->process(args);
+      actions.setVoltage(5,beekapoo::Module::FIRST_ACTION_CHANNEL+channel);own->process(args);host->step();
       require(host->actionPulse[index]>0 && APP->history->actions.size()==historySize,"Every action CV must dispatch its cell without adding history");
       require(gainA->randomCalls==beforeRandom+(index==4) && gainA->resetCalls==beforeReset,"Action CV routed to the wrong module callback");
       host->actionPulse[index]=0;own->process(args);host->step();require(host->actionPulse[index]==0,"Held action CV must not repeatedly fire");
-      actions.setVoltage(0,channel);own->process(args);
+      actions.setVoltage(0,beekapoo::Module::FIRST_ACTION_CHANNEL+channel);own->process(args);
     }
     actions.channels=0;
 
@@ -778,11 +779,11 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     require(gainA->randomCalls==callbacks,"A locked module's custom randomizer must not run");
     auto* own=static_cast<beekapoo::Module*>(host->module);
     engine::Module::ProcessArgs args;args.sampleRate=48000;args.sampleTime=1.f/48000;args.frame=0;
-    auto& actions=own->inputs[beekapoo::Module::ACTIONS_INPUT];actions.channels=4;
+    auto& actions=own->inputs[beekapoo::Module::ACTIONS_INPUT];actions.channels=7;
     for(int channel=0;channel<4;++channel) {
-      actions.setVoltage(5,channel);own->process(args);host->step();
+      actions.setVoltage(5,beekapoo::Module::FIRST_ACTION_CHANNEL+channel);own->process(args);host->step();
       require(gainB->params[0].getValue()==.65f,"Action CV must obey randomization locks");
-      actions.setVoltage(0,channel);own->process(args);
+      actions.setVoltage(0,beekapoo::Module::FIRST_ACTION_CHANNEL+channel);own->process(args);
     }
     actions.channels=0;
     host->parameterAction(5,false);

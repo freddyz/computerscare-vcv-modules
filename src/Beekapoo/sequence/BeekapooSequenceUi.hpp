@@ -93,7 +93,8 @@ void loadSequence(json_t* root) {
   for (size_t i = 0; i < json_array_size(steps); ++i)
     sequence.steps.push_back(stepValuesFromJson(json_array_get(steps, i)));
   if (auto* m = getModule<Module>()) {
-    m->clockEnabled.store(json_is_true(json_object_get(root, "clockEnabled")));
+    m->clockEnabled.store(
+        !json_is_false(json_object_get(root, "clockEnabled")));
     m->scanEnabled.store(json_is_true(json_object_get(root, "scanEnabled")));
     m->clockedScan.store(json_is_true(json_object_get(root, "clockedScan")));
     int playing = json_integer_value(json_object_get(root, "playing"));
@@ -291,14 +292,14 @@ void appendSequenceMenu(ui::Menu* menu) {
       sequence.steps.size() <= 1));
   menu->addChild(new ui::MenuSeparator);
   menu->addChild(createMenuItem(
-      "Advance", "Actions CV ch 7",
+      "Advance", "Actions CV ch 1",
       [live] {
         if (live && live->sequence.steps.size() > 1)
           live->getModule<Module>()->manualClocks.fetch_add(1);
       },
       sequence.steps.size() <= 1));
   menu->addChild(createMenuItem(
-      "Reset", "Actions CV ch 8",
+      "Reset", "Actions CV ch 3",
       [live] {
         if (live && live->sequence.steps.size() > 1)
           live->getModule<Module>()->manualResets.fetch_add(1);
@@ -327,8 +328,8 @@ void showSequenceMenu() {
 void createSequenceControls(Module* m) {
   const int icons[] = {13, 20, 14, 16, 15, 21, 18};
   const char* help[] = {"Clock on/off",
-                        "Advance playback\nActions CV ch 7",
-                        "Reset playback\nActions CV ch 8",
+                        "Advance playback\nActions CV ch 1",
+                        "Reset playback\nActions CV ch 3",
                         "Save new Sequence Step",
                         "Update current step",
                         "Recall current step",
@@ -346,7 +347,7 @@ void createSequenceControls(Module* m) {
         return std::string("Clock ") +
                (module && getModule<Module>()->clockEnabled.load() ? "on"
                                                                    : "off") +
-               " — Actions CV ch 7";
+               " — Actions CV ch 1";
       return hint;
     };
     b->configure(18, 18, 1.1f, .8f, .4f, 1900 + i);

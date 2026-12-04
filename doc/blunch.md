@@ -6,7 +6,7 @@ Blunch is a text-based clock and trigger sequencer. Offers somewhat of a "live c
 
 1. Connect **out** to a trigger or clock input.
 2. Select **Ch 1** in the top-right channel selector.
-3. Write `120bpm` and press **Ctrl+Enter** or **Cmd+Enter** to submit and start the line.
+3. Write `120bpm` and press **Ctrl+Enter** to submit and start the line.
 4. Try `[300 400]ms` for alternating 300 ms and 400 ms intervals.
 5. Add another formula on a new line. With automatic Line advance, Blunch plays each line in turn and loops the page.
 

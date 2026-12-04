@@ -520,6 +520,7 @@
       }
     },
     "VCMixer": {
+      "preferDifferentSources": [[1, 5, 2]],
       "inputs": {
         "0": {
           "label": "Mix CV",
@@ -565,7 +566,7 @@
       "outputs": {
         "0": {
           "label": "MIX",
-          "requiresInputs": [[1, 2, 3, 4]]
+          "requiresInputs": [[1], [5, 2]]
         },
         "1": {
           "label": "OUT 1",
@@ -2324,6 +2325,108 @@
         },
         "1": {
           "label": "Gate",
+          "expose": true
+        }
+      }
+    },
+    "Logic": {
+      "preferDifferentSources": [[0, 1]],
+      "inputs": {
+        "0": {
+          "label": "A"
+        },
+        "1": {
+          "label": "B"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "NOT A",
+          "requiresInputs": [[0], [1]]
+        },
+        "1": {
+          "label": "NOT B",
+          "requiresInputs": [[0], [1]]
+        },
+        "2": {
+          "label": "OR",
+          "requiresInputs": [[0], [1]]
+        },
+        "3": {
+          "label": "NOR",
+          "requiresInputs": [[0], [1]]
+        },
+        "4": {
+          "label": "AND",
+          "requiresInputs": [[0], [1]]
+        },
+        "5": {
+          "label": "NAND",
+          "requiresInputs": [[0], [1]]
+        },
+        "6": {
+          "label": "XOR",
+          "requiresInputs": [[0], [1]]
+        },
+        "7": {
+          "label": "XNOR",
+          "requiresInputs": [[0], [1]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "B",
+          "expose": true
+        }
+      }
+    },
+    "Compare": {
+      "preferDifferentSources": [[0, 1]],
+      "inputs": {
+        "0": {
+          "label": "A"
+        },
+        "1": {
+          "label": "B"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Maximum",
+          "requiresInputs": [[0], [1]]
+        },
+        "1": {
+          "label": "Minimum",
+          "requiresInputs": [[0], [1]]
+        },
+        "2": {
+          "label": "Clip",
+          "requiresInputs": [[0], [1]]
+        },
+        "3": {
+          "label": "Limit",
+          "requiresInputs": [[0], [1]]
+        },
+        "4": {
+          "label": "Clip gate",
+          "requiresInputs": [[0], [1]]
+        },
+        "5": {
+          "label": "Limit gate",
+          "requiresInputs": [[0], [1]]
+        },
+        "6": {
+          "label": "A>B",
+          "requiresInputs": [[0], [1]]
+        },
+        "7": {
+          "label": "A<B",
+          "requiresInputs": [[0], [1]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "B offset",
           "expose": true
         }
       }

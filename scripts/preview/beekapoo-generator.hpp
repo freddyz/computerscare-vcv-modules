@@ -66,6 +66,7 @@ inline void renderGeneratedBeekRow(beekapoo::Beekapoo* owner,const std::string& 
 }
 
 #include "beekapoo-definition-examples.hpp"
+#include "beekapoo-feedback.hpp"
 #include "beekapoo-placement.hpp"
 #include "beekapoo-controls-spectrum.hpp"
 #include "beekapoo-header-title.hpp"
@@ -104,7 +105,14 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   plugin::plugins.push_back(fundamental);
   struct Cleanup {
     plugin::Plugin* plugin;void* library;
-    ~Cleanup(){APP->scene->rack->clear();APP->history->clear();plugin::plugins.erase(std::find(plugin::plugins.begin(),plugin::plugins.end(),plugin));delete plugin;dlclose(library);}
+    ~Cleanup(){
+      // Browser previews live in a scene overlay, outside the engine rack.
+      // Destroy them before unloading Fundamental, including on test failure.
+      auto children=APP->scene->children;
+      for(auto* child:children)if(dynamic_cast<beekapoo::ModuleSetEditor*>(child)) {
+        APP->scene->removeChild(child);delete child;
+      }
+      APP->scene->rack->clear();APP->history->clear();plugin::plugins.erase(std::find(plugin::plugins.begin(),plugin::plugins.end(),plugin));delete plugin;dlclose(library);}
   } cleanup{fundamental,library};
   if(const char* file=std::getenv("BEEKAPOO_REPRO_IMPORT")){
     auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(300,0)));
@@ -140,6 +148,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     std::puts("Repeated import of the reported Beek preset passed");
     return;
   }
+  if(std::getenv("BEEKAPOO_FEEDBACK")){testBeekFeedback(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_HEADER_TITLE")){testBeekHeaderTitle(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_EDIT_PANEL")){testBeekPlacement(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_CUSTOM_LABELS")){testBeekCustomLabels(output,scale,add,require);return;}
@@ -156,6 +165,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   }
   if(std::getenv("BEEKAPOO_SHARED_INPUTS")){testBeekAllAudioInterfaces(output,scale,add,require,plugin::getModel("computerscare","demo-gain"));testBeekSharedInputs(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_CABLE_STATE")){testBeekCableState(output,scale,add,require);testBeekInputMinus(add,require);return;}
+  if(const char* count=std::getenv("BEEKAPOO_EVERYTHING_STRESS")){testBeekEverythingStress(output,add,require,std::max(1,std::atoi(count)));return;}
   if(std::getenv("BEEKAPOO_MODULE_SETS")){testBeekModuleSets(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_COPY_CABLES")){testBeekCopyCables(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_SECTION_CONTROLS")){testBeekSectionControls(output,scale,add,require);return;}
@@ -168,6 +178,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   if(std::getenv("BEEKAPOO_TITLE_CASES")){renderBeekTitleCases(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_PARAM_BLOCKS")){renderBeekParamBlocks(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_CONTROL_SPECTRUM")){renderBeekControlSpectrum(output,scale,add,require);return;}
+  testBeekFeedback(output,scale,add,require);
   testBeekAllAudioInterfaces(output,scale,add,require,plugin::getModel("computerscare","demo-gain"));
   testBeekSharedInputs(output,scale,add,require);
   testBeekCableState(output,scale,add,require);
@@ -297,7 +308,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     require(int(involved.size())==count,"Every generated module must participate in patching");
     int inputs=0,outputs=0;auto* ports=json_object_get(plan,"ports");
     for(size_t i=0;i<json_array_size(ports);++i){auto* p=json_array_get(ports,i);bool input=json_is_true(json_object_get(p,"input"));if(input){++inputs;require(!occupied.count({int(json_integer_value(json_object_get(p,"module"))),int(json_integer_value(json_object_get(p,"port")))}),"Exposed input must be free of internal wiring");}else ++outputs;}
-    require(inputs>=1&&inputs<=3&&outputs>=1&&outputs<=3,"Generator must expose one to three inputs and outputs");
+    require(inputs<=3&&outputs>=1&&outputs<=3,"Generator must expose up to three spare inputs and one to three outputs");
     // Noise has no parameters; several Noise nodes can leave only one
     // controllable node. The planner exposes at most one control per node.
     auto parameterCount=json_array_size(json_object_get(plan,"parameters"));
@@ -315,14 +326,14 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   auto* action=new history::ModuleAdd;action->setModule(owner);batch->push(action);APP->history->push(batch);
   owner->step();
   require(owner->members.size()>=3&&owner->members.size()<=11&&owner->box.size.x==90,"Browser add must generate at six HP");
-  require(owner->ports.size()>=2&&owner->ports.size()<=6&&!owner->parameters.empty()&&owner->parameters.size()<=4,"Browser add must expose available parameters and one to three ports in each direction");
+  require(owner->ports.size()>=1&&owner->ports.size()<=6&&!owner->parameters.empty()&&owner->parameters.size()<=4,"Browser add must expose available parameters, spare inputs and one to three outputs");
   {
     int inputs=0;
     for(const auto& p:owner->ports)if(p.input) {
       ++inputs;
       require(p.route<0&&owner->findPort(p)==owner->originalPort(p),"Generated inputs must alias native jacks without forwarding");
     }
-    require(inputs>=1&&inputs<=3,"Generated patches need one to three inputs");
+    require(inputs<=3,"Generated patches expose up to three spare inputs");
     auto outputs=int(owner->ports.size())-inputs;
     require(outputs>=1&&outputs<=3,"Generated patches need one to three outputs");
   }
@@ -363,12 +374,12 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     auto* m=owner->getModule<beekapoo::Module>();
     engine::Module::ProcessArgs args;args.sampleRate=48000;args.sampleTime=1.f/48000;
     // Rack must observe the low level before the first rising edge.
-    m->inputs[beekapoo::Module::ACTIONS_INPUT].channels=6;
-    m->inputs[beekapoo::Module::ACTIONS_INPUT].setVoltage(0,5);m->process(args);
-    m->inputs[beekapoo::Module::ACTIONS_INPUT].setVoltage(10,5);m->process(args);
+    m->inputs[beekapoo::Module::ACTIONS_INPUT].channels=9;
+    m->inputs[beekapoo::Module::ACTIONS_INPUT].setVoltage(0,beekapoo::Module::GROW_CHANNEL);m->process(args);
+    m->inputs[beekapoo::Module::ACTIONS_INPUT].setVoltage(10,beekapoo::Module::GROW_CHANNEL);m->process(args);
     require(m->pendingActions.load()&(1u<<7),"Grow edge must queue its action");owner->step();
     require(owner->status=="Subpatch grown","Grow CV must invoke the same native graph action");
-    m->inputs[beekapoo::Module::ACTIONS_INPUT].setVoltage(0,5);m->inputs[beekapoo::Module::ACTIONS_INPUT].channels=0;m->process(args);APP->history->undo();owner->step();
+    m->inputs[beekapoo::Module::ACTIONS_INPUT].setVoltage(0,beekapoo::Module::GROW_CHANNEL);m->inputs[beekapoo::Module::ACTIONS_INPUT].channels=0;m->process(args);APP->history->undo();owner->step();
   }
   auto* sink=add(plugin::getModel("computerscare","demo-gain"),Vec(2000,0));
   std::vector<app::CableWidget*> monitor;

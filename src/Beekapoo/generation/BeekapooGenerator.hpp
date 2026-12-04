@@ -3,13 +3,7 @@
 namespace generated {
 using beekapoo_patch::moduleCount;
 inline float moduleWidth(plugin::Model* model) {
-  static std::map<std::string, float> cache;
-  std::string key = model->plugin->slug + "/" + model->slug;
-  auto found = cache.find(key);
-  if (found != cache.end()) return found->second;
-  std::unique_ptr<app::ModuleWidget> preview(
-      model->createModuleWidget(nullptr));
-  return cache[key] = preview->box.size.x;
+  return panelPortsFor(model).width;
 }
 // Build a portable group without touching the rack. Each processor gets its
 // required inputs, without assigning signal types. Spare inputs stay available
@@ -18,14 +12,40 @@ inline json_t* plan(int requestedCount = 0,
                     const beekapoo_patch::ExposureCounts* exact = nullptr,
                     const std::string& setId = moduleSets().defaultId,
                     std::string* error = nullptr) {
-  Catalog catalog(setId);
+  Catalog catalog(setId, false, 24);
   if (!catalog.error.empty()) {
     if (error) *error = catalog.error;
     return nullptr;
   }
-  const auto& specs = catalog.specs;
-  auto graph =
-      beekapoo_patch::Planner(random::u32(), specs).make(requestedCount, exact);
+  auto& specs = catalog.specs;
+  beekapoo_patch::Plan graph;
+  std::set<int> checked;
+  // Validate selected models against their actual jacks. Retry only when a
+  // newly inspected model invalidates the plan; each retry makes progress.
+  for (size_t attempt = 0; attempt <= specs.size(); ++attempt) {
+    graph = beekapoo_patch::Planner(random::u32(), specs)
+                .make(requestedCount, exact);
+    if (graph.modules.empty()) break;
+    bool inspected = false;
+    for (int type : graph.modules)
+      if (checked.insert(type).second) {
+        specs[type] = panelSpecFor(catalog.models[type]);
+        inspected = true;
+      }
+    bool valid = beekapoo_patch::Planner(0, specs).validate(graph).empty();
+    // Empty inputRules means unrestricted in the standalone planner. A panel
+    // with no inputs must still reject a cable to a reserved engine slot.
+    for (const auto& cable : graph.cables) {
+      const auto& inputs = specs[graph.modules[cable.to.node]].inputRules;
+      valid &= std::any_of(inputs.begin(), inputs.end(),
+                           [&](const beekapoo_patch::Control& input) {
+                             return input.id == cable.to.port;
+                           });
+    }
+    if (valid) break;
+    graph = {};
+    if (!inspected) break;
+  }
   if (graph.modules.empty() && error)
     *error = "This set cannot supply a connected patch with these controls";
   if (graph.modules.empty()) return nullptr;
@@ -43,9 +63,15 @@ inline json_t* plan(int requestedCount = 0,
     const auto& spec = specs[selected[i]];
     modules.emplace_back(catalog.models[selected[i]]->createModule());
     auto* m = modules.back().get();
+    // A generation recipe is not a saved live module. Some plugins require
+    // their real widget/onAdd lifecycle before dataToJson() is safe (Jooper).
+    // Leave private defaults to the actual instance created by importContents.
+    auto* node = json_pack("{s:s,s:s,s:s,s:[]}", "plugin",
+                           m->model->plugin->slug.c_str(), "model",
+                           m->model->slug.c_str(), "version",
+                           m->model->plugin->version.c_str(), "params");
     if (!spec.initialData.empty() || !spec.initialMasks.empty()) {
-      auto* data = m->dataToJson();
-      if (!data) data = json_object();
+      auto* data = json_object();
       if (!spec.initialData.empty()) {
         auto* fixed = json_loads(spec.initialData.c_str(), 0, nullptr);
         json_object_update(data, fixed);
@@ -65,8 +91,7 @@ inline json_t* plan(int requestedCount = 0,
           json_array_set_new(values, indices[n], json_true());
         json_object_set_new(data, mask.key.c_str(), values);
       }
-      m->dataFromJson(data);
-      json_decref(data);
+      json_object_set_new(node, "data", data);
     }
     auto inputConnected = [&](int port) {
       for (const auto& cable : graph.cables)
@@ -88,9 +113,11 @@ inline json_t* plan(int requestedCount = 0,
               {range.param, range.requiresInputs, range.requiresOutputs},
               inputConnected, outputUsed))
         if (auto* q = m->getParamQuantity(range.param))
-          q->setImmediateValue(clamp(range.sample(random::uniform()),
-                                     q->getMinValue(), q->getMaxValue()));
-    auto* node = m->toJson();
+          json_array_append_new(
+              json_object_get(node, "params"),
+              json_pack("{s:i,s:f}", "id", range.param, "value",
+                        double(clamp(range.sample(random::uniform()),
+                                     q->getMinValue(), q->getMaxValue()))));
     json_object_set_new(node, "sourceId", json_integer(i + 1));
     json_array_append_new(nodes, node);
     json_array_append_new(

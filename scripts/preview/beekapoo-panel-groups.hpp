@@ -103,7 +103,7 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
     if (port.id == portOnlyId) {
       int kind = port.input ? 1 : 2;
       checkAction(kind, port.face->box.getCenter());
-      owner->updateSectionAddButtons(Vec(block.getRight() - 5.f, block.pos.y + 5.f));
+      owner->updateSectionAddButtons(Vec(kind == 1 ? block.pos.x + 5.f : block.getRight() - 5.f, block.pos.y + 5.f));
       auto* add = owner->sectionAddButtons[kind];
       require(add->visible, "Moving along the block edge must keep the jack's actions open");
       owner->updateSectionAddButtons(add->box.getCenter());

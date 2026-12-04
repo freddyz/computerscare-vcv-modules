@@ -150,11 +150,26 @@ checks graphics cleanup and recreation for all exposed jack sizes, then tests
 window-before-scene shutdown with collapsed, expanded and editing subpatches,
 including hovered and dragged resize handles on both sides.
 
+`BEEKAPOO_FEEDBACK=1 scripts/preview-module.sh beekapoo --no-build` checks
+four-module processor-only feedback patches, both required Logic/Compare inputs,
+and the enabled Clock default using real Fundamental modules. It renders three
+generated loops with their Beekapoo panels.
+
 `BEEKAPOO_MODULE_SETS=1 scripts/preview-module.sh beekapoo --no-build` checks
 module-set persistence, per-Beek selection, defaults, restricted generation and
 growth, preview-only isolation, duplicate handling, missing models, click toggles, automatic
 fitting, visible browser ports, local Undo/Redo, and picker interactions. It renders `module-sets.png` and
 writes preferences only in the isolated runner's scratch directory.
+
+The module-set checks also cover reserved engine ports without physical jacks,
+repeated generation, and rollback after missing input/output widgets, including
+already-staged stacked cables and loopbacks.
+
+`BEEKAPOO_EVERYTHING_STRESS=250 scripts/preview-module.sh beekapoo --no-build`
+repeatedly regenerates Everything using Fundamental plus installed Bogaudio,
+Audible Instruments and Stoermelder binaries. The runner copies the latter three
+into its ignored build directory and supplies a device-free MIDI driver. It does
+not open hardware or a user patch. It renders `everything-tested-patch.png`.
 
 `BEEKAPOO_CABLE_STATE=1 scripts/preview-module.sh beekapoo --no-build` checks
 merge/absorb wiring in both directions, native plug positions and visibility,

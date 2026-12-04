@@ -24,7 +24,9 @@ void Beekapoo::updateSectionAddButtons(Vec mouse) {
       bool approachingPortStrip =
           hoveredSection > 0 && groupedKind(hoveredSection) &&
           hoveredGroupRegion.contains(mouse) &&
-          mouse.x >= hoveredGroupRegion.getRight() - 8.f;
+          (hoveredSection == 1
+               ? mouse.x <= hoveredGroupRegion.pos.x + 8.f
+               : mouse.x >= hoveredGroupRegion.getRight() - 8.f);
       if (first->visible && (bar.contains(mouse) || approachingPortStrip)) {
         if (groupedKind(hoveredSection) && hoveredGroupRegion.size.x > 0) {
           active = hoveredSection;
@@ -56,6 +58,8 @@ void Beekapoo::updateSectionAddButtons(Vec mouse) {
                 : std::min(box.size.x - 5.f, area.getRight() + size * .3f);
     Vec origin(std::max(5.f, right - size * 3 - 2),
                area.pos.y - size * (inGroup ? .8f : .4f));
+    // Inputs grow toward the right; keep their action strip at the left edge.
+    if (kind == 1) origin.x = std::max(5.f, area.pos.x + 2.f);
     std::array<ActionButton*, 3> buttons{{sectionRemoveButtons[kind],
                                           sectionRerollButtons[kind],
                                           sectionAddButtons[kind]}};

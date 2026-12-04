@@ -64,15 +64,23 @@ bool Beekapoo::growPatch(history::ComplexAction* parent) {
   for (auto* from : sources)
     for (const auto& to : free)
       if (from->module != to.module->module) candidates.push_back({from, to});
-  generated::Catalog catalog(getModule<Module>()->getGenerationSet(), true);
+  unsigned choice = random::u32() % 100;
+  // A cable-only growth needs no new model inspection at all.
+  const bool cableOnly = !candidates.empty() && choice < 65;
+  std::unique_ptr<generated::Catalog> inspected;
+  if (!cableOnly)
+    inspected.reset(new generated::Catalog(
+        getModule<Module>()->getGenerationSet(), true, 12));
+  const std::vector<beekapoo_patch::Spec> emptySpecs;
+  const auto& additions = inspected ? inspected->specs : emptySpecs;
   struct Addition {
     int type;
     beekapoo_patch::Output output;
     std::vector<int> inputs;
   };
   std::vector<Addition> processors, generators;
-  for (int i = 0; i < int(catalog.specs.size()); ++i) {
-    const auto& spec = catalog.specs[i];
+  for (int i = 0; i < int(additions.size()); ++i) {
+    const auto& spec = additions[i];
     int priority = 0;
     for (const auto& out : spec.outputs)
       priority = std::max(priority, out.priority);
@@ -113,7 +121,6 @@ bool Beekapoo::growPatch(history::ComplexAction* parent) {
     action->setCable(cw);
     batch->push(action);
   };
-  unsigned choice = random::u32() % 100;
   app::ModuleWidget* addedWidget = nullptr;
   if (!candidates.empty() && (choice < 65 || !canAdd)) {
     const auto& c = candidates[random::u32() % candidates.size()];
@@ -125,7 +132,7 @@ bool Beekapoo::growPatch(history::ComplexAction* parent) {
     size_t selected = random::u32() % choices.size();
     if (processor && random::uniform() < .7f)
       for (size_t i = 0; i < choices.size(); ++i) {
-        auto* candidate = catalog.models[choices[i].type];
+        auto* candidate = inspected->models[choices[i].type];
         if (candidate->plugin->slug == "Fundamental" &&
             candidate->slug == "VCA-1") {
           selected = i;
@@ -133,8 +140,8 @@ bool Beekapoo::growPatch(history::ComplexAction* parent) {
         }
       }
     const auto& addition = choices[selected];
-    auto* model = catalog.models[addition.type];
-    const auto& spec = catalog.specs[addition.type];
+    auto* model = inspected->models[addition.type];
+    const auto& spec = additions[addition.type];
     auto* m = model->createModule();
     for (const auto& r : spec.initial)
       if (auto* q = m->getParamQuantity(r.param))

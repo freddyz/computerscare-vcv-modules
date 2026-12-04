@@ -1,10 +1,16 @@
 #pragma once
 #include "beekapoo-definitions.hpp"
+#include "beekapoo-generation-ports.hpp"
 template<class Add, class Require>
-void testBeekModuleSets(const std::string& output, float scale, Add add, Require require) {
+void testBeekModuleSets(const std::string& output, float scale, Add add, Require check) {
+  auto require=[&](bool ok,const char* message){if(!ok)std::fprintf(stderr,"Module sets: %s\n",message);check(ok,message);};
   using namespace beekapoo;
   testBeekDefinitions(require);
+  testBeekGenerationPorts(add,require);
   auto* rack=APP->scene->rack;
+  auto initialSceneBox=APP->scene->box;
+  DEFER({APP->scene->box=initialSceneBox;});
+  APP->scene->box.size=Vec(1440,900);
   rack->clear();APP->history->clear();
   {
     plugin::Model candidate;
@@ -43,6 +49,16 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   require(saved.find("fundamental")&&saved.find("fundamental")->modules.size()==8,"Fresh sets must contain the eight established Fundamental defaults");
   require(saved.find("default")&&saved.find("default")->name=="Default"&&saved.find("default")->modules==saved.find("fundamental")->modules&&saved.defaultId=="default","Read-only Default must contain the original eight modules and be the fresh installation default");
   require(!saved.remove("default"),"Built-in Default cannot be deleted");
+  require(saved.find("everything") && saved.find("everything")->modules.empty() && ModuleSets::isReadOnly("everything"),"Everything is a read-only dynamic built-in");
+  require(!saved.remove("everything") && saved.add(true,"everything").empty(),"Everything cannot be deleted or copied as an empty explicit set");
+  saved.defaultId="everything";require(saved.save(),"Everything can be the saved default");
+  ModuleSets everythingReloaded(path);
+  require(everythingReloaded.defaultId=="everything" && everythingReloaded.find("everything"),"Everything survives reload as a built-in ID");
+  auto* savedJson=json_load_file(path.c_str(),0,nullptr);
+  auto* savedEntries=json_object_get(savedJson,"sets");
+  for(size_t i=0;i<json_array_size(savedEntries);++i)
+    require(std::string(json_string_value(json_object_get(json_array_get(savedEntries,i),"id")))!="everything","Everything must not serialize installed membership");
+  json_decref(savedJson);
   auto copy=saved.add(true,"fundamental");
   saved.find(copy)->name="A — two modules";
   saved.find(copy)->modules={{"Fundamental","VCO"},{"Fundamental","VCF"},{"NotInstalled","MissingModel"}};
@@ -61,6 +77,27 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   struct Restore { ModuleSets& target; ModuleSets previous; ~Restore(){target=previous;} } restore{sets,sets};
   system::remove(path+".session");
   sets=ModuleSets(path+".session");
+  {
+    // Limit the fixture registry; never instantiate arbitrary user plugins in a test.
+    auto registry=plugin::plugins;
+    DEFER({plugin::plugins=registry;});
+    auto* fundamental=plugin::getPlugin("Fundamental");
+    plugin::plugins={fundamental};
+    generated::Catalog all("everything");
+    require(all.error.empty() && all.models.size()>8,"Everything includes additional installed models beyond Default");
+    for(auto* model:fundamental->models) {
+      auto definition=generated::definitions().find({fundamental->slug,model->slug});
+      bool eligible=generated::unavailableReason(model).empty() &&
+        (definition==generated::definitions().end() || definition->second.randomGeneration);
+      if(eligible)eligible=!generated::specFor(model).outputs.empty();
+      require((std::find(all.models.begin(),all.models.end(),model)!=all.models.end())==eligible,"Everything uses the same JSON and fallback eligibility as explicit sets");
+    }
+    std::string error;
+    auto* plan=generated::plan(5,nullptr,"everything",&error);
+    require(plan,error.c_str());json_decref(plan);
+    plugin::plugins.clear();generated::Catalog none("everything");
+    require(none.models.empty()&&!none.error.empty(),"Everything resolves the current installed registry on every generation");
+  }
   auto subset=sets.add(true,"fundamental");
   sets.find(subset)->name="A · VCO + VCF";
   sets.find(subset)->modules={{"Fundamental","VCO"},{"Fundamental","VCF"}};
@@ -119,6 +156,7 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   APP->history->undo();require(owner->members.size()==before,"Growth undo must remove the inserted module");
   APP->history->redo();require(owner->members.size()==before+1,"Growth redo must restore membership");
   m->setGenerationSet(subset);
+  require(sets.save(),"Fixture starts with saved module sets");
   owner->editSubpatch();
   static_cast<beekapoo::RackEditSession*>(owner->editSession.get())->setsButton->action();
   auto* editor=dynamic_cast<ModuleSetEditor*>(owner->moduleSetEditor.get());
@@ -128,6 +166,26 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
     e.context=&context;e.action=GLFW_PRESS;e.button=GLFW_MOUSE_BUTTON_LEFT;row->onButton(e);
     require(e.isConsumed(),"Set row click must not reach Rack underneath");
   };
+  auto readStore=[&] { std::ifstream file(sets.path);return std::string(std::istreambuf_iterator<char>(file),std::istreambuf_iterator<char>()); };
+  const auto originalStore=readStore();
+  require(!editor->hasChanges()&&!editor->saveButton->enabled(),"Saved set starts clean with Save disabled");
+  require(editor->setAnnotation(subset).find("Active")!=std::string::npos,"Dropdown explicitly names the active set");
+  editor->choose("everything");editor->step();
+  require(m->getGenerationSet()=="everything" && editor->setAnnotation("everything").find("Active")!=std::string::npos,"Choosing Everything immediately activates it for this Beek");
+  auto* everythingData=m->dataToJson();
+  beekapoo::Module restoredEverything;restoredEverything.dataFromJson(everythingData);json_decref(everythingData);
+  require(restoredEverything.getGenerationSet()=="everything","Everything selection survives Beek serialization");
+  require(editor->cards.empty() && editor->models->container->children.empty(),"Everything must construct no module previews, even in the hidden picker");
+  for(auto* control:editor->collectionControls)require(!control->visible,"Everything hides collection and zoom controls");
+  require(!editor->hasChanges(),"Selecting Everything does not dirty saved sets");
+  editor->renameSet("Renamed");editor->deleteSet();editor->chooseSet(true,"Copy");editor->toggleModel({"Fundamental","Delay"});
+  require(editor->selectedId()=="everything" && editor->current()->name=="Everything" && editor->current()->modules.empty()&&!editor->hasChanges(),"Everything cannot be modified through editor actions");
+  auto* everythingParent=editor->parent;everythingParent->removeChild(editor);
+  capture(editor,output+"/module-sets-everything.png",1,false);
+  everythingParent->addChild(editor);
+  editor->undo();editor->step();
+  require(editor->selectedId()==subset && !editor->cards.empty() && !editor->models->container->children.empty(),"Undo Everything restores normal picker and collection previews");
+  for(auto* control:editor->collectionControls)require(control->visible,"Normal sets restore collection controls");
   auto engineIds=APP->engine->getModuleIds(), cableIds=APP->engine->getCableIds();
   std::string historyName=APP->history->getUndoName();
   std::map<int64_t,std::vector<float>> liveValues;
@@ -153,6 +211,9 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
     }
   };
   clickCard(pickerFor(delay));require(editor->findCard(delay),"Click on the left must add a module immediately");
+  require(editor->hasChanges()&&editor->setChanged(subset)&&editor->saveButton->enabled(),"Membership edit marks the draft unsaved");
+  require(!sets.find(subset)->modules.count(delay)&&readStore()==originalStore,"Unsaved membership stays out of live sets and disk");
+  editor->undo();require(!editor->hasChanges(),"Undo back to saved contents clears the unsaved indicator");editor->redo();editor->step();
   auto* card=editor->findCard(delay);require(card->preview&&!card->preview->module,"Previews must remain null-module widgets");
   for(auto* port:card->preview->getPorts())require(port->visible,"Full browser previews must retain their ports");
   auto position=card->box.pos;
@@ -179,15 +240,23 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   require(m->getGenerationSet()==other,"Choosing a set applies it immediately to this Beek");
   editor->undo();require(m->getGenerationSet()==subset&&editor->selectedId()==subset,"Editor Undo restores both chosen set and selection");
   editor->redo();require(m->getGenerationSet()==other&&editor->selectedId()==other,"Editor Redo restores the active set");
-  click(editor->defaultRow);require(editor->setAnnotation(other).find("Default")!=std::string::npos && editor->setAnnotation(subset).find("Default")==std::string::npos,"Dropdown marks only the default set");require(sets.defaultId==other,"Default checkbox must select the default for future Beeks");
-  beekapoo::Module next;require(next.getGenerationSet()==other,"Changed default must apply to the next created module");
+  click(editor->defaultRow);require(editor->setAnnotation(other).find("Default")!=std::string::npos && editor->setAnnotation(subset).find("Default")==std::string::npos,"Dropdown marks only the default set");require(editor->draft.defaultId==other&&sets.defaultId==subset,"Default checkbox changes only the unsaved draft");
+  beekapoo::Module next;require(next.getGenerationSet()==subset,"Unsaved default must not affect new modules");
   editor->renameSet("B · wavetable + filter");
-  require(sets.find(other)->name==editor->current()->name,"Rename must preserve stable set identity");
+  require(sets.find(other)->name=="B · wavetable"&&editor->setChanged(other),"Rename stays in draft until Save");
   editor->undo();editor->step();require(editor->current()->name=="B · wavetable","Undo must refresh the displayed name");
   editor->redo();editor->step();require(editor->current()->name=="B · wavetable + filter","Redo must restore the displayed name");
   editor->change([&]{editor->current()->modules.insert({"NotInstalled","MissingModel"});});editor->step();
   auto* missing=editor->findCard({"NotInstalled","MissingModel"});require(missing&&!missing->preview,"Unavailable models remain editable placeholders");
   editor->undo();editor->step();isolation();
+  require(readStore()==originalStore,"Membership, rename, defaults and undo/redo never autosave");
+  require(editor->saveChanges()&&!editor->hasChanges(),"Save commits the draft and clears unsaved state");
+  require(sets.defaultId==other&&sets.find(other)->name=="B · wavetable + filter","Save publishes the name and default");
+  ModuleSets committed(sets.path);require(committed.defaultId==other&&committed.find(other)->name==sets.find(other)->name,"Saved edits survive reload");
+  editor->renameSet("Unsaved rename");
+  auto savedPath=sets.path;sets.path=output+"/missing-parent/sets.json";
+  require(!editor->saveChanges()&&editor->hasChanges()&&sets.find(other)->name!="Unsaved rename","Failed save keeps the draft dirty and global sets untouched");
+  sets.path=savedPath;editor->undo();require(!editor->hasChanges(),"Undo failed-save edit returns to saved state");
   auto sceneBox=APP->scene->box;
   for (Vec size : {Vec(480,360), Vec(1440,900), Vec(900,1200)}) {
     APP->scene->box.size=size;editor->step();
@@ -206,7 +275,7 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   editor->addModel({"Fundamental","VCO2"});editor->deleteSet();editor->renameSet("Changed");
   require(editor->current()->modules==standard&&editor->current()->name=="Default"&&editor->editCursor==undoCount,"Default rejects adding, removing, renaming and deleting without pushing undo entries");
   require(!editor->renameSetButton->enabled()&&!editor->deleteSetButton->enabled(),"Read-only set disables rename/delete without moving toolbar actions");
-  editor->chooseSet(true,"Default copy");auto copyId=editor->selectedId();editor->step();require(m->getGenerationSet()==copyId,"Duplicate selects the new copy for this Beek");require(!editor->readOnly()&&editor->current()->modules==standard,"Duplicate Default makes an editable copy");
+  editor->chooseSet(true,"Default copy");auto copyId=editor->selectedId();editor->step();require(m->getGenerationSet()=="default"&&!sets.find(copyId),"New copy stays private until Save");require(!editor->readOnly()&&editor->current()->modules==standard,"Duplicate Default makes an editable copy");
   clickCard(editor->findCard({"Fundamental","VCO"}));require(editor->current()->modules.size()==standard.size()-1,"Duplicate membership is editable");
   editor->undo();editor->step();require(editor->current()->modules==standard,"Undo restores editable duplicate membership");
   require(sets.find("default")->modules==standard,"Editing a copy must leave Default intact");
@@ -223,8 +292,12 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   require(std::abs(editor->rackScale-fitScale)<.001f,"Zoom out must reverse zoom in");
   editor->zoomInButton->action();editor->zoomFitButton->action();editor->step();checkFit();isolation();
   require(editor->rackZoomFactor==1.f && std::abs(editor->rackScale-fitScale)<.001f,"Fit must restore automatic sizing without editing the module set");
-  require(editor->panel->box.size.y>=900,"Editor must provide a taller collection area");
+  require(editor->panel->box.size.y>=360,"Editor keeps useful content height without shrinking text to fit a fixed 900-pixel canvas");
   require(editor->buttons.front()->text=="Done"&&editor->buttons.front()->box.pos.x==16,"Done belongs at the top left");
+  editor->choose(copyId);require(editor->saveChanges(),"Save publishes the new copy");
+  editor->toggleModel({"Fundamental","Delay"});editor->step();
+  require(editor->setAnnotation(copyId).find("Active")!=std::string::npos&&editor->setAnnotation(copyId).find("Unsaved")!=std::string::npos,"Active and Unsaved are independent dropdown indicators");
+  require(editor->setButton->labelFont()==APP->window->uiFont,"Editor controls use Rack's UI font");
   struct DrawProbe : widget::Widget {
     int base=0,light=0;
     void draw(const DrawArgs&) override {++base;}
@@ -237,6 +310,7 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   auto* editorParent=editor->parent;editorParent->removeChild(editor);
   capture(editor,output+"/module-sets-window.png",1,false);
   editorParent->addChild(editor);
+  require(editor->zoom->getZoom()==1.f,"Normal-width editor renders its controls at native scale");
   editor->showSetMenu();
   auto* dropdown = dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
   require(dropdown && dropdown != editor, "Set selector opens a native dropdown");
@@ -248,10 +322,10 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   require(drawProbe->base>0&&drawProbe->light==drawProbe->base,"Browser display layer must render exactly once, not double-draw text or lights");
   // A larger collection must also fit, then render another set without changing the patch.
   editor->chooseSet(false, "Oscillators + modulation");
-  auto createdId=editor->selectedId();editor->undo();require(!sets.find(createdId)&&sets.find(m->getGenerationSet()),"Undo New removes the set and restores a valid active set");
-  editor->redo();require(editor->selectedId()==createdId&&m->getGenerationSet()==createdId,"Redo New restores and selects the same set");
-  editor->deleteSet();require(!sets.find(createdId)&&sets.find(m->getGenerationSet()),"Deleting the active set selects an existing fallback");
-  editor->undo();require(sets.find(createdId)&&m->getGenerationSet()==createdId,"Undo Delete restores the set and active choice together");
+  auto createdId=editor->selectedId();editor->undo();require(!editor->draft.find(createdId)&&sets.find(m->getGenerationSet()),"Undo New removes the draft and retains a saved active set");
+  editor->redo();require(editor->selectedId()==createdId&&editor->draft.find(createdId)&&!sets.find(createdId),"Redo New restores the same private draft");
+  editor->deleteSet();require(!editor->draft.find(createdId)&&sets.find(m->getGenerationSet()),"Deleting a draft retains a valid active set");
+  editor->undo();require(editor->draft.find(createdId)&&!sets.find(createdId),"Undo Delete restores the unsaved set");
   for(const auto& slug:{"VCO","VCO2","LFO","Noise","ADSR","Delay","VCF","VCA","8vert","Mixer","SequentialSwitch1","SequentialSwitch2"}) {
     auto* model=plugin::getModel("Fundamental",slug);
     if(model&&generated::unavailableReason(model).empty())editor->addModel({"Fundamental",slug});
@@ -265,9 +339,19 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
   editor->search->setText("VC");editor->step();require(!editor->models->container->children.empty(),"Search should retain matching module names");
   widget::EventContext context;widget::Widget::HoverKeyEvent key;key.context=&context;key.action=GLFW_PRESS;key.key=GLFW_KEY_ESCAPE;key.mods=0;key.pos=Vec();
   editor->onHoverKey(key);
+  require(!editor->closed&&editor->closePrompt,"Escape with unsaved changes must ask before discarding");
+  auto* prompt=editor->closePrompt.get();APP->scene->removeChild(prompt);delete prompt;
+  require(editor->hasChanges(),"Canceling close preserves drafts");
+  require(editor->saveChanges()&&m->getGenerationSet()==createdId&&!editor->hasChanges(),"Saving a new set makes it active");
+  editor->onHoverKey(key);
   require(editor->closed&&owner->editSession,"Escape must close sets without exiting Subpatch editing");
   auto finalChoice=m->getGenerationSet();APP->history->undo();require(m->getGenerationSet()==subset,"Closing the editor records the final choice as one Rack undo action");APP->history->redo();require(m->getGenerationSet()==finalChoice,"Rack Redo restores the final choice");
   editor->parent->removeChild(editor);delete editor;
+  owner->editModuleSets();auto* discardEditor=dynamic_cast<ModuleSetEditor*>(owner->moduleSetEditor.get());discardEditor->step();
+  auto baseline=readStore();auto savedName=discardEditor->current()->name;
+  discardEditor->renameSet("Do not save");discardEditor->close(true);
+  require(readStore()==baseline&&sets.find(createdId)->name==savedName,"Discard closes without changing saved sets");
+  discardEditor->parent->removeChild(discardEditor);delete discardEditor;
   static_cast<beekapoo::RackEditSession*>(owner->editSession.get())->finish(true);
   rack->clear();APP->history->clear();
   auto envelope=sets.add(false);sets.find(envelope)->modules={{"Fundamental","ADSR"}};

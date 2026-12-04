@@ -202,12 +202,33 @@ struct Module : engine::Module {
   static constexpr int inputBase = 6;
   static constexpr int ACTIONS_INPUT =
       520;  // Published port ID; do not renumber.
-  static constexpr int CLOCK_CHANNEL = 6;
-  static constexpr int RESET_CHANNEL = 7;
-  static constexpr int SCAN_CHANNEL = 8;
+  static constexpr int CLOCK_CHANNEL = 0;
+  static constexpr int SCAN_CHANNEL = 1;
+  static constexpr int RESET_CHANNEL = 2;
+  static constexpr int FIRST_ACTION_CHANNEL = 3;
+  static constexpr int NEW_PATCH_CHANNEL = 7;
+  static constexpr int GROW_CHANNEL = 8;
+  static constexpr int FIRST_SETTING_CHANNEL = 9;
+  static constexpr int ACTION_CHANNEL_COUNT = 13;
+  // Action ordinal, shared by panel ordering and channels 4 through 9.
   static int polyAction(int channel) {
     const int actions[] = {0, 3, 1, 4, 6, 7};
     return actions[channel];
+  }
+  static int settingParam(int index) {
+    const int params[] = {WIGGLE_RANGE, WIGGLE_PROBABILITY, RANDOM_RANGE,
+                          RANDOM_PROBABILITY};
+    return params[index];
+  }
+  std::atomic<float> settingCv[4]{};
+  float actionSetting(int param) {
+    float value = params[param].getValue();
+    for (int i = 0; i < 4; ++i) {
+      if (settingParam(i) != param) continue;
+      value += settingCv[i].load(std::memory_order_relaxed);
+      break;
+    }
+    return clamp(value, 0.f, 1.f);
   }
   std::atomic<uint64_t> activeInputs[routeCapacity / 64]{};
   std::atomic<uint64_t> silentInputs[routeCapacity / 64]{};
@@ -233,7 +254,7 @@ struct Module : engine::Module {
       std::make_shared<const SequenceBank>();
   std::atomic<int> sequenceCount{0}, playingStep{-1}, requestedStep{-1};
   std::atomic<bool> restoringSequence{false}, resetSequenceTransport{false};
-  std::atomic<bool> clockedScan{false}, scanEnabled{false}, clockEnabled{false};
+  std::atomic<bool> clockedScan{false}, scanEnabled{false}, clockEnabled{true};
   std::atomic<unsigned> manualClocks{0}, manualResets{0};
   dsp::SchmittTrigger sequenceClock, sequenceReset;
   int lastScanStep = -2;
@@ -343,6 +364,10 @@ struct Module : engine::Module {
     getParamQuantity(WIGGLE_PROBABILITY)->randomizeEnabled = false;
     getParamQuantity(RANDOM_RANGE)->randomizeEnabled = false;
     getParamQuantity(RANDOM_PROBABILITY)->randomizeEnabled = false;
+    for (int i = 0; i < 4; ++i)
+      getParamQuantity(settingParam(i))->description =
+          "Actions CV ch " + std::to_string(FIRST_SETTING_CHANNEL + i + 1) +
+          ": CV adds to knob, 10 V = 100%";
     configParam(SHOW_CABLE_OPACITY, 0.f, 1.f, 1.f, "Cable opacity", "%", 0.f,
                 100.f);
     getParamQuantity(SHOW_CABLE_OPACITY)->randomizeEnabled = false;
@@ -379,6 +404,14 @@ struct Module : engine::Module {
   void processBypass(const ProcessArgs&) override { processInputRoutes(); }
   void process(const ProcessArgs&) override {
     processInputRoutes();
+    auto& actions = inputs[ACTIONS_INPUT];
+    for (int i = 0; i < 4; ++i) {
+      int channel = FIRST_SETTING_CHANNEL + i;
+      settingCv[i].store(channel < actions.getChannels()
+                             ? actions.getVoltage(channel) / 10.f
+                             : 0.f,
+                         std::memory_order_relaxed);
+    }
     // Rebuilding the panel publishes intermediate banks. They must never
     // advance playback or queue random actions while the saved group loads.
     if (restoringSequence.load(std::memory_order_acquire)) return;
@@ -391,8 +424,8 @@ struct Module : engine::Module {
     processSequence();
     for (int ch = 0; ch < 6; ++ch)
       if (polyActionTriggers[ch].process(
-              ch < inputs[ACTIONS_INPUT].getChannels()
-                  ? inputs[ACTIONS_INPUT].getVoltage(ch)
+              FIRST_ACTION_CHANNEL + ch < actions.getChannels()
+                  ? actions.getVoltage(FIRST_ACTION_CHANNEL + ch)
                   : 0.f))
         pendingActions.fetch_or(1u << polyAction(ch),
                                 std::memory_order_relaxed);
@@ -1963,8 +1996,8 @@ struct Beekapoo : app::ModuleWidget {
     regenerateButton->icon = 8;
     regenerateButton->help = [this] {
       return generationError.empty()
-                 ? std::string("Generate new Subpatch\nActions CV ch 5")
-                 : generationError + "\nActions CV ch 5";
+                 ? std::string("Generate new Subpatch\nActions CV ch 8")
+                 : generationError + "\nActions CV ch 8";
     };
     regenerateButton->pressed = [this] {
       return system::getTime() < regeneratedUntil ||
@@ -1977,7 +2010,7 @@ struct Beekapoo : app::ModuleWidget {
     growPatchButton = new ActionButton;
     growPatchButton->configure(18, 18, 1.1f, .8f, .8f, 720);
     growPatchButton->icon = 9;
-    growPatchButton->help = [] { return "Grow Subpatch\nActions CV ch 6"; };
+    growPatchButton->help = [] { return "Grow Subpatch\nActions CV ch 9"; };
     growPatchButton->action = [this] { growPatch(); };
     growPatchButton->pressed = [this] {
       return APP->event->getDraggedWidget() == growPatchButton;
@@ -1988,7 +2021,7 @@ struct Beekapoo : app::ModuleWidget {
     growButton->configure(18, 18, 1.1f, .8f, .8f, 719);
     growButton->icon = 11;
     growButton->help = [] {
-      return "Subpatch functions\nGrow: Actions CV ch 6";
+      return "Subpatch functions\nGrow: Actions CV ch 9";
     };
     growButton->action = [this] {
       if (!module) return;
@@ -2043,7 +2076,9 @@ struct Beekapoo : app::ModuleWidget {
         if (row == 1 && col == 0) fullHelp = "Wiggle all Subpatch parameters";
         if (row == 1 && col == 1) fullHelp = "randomize all Subpatch modules";
         if (col < 2)
-          fullHelp += "\nActions CV ch " + std::to_string(col * 2 + row + 1);
+          fullHelp +=
+              "\nActions CV ch " +
+              std::to_string(Module::FIRST_ACTION_CHANNEL + col * 2 + row + 1);
         button->help = [fullHelp] { return fullHelp; };
         button->textSize = 12;
         button->configure(56, 23, 3, 2, .9f, 730 + index);
@@ -4046,17 +4081,12 @@ struct Beekapoo : app::ModuleWidget {
     if (!module || members.empty() || index < 0 || index >= 6) return;
     const int operation = index % 3;
     const bool all = index >= 3;
-    float range = clamp(module
-                            ->params[operation == 0 ? Module::WIGGLE_RANGE
-                                                    : Module::RANDOM_RANGE]
-                            .getValue(),
-                        0.f, 1.f);
+    auto* own = getModule<Module>();
+    float range = own->actionSetting(operation == 0 ? Module::WIGGLE_RANGE
+                                                    : Module::RANDOM_RANGE);
     float probability =
-        clamp(module
-                  ->params[operation == 0 ? Module::WIGGLE_PROBABILITY
-                                          : Module::RANDOM_PROBABILITY]
-                  .getValue(),
-              0.f, 1.f);
+        own->actionSetting(operation == 0 ? Module::WIGGLE_PROBABILITY
+                                          : Module::RANDOM_PROBABILITY);
     actionPulse[index] = .12f;
     if (operation != 2 &&
         (probability <= 0.f || (operation == 0 && range <= 0.f)))

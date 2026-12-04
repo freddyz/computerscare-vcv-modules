@@ -67,20 +67,35 @@ for source, replacements in indexed['mutationReplacements'].items():
     for replacement in replacements:
         out.append(f'    m.replacements.push_back({literal(replacement)});')
     out += ['    result.indexed.mutations.push_back(m); }']
+def emit_name_part(part, target, depth=0):
+    if depth > 16:
+        raise ValueError('Naming template cycle or expansion limit')
+    if isinstance(part, dict) and 'template' in part:
+        return emit_name_part(indexed['templates'][part['template']], target, depth + 1)
+    out.append('    { beekapoo_names::NamePart p;')
+    if isinstance(part, str): out.append(f'      p.literal = {literal(part)};')
+    elif 'sequence' in part or 'choice' in part:
+        key = 'choice' if 'choice' in part else 'sequence'
+        out.append(f'      p.choice = {str(key == "choice").lower()};')
+        out.append(f'      p.limit = {part.get("limit", 0)}ull;')
+        # Distinct parent reference survives nested local p declarations.
+        out.append(f'      auto& children{depth} = p.children;')
+        for child in part[key]: emit_name_part(child, f'children{depth}', depth + 1)
+    elif 'word' in part: out.append('      p.word = true;')
+    elif 'values' in part:
+        for value in part['values']: out.append(f'      p.values.push_back({literal(value)});')
+    elif 'alphabet' in part:
+        out.append(f'      p.alphabet = {literal(part["alphabet"])};')
+        out.append(f'      p.length = {part["length"]};')
+    else:
+        out.append('      p.number = true;')
+        out.append(f'      p.minimum = {part["min"]}ull;')
+        out.append(f'      p.maximum = {part["max"]}ull;')
+    out.append(f'      {target}.push_back(p); }}')
 for fmt in indexed['formats']:
     out += ['  { beekapoo_names::NameFormat f;', f'    f.id = {literal(fmt["id"])};',
             f'    f.limit = {fmt["limit"]}ull;']
-    for part in fmt['parts']:
-        out.append('    { beekapoo_names::NamePart p;')
-        if isinstance(part, str): out.append(f'      p.literal = {literal(part)};')
-        elif 'word' in part: out.append('      p.word = true;')
-        elif 'values' in part:
-            for value in part['values']: out.append(f'      p.values.push_back({literal(value)});')
-        elif 'alphabet' in part:
-            out += [f'      p.alphabet = {literal(part["alphabet"])};', f'      p.length = {part["length"]};']
-        else:
-            out += ['      p.number = true;', f'      p.minimum = {part["min"]}ull;', f'      p.maximum = {part["max"]}ull;']
-        out.append('      f.parts.push_back(p); }')
+    for part in fmt['parts']: emit_name_part(part, 'f.parts')
     out.append('    result.indexed.formats.push_back(f); }')
 out.append('  beekapoo_names::prepareIndexedNames(result.indexed);')
 out += ['  return result;', '}']

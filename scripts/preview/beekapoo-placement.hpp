@@ -92,6 +92,9 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
             "Rack must dispatch the click to the live panel");
     events->handleButton(point, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE, 0);
   };
+  // Test event dispatch, not the default 50% chance of skipping each control.
+  owner->getModule<beekapoo::Module>()->params[beekapoo::Module::RANDOM_PROBABILITY].setValue(1.f);
+  owner->getModule<beekapoo::Module>()->params[beekapoo::Module::RANDOM_RANGE].setValue(1.f);
   auto history = APP->history->actionIndex;
   clickPanel(owner->actionButtons[1]);
   require(APP->history->actionIndex > history && session(),

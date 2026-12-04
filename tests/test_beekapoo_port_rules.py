@@ -26,6 +26,17 @@ class PortRulesTest(unittest.TestCase):
         self.assertEqual(mixer['inputs']['6']['requiresOutputs'], [[0, 2]])
         self.assertEqual(mixer['inputs']['6']['requiresInputs'], [[2]])
 
+    def test_source_preferences_and_mixer_requirements(self):
+        self.assertEqual(self.data['modules']['VCMixer']['outputs']['0']['requiresInputs'], [[1], [5, 2]])
+        for slug in ('Logic', 'Compare'):
+            self.assertEqual(self.data['modules'][slug]['preferDifferentSources'], [[0, 1]])
+        for value in ([[0]], [[]], [[0, 99]], [[0, 0]], [[True, 1]], [0], None):
+            data = copy.deepcopy(self.data)
+            data['modules']['Logic']['preferDifferentSources'] = value
+            with self.assertRaises(ValueError): rules.validate(data)
+        self.data['modules']['Logic']['preferDifferentSources'] = []
+        rules.validate(self.data)
+
     def test_labels_do_not_affect_compiled_rules(self):
         original = rules.generate()
         source = rules.SOURCE

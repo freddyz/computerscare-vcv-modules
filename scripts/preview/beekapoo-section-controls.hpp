@@ -36,6 +36,20 @@ void testBeekSectionControls(const std::string& output, float scale, Add add, Re
   }
   owner->expose(locked, locked->getInput(0));
   owner->expose(locked, locked->getOutput(0));
+  owner->requestedWidth = 180;
+  owner->layoutControls();
+  owner->updateSectionAddButtons(owner->inputFrame->box.getCenter());
+  std::array<float,3> anchored{{owner->sectionRemoveButtons[1]->box.pos.x,
+      owner->sectionRerollButtons[1]->box.pos.x,owner->sectionAddButtons[1]->box.pos.x}};
+  require(anchored[0] == std::max(5.f, owner->inputFrame->box.pos.x + 2.f),
+      "Input actions must be anchored to the left edge");
+  require(owner->addExposedControl(1), "Input anchor check needs another available input");
+  owner->layoutControls();
+  owner->updateSectionAddButtons(owner->inputFrame->box.getCenter());
+  require(anchored == std::array<float,3>{{owner->sectionRemoveButtons[1]->box.pos.x,
+      owner->sectionRerollButtons[1]->box.pos.x,owner->sectionAddButtons[1]->box.pos.x}},
+      "Adding an input must not move the action strip horizontally");
+  APP->history->undo(); owner->step();
   owner->randomLocks.insert({child->module->id, 0});
   owner->randomLocks.insert({other->module->id, 7}); // hidden locked parameter
   owner->randomLocks.insert({locked->module->id, -1});
@@ -124,7 +138,7 @@ void testBeekSectionControls(const std::string& output, float scale, Add add, Re
     owner->getModule<Module>()->panelTheme.store(example % 2 ? 2 : 1);
     float widths[] = {45, 90, 180, 240}; owner->requestedWidth = widths[example];
     owner->layoutControls(); owner->step();
-    int kind = example % 3;
+    int kind = example == 2 ? 1 : example % 3;
     auto* block = kind == 0 ? owner->frame : kind == 1 ? owner->inputFrame : owner->outputFrame;
     owner->updateSectionAddButtons(block->box.getCenter());
     std::array<beekapoo::ActionButton*, 3> buttons{{owner->sectionRemoveButtons[kind], owner->sectionRerollButtons[kind], owner->sectionAddButtons[kind]}};

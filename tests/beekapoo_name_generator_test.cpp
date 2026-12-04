@@ -51,6 +51,28 @@ int main() {
   assert(generated == beekapoo_names::name(config, beekapoo::patchIdentity(modules, cables)));
   auto& indexed = config.indexed;
   assert(indexed.words.size() > 20000 && indexed.formats.size() >= 16);
+  for (const char* word : {"benign", "hog", "sow", "pig", "oink", "porcine", "canter", "foal"})
+    assert(std::find(indexed.words.begin(), indexed.words.end(), word) != indexed.words.end());
+  for (const char* word : {"bigot", "bigoted", "bigotry", "bigots", "cockle", "impales"})
+    assert(!beekapoo_names::allowedName(indexed, word));
+  // A choice of sequences enumerates each nested recipe without collisions.
+  auto nested = indexed;
+  nested.words = {"oak", "elm"}; nested.mutationPercent = 0;
+  beekapoo_names::NamePart word; word.word = true;
+  beekapoo_names::NamePart suffix; suffix.values = {"A", "B"};
+  beekapoo_names::NamePart sequence; sequence.children = {word, suffix};
+  beekapoo_names::NamePart choice; choice.choice = true; choice.children = {word, sequence};
+  beekapoo_names::NameFormat nestedFormat;
+  nestedFormat.id = "nested-test"; nestedFormat.parts = {choice}; nestedFormat.limit = 100;
+  nested.formats = {nestedFormat}; beekapoo_names::prepareIndexedNames(nested);
+  assert(nested.size == 6);
+  std::set<std::string> expansions;
+  for (uint64_t i=0; i<nested.size; ++i) expansions.insert(beekapoo_names::indexedNameAt(nested,i));
+  assert((expansions == std::set<std::string>{"oak","elm","oakA","oakB","elmA","elmB"}));
+  nested.formats[0].parts[0].limit = 3;
+  beekapoo_names::prepareIndexedNames(nested); expansions.clear();
+  for (uint64_t i=0; i<nested.size; ++i) expansions.insert(beekapoo_names::indexedNameAt(nested,i));
+  assert(nested.size == 3 && expansions.size() == 3);
   uint64_t start = 0;
   for (const auto& format : indexed.formats) {
     assert(format.size > 0 && format.size <= format.capacity);

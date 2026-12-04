@@ -45,7 +45,7 @@ Save parameter snapshots and recall them manually or with a clock. Steps change 
 - **Save new Sequence Step** adds a snapshot. **Update** replaces the current snapshot. **Recall** restores it.
 - Edits affect the live patch without overwriting a snapshot. Changing steps replaces unsaved edits.
 - Delete steps or keep only the current sound.
-- Recall steps manually, by clock, or by scan CV. Scan is off by default.
+- Recall steps manually, by clock, or by scan CV. Clock is on by default; Scan is off.
 - Steps include all inner parameters except momentary buttons. Locked and MIDI-mapped parameters are left unchanged during recall, randomize and wiggle.
 - Saving the Rack patch preserves both the live parameter values and the snapshots.
 
@@ -55,19 +55,25 @@ Note 2: Steps of a Beekapoo do not include patch assets. A sampler or something 
 
 ## Actions CV
 
-A single polyphonic cable is used to control the various functions. Note that this cable does NOT obey "standard polyphonic behavior": a monophonic cable will only control the ch1 action: which wiggles the exposed params.
+A single polyphonic cable is used to control the various functions. A monophonic cable controls only Clock. Missing channels do not repeat the first channel.
 
 | Channel | Action                      |
 | ------- | --------------------------- |
-| 1       | Wiggle exposed params       |
-| 2       | Wiggle all Subpatch params  |
-| 3       | Randomize exposed params    |
-| 4       | Randomize all Subpatch      |
-| 5       | Generate new Subpatch       |
-| 6       | Grow                        |
-| 7       | Clock                       |
-| 8       | Reset                       |
-| 9       | Scan: 0–10 V selects a step |
+| 1       | Clock                       |
+| 2       | Scan: 0–10 V selects a step |
+| 3       | Reset                       |
+| 4       | Wiggle exposed params       |
+| 5       | Wiggle all Subpatch params  |
+| 6       | Randomize exposed params    |
+| 7       | Randomize all Subpatch      |
+| 8       | Generate new Subpatch       |
+| 9       | Grow                        |
+| 10      | Wiggle amount               |
+| 11      | Wiggle probability          |
+| 12      | Randomize amount            |
+| 13      | Randomize probability       |
+
+Amount and probability CV add to their knobs: +10 V adds 100 percentage points, negative CV subtracts. The result is limited to 0–100%. At 0 V or with no channel connected, the knob applies unchanged.
 
 ## Saving and Loading
 

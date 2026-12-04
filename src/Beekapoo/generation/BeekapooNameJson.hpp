@@ -46,6 +46,71 @@ inline uint64_t nameInteger(json_t* value) {
     throw std::runtime_error("Invalid naming integer");
   return uint64_t(json_integer_value(value));
 }
+inline NamePart parseNamePart(json_t* part, json_t* templates, unsigned depth,
+                              unsigned& budget) {
+  if (depth > 16 || !budget)
+    throw std::runtime_error("Naming template cycle or expansion limit");
+  --budget;
+  NamePart parsed;
+  if (json_is_string(part))
+    parsed.literal = json_string_value(part);
+  else if (json_is_object(part)) {
+    unsigned kinds = unsigned(json_object_get(part, "template") != nullptr) +
+                     unsigned(json_object_get(part, "sequence") != nullptr) +
+                     unsigned(json_object_get(part, "choice") != nullptr) +
+                     unsigned(json_is_true(json_object_get(part, "word"))) +
+                     unsigned(json_object_get(part, "values") != nullptr) +
+                     unsigned(json_object_get(part, "alphabet") != nullptr) +
+                     unsigned(json_object_get(part, "min") != nullptr);
+    if (kinds != 1) throw std::runtime_error("Ambiguous naming part");
+    if (json_object_get(part, "template")) {
+      const char* ref = json_string_value(json_object_get(part, "template"));
+      auto* definition = ref ? json_object_get(templates, ref) : nullptr;
+      if (!definition) throw std::runtime_error("Unknown naming template");
+      parsed = parseNamePart(definition, templates, depth + 1, budget);
+    } else if (json_object_get(part, "sequence") ||
+               json_object_get(part, "choice")) {
+      parsed.choice = json_object_get(part, "choice") != nullptr;
+      auto* children =
+          json_object_get(part, parsed.choice ? "choice" : "sequence");
+      if (!json_is_array(children) || !json_array_size(children) ||
+          json_array_size(children) > 32)
+        throw std::runtime_error("Invalid nested naming template");
+      for (size_t i = 0; i < json_array_size(children); ++i)
+        parsed.children.push_back(parseNamePart(json_array_get(children, i),
+                                                templates, depth + 1, budget));
+      if (auto* limit = json_object_get(part, "limit")) {
+        parsed.limit = nameInteger(limit);
+        if (!parsed.limit)
+          throw std::runtime_error("Empty naming template range");
+      }
+    } else if (json_is_true(json_object_get(part, "word")))
+      parsed.word = true;
+    else if (json_object_get(part, "values")) {
+      parsed.values = nameStrings(json_object_get(part, "values"));
+      if (parsed.values.empty())
+        throw std::runtime_error("Empty naming choices");
+    } else if (json_object_get(part, "alphabet")) {
+      const char* alphabet =
+          json_string_value(json_object_get(part, "alphabet"));
+      if (!alphabet || !*alphabet)
+        throw std::runtime_error("Empty naming alphabet");
+      parsed.alphabet = alphabet;
+      uint64_t length = nameInteger(json_object_get(part, "length"));
+      if (!length || length > 16)
+        throw std::runtime_error("Invalid letter count");
+      parsed.length = unsigned(length);
+    } else {
+      parsed.number = true;
+      parsed.minimum = nameInteger(json_object_get(part, "min"));
+      parsed.maximum = nameInteger(json_object_get(part, "max"));
+      if (parsed.maximum < parsed.minimum)
+        throw std::runtime_error("Reversed naming range");
+    }
+  } else
+    throw std::runtime_error("Invalid naming part");
+  return parsed;
+}
 inline Configuration configurationFromJson(json_t* data) {
   Configuration result;
   result.catalogue = catalogueFromJson(data);
@@ -93,41 +158,9 @@ inline Configuration configurationFromJson(json_t* data) {
       throw std::runtime_error("Invalid naming parts");
     for (size_t j = 0; j < json_array_size(parts); ++j) {
       auto* part = json_array_get(parts, j);
-      NamePart parsed;
-      if (json_is_string(part))
-        parsed.literal = json_string_value(part);
-      else if (json_is_object(part)) {
-        unsigned kinds =
-            unsigned(json_is_true(json_object_get(part, "word"))) +
-            unsigned(json_object_get(part, "values") != nullptr) +
-            unsigned(json_object_get(part, "alphabet") != nullptr) +
-            unsigned(json_object_get(part, "min") != nullptr);
-        if (kinds != 1) throw std::runtime_error("Ambiguous naming part");
-        if (json_is_true(json_object_get(part, "word")))
-          parsed.word = true;
-        else if (json_object_get(part, "values")) {
-          parsed.values = nameStrings(json_object_get(part, "values"));
-          if (parsed.values.empty())
-            throw std::runtime_error("Empty naming choices");
-        } else if (json_object_get(part, "alphabet")) {
-          const char* alphabet =
-              json_string_value(json_object_get(part, "alphabet"));
-          if (!alphabet || !*alphabet)
-            throw std::runtime_error("Empty naming alphabet");
-          parsed.alphabet = alphabet;
-          uint64_t length = nameInteger(json_object_get(part, "length"));
-          if (!length || length > 16)
-            throw std::runtime_error("Invalid letter count");
-          parsed.length = unsigned(length);
-        } else {
-          parsed.number = true;
-          parsed.minimum = nameInteger(json_object_get(part, "min"));
-          parsed.maximum = nameInteger(json_object_get(part, "max"));
-          if (parsed.maximum < parsed.minimum)
-            throw std::runtime_error("Reversed naming range");
-        }
-      } else
-        throw std::runtime_error("Invalid naming part");
+      unsigned budget = 4096;
+      NamePart parsed =
+          parseNamePart(part, json_object_get(indexed, "templates"), 0, budget);
       format.parts.push_back(parsed);
     }
     config.formats.push_back(format);

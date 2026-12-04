@@ -22,6 +22,7 @@
 namespace {
 struct WatcherButton : ui::Button {
   std::function<void()> action;
+  std::function<std::string()> tooltip;
   bool enabled = true;
   int icon = 0;
   WeakPtr<ui::Tooltip> tip;
@@ -32,9 +33,10 @@ struct WatcherButton : ui::Button {
   }
   void onEnter(const EnterEvent& e) override {
     ui::Button::onEnter(e);
-    if (!icon) return;
+    if (!icon && !tooltip) return;
+    clearTip();
     auto* t = new ui::Tooltip;
-    t->text = text;
+    t->text = tooltip ? tooltip() : text;
     tip = t;
     APP->scene->addChild(t);
   }
@@ -100,6 +102,11 @@ struct WatcherToolbar : widget::OpaqueWidget {
   WatcherButton* saveBranch = nullptr;
   WatcherButton *options = nullptr, *sizeToggle = nullptr;
   bool folderMode = true, minimal = false;
+  std::string plannedSource, plannedDirectory;
+  unsigned branchStart = 0;
+  struct SaveTargets {
+    std::string version, branch;
+  };
   static const char* folderMarker() {
     return ".computerscare-patch-folder.json";
   }
@@ -150,6 +157,47 @@ struct WatcherToolbar : widget::OpaqueWidget {
     }
     return directory;
   }
+  SaveTargets saveTargets(const std::string& source) {
+    const std::string directory = saveDirectory(source, false);
+    // Keep the random branch choice stable across menus, tooltips and saving.
+    if (source != plannedSource || directory != plannedDirectory) {
+      plannedSource = source;
+      plannedDirectory = directory;
+      branchStart =
+          random::u32() % unsigned(computerscare::patch_saves::words().size());
+    }
+    std::vector<std::string> existing;
+    if (system::isDirectory(directory))
+      for (const auto& path : system::getEntries(directory))
+        existing.push_back(system::getFilename(path));
+    const auto stem = system::getStem(source);
+    SaveTargets targets;
+    targets.version = system::join(
+        directory, computerscare::patch_saves::nextFilename(stem, existing));
+    while (system::exists(targets.version))
+      targets.version = system::join(
+          directory, computerscare::patch_saves::nextFilename(
+                         system::getStem(targets.version), existing));
+    computerscare::patch_saves::BranchCandidates candidates(stem, existing,
+                                                            branchStart);
+    do {
+      targets.branch = system::join(directory, candidates.next());
+    } while (system::exists(targets.branch));
+    return targets;
+  }
+  std::string saveTooltip(bool branch) {
+    const auto& source = APP->patch->path;
+    if (source.empty())
+      return "Current patch: Unsaved\nChoose a filename first";
+    try {
+      auto targets = saveTargets(source);
+      return "Current patch: " + system::getFilename(source) + "\n" +
+             (branch ? "Save branch: " : "Save version: ") +
+             system::getFilename(branch ? targets.branch : targets.version);
+    } catch (const std::exception& error) {
+      return error.what();
+    }
+  }
   void showError(const std::string& message) {
     WARN("Patch save: %s", message.c_str());
     osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, message.c_str());
@@ -157,6 +205,26 @@ struct WatcherToolbar : widget::OpaqueWidget {
   void openOptions() {
     auto* menu = createMenu();
     menu->addChild(createMenuLabel("Patch saves"));
+    const auto source = APP->patch->path;
+    menu->addChild(createMenuLabel(
+        "Current patch: " + (source.empty() ? std::string("Unsaved")
+                                            : system::getFilename(source))));
+    try {
+      auto targets = source.empty() ? SaveTargets{} : saveTargets(source);
+      menu->addChild(createMenuItem("Save version",
+                                    source.empty()
+                                        ? "Choose filename…"
+                                        : system::getFilename(targets.version),
+                                    [this] { savePatch(false); }));
+      menu->addChild(createMenuItem("Save branch",
+                                    source.empty()
+                                        ? "Choose filename…"
+                                        : system::getFilename(targets.branch),
+                                    [this] { savePatch(true); }));
+    } catch (const std::exception& error) {
+      menu->addChild(createMenuLabel(error.what()));
+    }
+    menu->addChild(new MenuSeparator);
     menu->addChild(createCheckMenuItem(
         "Save in patch folder", "", [this]() { return folderMode; },
         [this]() {
@@ -184,9 +252,6 @@ struct WatcherToolbar : widget::OpaqueWidget {
         menu->addChild(createMenuLabel(error.what()));
       }
     }
-    menu->addChild(new MenuSeparator);
-    menu->addChild(createMenuLabel("Save version: increment trailing number"));
-    menu->addChild(createMenuLabel("Save branch: sibling or new word"));
   }
   void savePatch(bool branch) {
     if (APP->patch->path.empty()) APP->patch->saveDialog();
@@ -195,36 +260,17 @@ struct WatcherToolbar : widget::OpaqueWidget {
     auto* button = branch ? saveBranch : saveNext;
     int previousSavedIndex = APP->history->savedIndex;
     try {
-      std::string directory = saveDirectory(source, true);
-      std::string stem = system::getStem(source), target;
-      // One directory scan supplies both naming strategies.
-      std::vector<std::string> existing;
-      for (const auto& path : system::getEntries(directory))
-        existing.push_back(system::getFilename(path));
-      if (branch) {
-        computerscare::patch_saves::BranchCandidates candidates(
-            stem, existing,
-            random::u32() %
-                unsigned(computerscare::patch_saves::words().size()));
-        do {
-          target = system::join(directory, candidates.next());
-        } while (system::exists(target));
-      } else {
-        target = system::join(
-            directory,
-            computerscare::patch_saves::nextFilename(stem, existing));
-        // Also respect case-insensitive filesystem collisions and directories.
-        while (system::exists(target))
-          target =
-              system::join(directory, computerscare::patch_saves::nextFilename(
-                                          system::getStem(target), existing));
-      }
+      saveDirectory(source, true);
+      const auto targets = saveTargets(source);
+      const auto& target = branch ? targets.branch : targets.version;
       // Match Rack Save As: serialize a clean history state; restore on
       // failure.
       APP->history->setSaved();
       APP->patch->save(target);
       APP->patch->path = target;
       APP->patch->pushRecentPath(target);
+      saveNext->clearTip();
+      saveBranch->clearTip();
       button->text = branch ? "Save branch" : "Save version";
     } catch (const std::exception& error) {
       APP->history->savedIndex = previousSavedIndex;
@@ -255,11 +301,13 @@ struct WatcherToolbar : widget::OpaqueWidget {
     saveNext->text = "Save version";
     saveNext->box = Rect(Vec(368, 4), Vec(95, 20));
     saveNext->action = [this]() { savePatch(false); };
+    saveNext->tooltip = [this]() { return saveTooltip(false); };
     addChild(saveNext);
     saveBranch = new WatcherButton;
     saveBranch->text = "Save branch";
     saveBranch->box = Rect(Vec(468, 4), Vec(92, 20));
     saveBranch->action = [this]() { savePatch(true); };
+    saveBranch->tooltip = [this]() { return saveTooltip(true); };
     addChild(saveBranch);
     options = new WatcherButton;
     options->text = "Options";

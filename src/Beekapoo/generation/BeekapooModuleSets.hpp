@@ -33,7 +33,9 @@ struct ModuleSet {
 struct ModuleSets {
   std::vector<ModuleSet> sets;
   std::string defaultId = "default", path, error;
-  static bool isReadOnly(const std::string& id) { return id == "default"; }
+  static bool isReadOnly(const std::string& id) {
+    return id == "default" || id == "everything";
+  }
   explicit ModuleSets(std::string file) : path(std::move(file)) {
     auto* root = json_load_file(path.c_str(), 0, nullptr);
     auto* list = json_object_get(root, "sets");
@@ -74,6 +76,7 @@ struct ModuleSets {
     for (const auto& slug : defaultModuleSlugs())
       standard.modules.insert({"Fundamental", slug});
     sets.insert(sets.begin(), std::move(standard));
+    sets.insert(sets.begin() + 1, ModuleSet{"everything", "Everything", {}});
     auto* chosen = json_string_value(json_object_get(root, "default"));
     if (chosen && find(chosen)) defaultId = chosen;
     json_decref(root);
@@ -83,7 +86,9 @@ struct ModuleSets {
       if (set.id == id) return &set;
     return nullptr;
   }
-  std::string add(bool copy, const std::string& source = "") {
+  std::string add(bool copy, const std::string& source = "",
+                  bool persist = true) {
+    if (copy && source == "everything") return "";
     ModuleSet next;
     do {
       next.id = string::f("set-%016llx", (unsigned long long)random::u64());
@@ -98,16 +103,16 @@ struct ModuleSets {
       next.name = "New set";
     auto id = next.id;
     sets.push_back(std::move(next));
-    save();
+    if (persist) save();
     return id;
   }
-  bool remove(const std::string& id) {
+  bool remove(const std::string& id, bool persist = true) {
     if (isReadOnly(id) || id == "fundamental") return false;
     for (auto it = sets.begin(); it != sets.end(); ++it)
       if (it->id == id) {
         sets.erase(it);
         if (defaultId == id) defaultId = "default";
-        save();
+        if (persist) save();
         return true;
       }
     return false;
@@ -116,7 +121,7 @@ struct ModuleSets {
     auto* root = json_pack("{s:i,s:s,s:[]}", "version", 1, "default",
                            defaultId.c_str(), "sets");
     for (const auto& set : sets) {
-      // Built-in membership always comes from the shipped standard list.
+      // Built-in sets are resolved from code, never an on-disk membership list.
       if (isReadOnly(set.id)) continue;
       auto* item = json_pack("{s:s,s:s,s:[]}", "id", set.id.c_str(), "name",
                              set.name.c_str(), "modules");

@@ -7,7 +7,7 @@ void testBeekDefinitions(Require require) {
   const auto& definitions = generated::definitions();
   require(std::count_if(definitions.begin(), definitions.end(), [](const beekapoo_definitions::Table::value_type& entry) {
     return entry.first.first == "Fundamental";
-  }) == 24, "Expected the deliberately limited Fundamental definitions");
+  }) == 26, "Expected the deliberately limited Fundamental definitions");
   require(!definitions.count({"Fundamental","Split"})&&!definitions.count({"Core","MIDIToCVInterface"}),"Uncertain and Core definitions must be omitted");
   for(const auto& entry:definitions) {
     if (entry.first.first != "Fundamental") continue;
@@ -86,6 +86,8 @@ void testBeekDefinitions(Require require) {
   auto* freq=json_object_get(params,"2");
   json_object_set_new(freq,"initial",json_pack("{s:[[f,f],[f,f]],s:[[i]]}","ranges",-24.,-12.,0.,12.,"requiresInputs",1));
   auto parsed=beekapoo_definitions::parse(root);
+  const auto& mixInputs=parsed.at({"Fundamental","VCMixer"}).modulationInputs;
+  require(std::any_of(mixInputs.begin(),mixInputs.end(),[](const beekapoo_patch::Control& c){return c.id==5;}),"Optional mixer CV1 must remain eligible for exposure");
   const auto& ranges=parsed.at({"Fundamental","VCO"}).initial;
   auto it=std::find_if(ranges.begin(),ranges.end(),[](const beekapoo_patch::Range& r){return r.param==2;});
   require(it!=ranges.end()&&it->requiresInputs.size()==1,"Conditional initialization must survive runtime parsing");
@@ -100,6 +102,13 @@ void testBeekDefinitions(Require require) {
   json_object_set_new(vco,"preferredOutputs",json_pack("[i]",99));
   require(rejects(),"Unknown preferred output must fail");
   json_object_del(vco,"preferredOutputs");
+  auto* logic=json_object_get(json_object_get(root,"modules"),"Logic");
+  require(parsed.at({"Fundamental","Logic"}).preferDifferentSources==std::vector<std::vector<int>>{{0,1}},"Source preference must survive runtime parsing");
+  for(const char* bad:{"[[0]]","[[]]","[[0,99]]","[[0,0]]","[[true,1]]","[0]","null"}) {
+    json_object_set_new(logic,"preferDifferentSources",json_loads(bad,JSON_DECODE_ANY,nullptr));
+    require(rejects(),"Invalid source preference must fail runtime parsing");
+  }
+  json_object_set_new(logic,"preferDifferentSources",json_pack("[[i,i]]",0,1));
   auto* input=json_object_get(json_object_get(vco,"inputs"),"0");
   json_object_set_new(input,"requiresInputs",json_pack("[[i]]",0));
   require(rejects(),"Circular requirements must fail");
