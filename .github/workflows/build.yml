@@ -45,7 +45,11 @@ jobs:
           cache: npm
 
       - name: Install validation dependencies
-        run: npm ci
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libjansson-dev pkg-config
+          pkg-config --exists jansson
+          npm ci
 
       - name: Cache cppcheck
         id: cache-cppcheck
