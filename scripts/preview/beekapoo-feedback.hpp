@@ -40,8 +40,8 @@ void testBeekFeedback(const std::string& output,float scale,Add add,Require requ
         require(sources[0]!=sources[1],"Paired inputs must use different sources when alternatives are available");
       }
       if(w->model->slug=="VCMixer") {
-        require(incoming.count(1)&&(incoming.count(5)||incoming.count(2)),"VCA MIX requires IN1 plus CV1 or IN2");
-        require(sources[1]!=sources[incoming.count(5)?5:2],"Mixer pair should use different sources");
+        require(incoming.count(1)&&incoming.count(2),"VCA MIX requires IN1 and IN2");
+        require(sources[1]!=sources[2],"Mixer pair should use different sources");
       }
     }
     APP->engine->stepBlock(256);

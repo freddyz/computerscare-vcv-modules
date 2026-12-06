@@ -166,7 +166,7 @@ inline Table parse(json_t* root) {
       auto requirements = groups(json_object_get(rule, "requiresInputs"), ins,
                                  where + "/outputs/" + key);
       // Reserve mandatory jacks, not every member of an OR group. An unused
-      // alternative (e.g. mixer CV1 when IN2 is wired) can still be exposed.
+      // alternative can still be exposed.
       for (const auto& group : requirements)
         if (group.anyOf.size() == 1) required.insert(group.anyOf.front());
       spec.outputs.push_back(

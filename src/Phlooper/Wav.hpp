@@ -93,7 +93,8 @@ inline Wav loadWav(const std::string& path) {
   }
   return wav;
 }
-inline void saveWav(const std::string& path, const float* samples, int frames,
+template <class Sample>
+inline void saveWav(const std::string& path, const Sample* samples, int frames,
                     bool stereo) {
   std::ofstream out(path, std::ios::binary);
   if (!out) throw std::runtime_error("Cannot write WAV");

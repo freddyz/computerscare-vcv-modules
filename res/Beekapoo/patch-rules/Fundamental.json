@@ -566,7 +566,7 @@
       "outputs": {
         "0": {
           "label": "MIX",
-          "requiresInputs": [[1], [5, 2]]
+          "requiresInputs": [[1], [2]]
         },
         "1": {
           "label": "OUT 1",

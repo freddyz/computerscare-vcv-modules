@@ -10,6 +10,10 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   for(int p:{0,1,2,5})owner->exposeParameter(child->id,p);
   owner->expose(voice,voice->getInput(0));owner->expose(voice,voice->getOutput(0));
   auto* m=owner->getModule<Module>();
+  auto unchangedBank=std::atomic_load(&m->sequenceBank);
+  owner->saveGroup();owner->saveGroup();
+  require(std::atomic_load(&m->sequenceBank)==unchangedBank,
+          "Unchanged panel/group saves reuse the published sequence bank");
   auto saved=[&](int step,int param){for(const auto& v:owner->sequence.steps.at(step))if(v.param==param)return v.getValue();return -99.f;};
   auto select=[&](int step){owner->selectSequenceStep(step);m->process({});};
   require(owner->sequence.steps.size()==1&&m->clockEnabled&&!m->scanEnabled,"One initial step, Clock On and Scan Off");

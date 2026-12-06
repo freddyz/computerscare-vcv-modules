@@ -18,9 +18,11 @@ bool Beekapoo::discardInvalidBridge(app::CableWidget* cable) {
     return false;
   homeRack->removeCable(cable);
   delete cable;
+  ++cableTopologyEpoch();
   return true;
 }
 void Beekapoo::rewireInput(app::CableWidget* cw, app::PortWidget* target) {
+  ++cableTopologyEpoch();
   auto* c = cw->cable;
   APP->engine->removeCable(c);
   c->inputModule = target->module;
@@ -142,7 +144,19 @@ void Beekapoo::ensureInputEndpoints(int slot) {
 }
 void Beekapoo::syncInputCables(bool editing) {
   if (cableMutationDepth()) return;
-  auto cables = homeRack->getCompleteCables();
+  if (std::none_of(ports.begin(), ports.end(),
+                   [](const Port& p) { return p.route >= 0; }))
+    return;
+  uint64_t topology = cableTopologyHash(homeRack);
+  for (const auto& p : ports) {
+    topology = (topology ^ uint64_t(p.id)) * 1099511628211ull;
+    topology = (topology ^ uint64_t(p.route)) * 1099511628211ull;
+  }
+  bool changed = !inputTopologyReady || inputTopology != topology;
+  inputTopologyReady = true;
+  inputTopology = topology;
+  std::vector<app::CableWidget*> cables;
+  if (changed) cables = homeRack->getCompleteCables();
   for (const auto& p : ports) {
     if (p.route < 0) continue;
     auto* target = originalPort(p);

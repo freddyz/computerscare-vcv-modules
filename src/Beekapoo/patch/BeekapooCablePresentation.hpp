@@ -30,6 +30,23 @@ Beekapoo::CableRole Beekapoo::cableRole(const engine::Cable* cable) const {
 }
 bool Beekapoo::reconcileCablePresentation() {
   if (cableMutationDepth()) return false;
+  uint64_t topology = cableTopologyHash(homeRack);
+  auto add = [&](uint64_t value) {
+    topology = (topology ^ value) * 1099511628211ull;
+  };
+  add(expanded);
+  for (const auto& member : members) add(member.id);
+  for (const auto& p : ports) {
+    add(p.id);
+    add(p.portId);
+    add(p.input);
+    add(p.route);
+  }
+  for (auto id : panelCableIds) add(id);
+  for (auto id : internalCableIds) add(id);
+  if (presentationReady && presentationTopology == topology) return false;
+  presentationTopology = topology;
+  presentationReady = true;
   std::set<int64_t> current, routed;
   bool changed = false;
   for (auto* cw : homeRack->getCompleteCables()) {

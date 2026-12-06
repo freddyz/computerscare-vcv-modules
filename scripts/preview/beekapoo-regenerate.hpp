@@ -61,6 +61,11 @@ void testBeekRegenerate(Add add,Require require) {
               found.push_back({out,in,color::toHexString(cw->color)});
             }
       std::sort(expected.begin(),expected.end());std::sort(found.begin(),found.end());
+      if(found!=expected) {
+        std::fprintf(stderr,"Regeneration self-patch mismatch: %d inputs, %d outputs, %d params\n",wanted.inputs,wanted.outputs,wanted.parameters);
+        for(const auto& item:expected)std::fprintf(stderr,"  expected %d -> %d %s\n",std::get<0>(item),std::get<1>(item),std::get<2>(item).c_str());
+        for(const auto& item:found)std::fprintf(stderr,"  found %d -> %d %s\n",std::get<0>(item),std::get<1>(item),std::get<2>(item).c_str());
+      }
       require(found==expected,"Regeneration must preserve both panel slot indices, colors and duplicate self-patch stacks");
       checkBeekCablePresentation(require);
     };

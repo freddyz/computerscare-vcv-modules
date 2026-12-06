@@ -531,6 +531,28 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
     bool page = false;
   };
   PendingFormula pendingFormulas[MAX_POLY_CHANNELS];
+  std::map<int, StagedLine> compiledRunning[MAX_POLY_CHANNELS];
+  uint64_t compiledLineCount = 0;
+  void prepareRunningLine(int ch, int line, const std::string& text,
+                          blunch::language::ClockUnit unit) {
+    StagedLine cached;
+    cached.text = text;
+    cached.unit = unit;
+    cached.program.clear();
+    if (!isBlankLine(text) &&
+        !parseLineProgram(line, 0, text, cached.program, unit))
+      return;
+    compiledRunning[ch][line] = std::move(cached);
+  }
+  void prepareRunningPage(int ch) {
+    compiledRunning[ch].clear();
+    for (const auto& entry : runningLineTexts[ch]) {
+      auto found = runningLineUnits[ch].find(entry.first);
+      prepareRunningLine(ch, entry.first, entry.second,
+                         found == runningLineUnits[ch].end() ? defaultNumberUnit
+                                                             : found->second);
+    }
+  }
   std::map<int, std::string> runningLineTexts[MAX_POLY_CHANNELS];
   std::map<int, blunch::language::ClockUnit>
       runningLineUnits[MAX_POLY_CHANNELS];
@@ -1095,10 +1117,7 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
     params[RUN_PARAM].setValue(params[RUN_PARAM].getValue() > 0.5f ? 0.f : 1.f);
   }
 
-  int runInputChannelCount() {
-    return inputs[RUN_INPUT].isConnected() ? inputs[RUN_INPUT].getChannels()
-                                           : 0;
-  }
+  int runInputChannelCount() { return processingTiming.runChannels; }
 
   bool runInputControlsChannel(int inputChannels, int channel) const {
     return inputChannels == 1 || channel < inputChannels;
@@ -1114,9 +1133,7 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
       if (!runInputControlsChannel(inputChannels, channel)) {
         continue;
       }
-      int inputChannel = runInputChannelForOutput(inputChannels, channel);
-      bool triggered = runInputTriggers[channel].process(
-          inputs[RUN_INPUT].getVoltage(inputChannel));
+      bool triggered = processingTiming.runEdges & (1u << channel);
       if (masterRunHigh && runInputMode == 1 && triggered) {
         runInputLatched[channel] = !runInputLatched[channel];
       }
@@ -1130,11 +1147,10 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
     if (!runInputControlsChannel(inputChannels, channel)) {
       return false;
     }
-    int inputChannel = runInputChannelForOutput(inputChannels, channel);
     if (runInputMode == 1) {
       return runInputLatched[channel];
     }
-    return inputs[RUN_INPUT].getVoltage(inputChannel) > 1.f;
+    return processingTiming.runHigh & (1u << channel);
   }
 
   void triggerTokenMovePulse() {
@@ -1468,17 +1484,85 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
     blunchProcessingChannel = previousProcessingChannel;
   }
 
+  struct TimingFrame {
+    unsigned clocks = 0, resets = 0, runEdges = 0, clockHigh = 0, runHigh = 0;
+    int runChannels = 0;
+    std::array<computerscare::blunch::ClockPhase, 4> phases;
+  } processingTiming, capturedTiming;
+  std::array<TimingFrame, 4096> timingQueue;
+  size_t timingRead = 0, timingWrite = 0;
+  std::array<std::array<float, 16>, 4> outputRemaining{};
+  TimingFrame sampleTiming(float dt) {
+    TimingFrame next = capturedTiming;
+    next.clocks = next.resets = next.runEdges = next.clockHigh = next.runHigh =
+        0;
+    for (int i = 0; i < 4; ++i) {
+      externalClockTriggers[i].process(
+          inputs[EXTERNAL_CLOCK_W_INPUT + i].getVoltage());
+      if (externalClockTriggers[i].isHigh()) {
+        next.clockHigh |= 1u << i;
+        if (!(capturedTiming.clockHigh & (1u << i))) next.clocks |= 1u << i;
+      }
+      next.phases[i].process(dt, next.clocks & (1u << i));
+    }
+    if (resetBlockTrigger.process(inputs[RESET_BLOCK_INPUT].getVoltage()))
+      next.resets |= 1u;
+    if (resetLineTrigger.process(inputs[RESET_LINE_INPUT].getVoltage()))
+      next.resets |= 2u;
+    if (resetSequenceTrigger.process(inputs[RESET_SEQUENCE_INPUT].getVoltage()))
+      next.resets |= 4u;
+    next.runChannels = inputs[RUN_INPUT].getChannels();
+    for (int ch = 0; ch < MAX_POLY_CHANNELS; ++ch) {
+      float v = inputs[RUN_INPUT].getVoltage(next.runChannels == 1 ? 0 : ch);
+      if (runInputTriggers[ch].process(v)) next.runEdges |= 1u << ch;
+      if (v > 1.f) next.runHigh |= 1u << ch;
+    }
+    return next;
+  }
   void process(const ProcessArgs& args) override {
+    // Sample external timing even during a UI critical section. Queue changes
+    // in order, so two pulses cannot collapse into a single remembered bit.
+    auto now = sampleTiming(args.sampleTime);
+    bool event = now.clocks || now.resets || now.runEdges ||
+                 now.clockHigh != capturedTiming.clockHigh ||
+                 now.runHigh != capturedTiming.runHigh ||
+                 now.runChannels != capturedTiming.runChannels;
+    capturedTiming = now;
+    if (event && timingWrite - timingRead < timingQueue.size())
+      timingQueue[timingWrite++ % timingQueue.size()] = now;
     std::unique_lock<std::recursive_mutex> guard(stateMutex, std::try_to_lock);
     if (!guard.owns_lock()) {
       deferredSampleTime += args.sampleTime;
-      return;  // Hold outputs while the GUI owns a coherent model snapshot.
+      const int ports[] = {CLOCK_OUTPUT, EOC1_OUTPUT, EOC2_OUTPUT, EOC3_OUTPUT};
+      for (int p = 0; p < 4; ++p)
+        for (int ch = 0; ch < outputs[ports[p]].getChannels(); ++ch) {
+          bool high = outputRemaining[p][ch] > 0;
+          outputRemaining[p][ch] =
+              std::max(0.f, outputRemaining[p][ch] - args.sampleTime);
+          outputs[ports[p]].setVoltage(high ? 10.f : 0.f, ch);
+        }
+      return;
     }
+    if (deferredSampleTime > 0)
+      for (int ch = 0; ch < MAX_POLY_CHANNELS; ++ch)
+        for (auto* pulse : {&clockOutputPulses[ch], &tokenMovePulses[ch],
+                            &lineCyclePulses[ch], &wrapPulses[ch]})
+          pulse->remaining =
+              std::max(0.f, pulse->remaining - float(deferredSampleTime));
+    processingTiming = timingRead != timingWrite
+                           ? timingQueue[timingRead++ % timingQueue.size()]
+                           : now;
     ProcessArgs elapsed = args;
     elapsed.sampleTime += deferredSampleTime;
     deferredSampleTime = 0.;
     outputSampleTime = args.sampleTime;
     processFrame(elapsed);
+    for (int ch = 0; ch < MAX_POLY_CHANNELS; ++ch) {
+      outputRemaining[0][ch] = clockOutputPulses[ch].remaining;
+      outputRemaining[1][ch] = tokenMovePulses[ch].remaining;
+      outputRemaining[2][ch] = lineCyclePulses[ch].remaining;
+      outputRemaining[3][ch] = wrapPulses[ch].remaining;
+    }
   }
 
   float effectiveGateLength(int channel) {
@@ -1498,12 +1582,9 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
     float scaledSampleTime = args.sampleTime * timeScale;
     bool externalClockEdges[4] = {false, false, false, false};
     for (int i = 0; i < 4; i++) {
-      float voltage = inputs[EXTERNAL_CLOCK_W_INPUT + i].getVoltage();
-      bool wasHigh = externalClockHigh[i];
-      externalClockTriggers[i].process(voltage);
-      externalClockHigh[i] = externalClockTriggers[i].isHigh();
-      externalClockEdges[i] = externalClockHigh[i] && !wasHigh;
-      externalClockPhases[i].process(args.sampleTime, externalClockEdges[i]);
+      externalClockHigh[i] = processingTiming.clockHigh & (1u << i);
+      externalClockEdges[i] = processingTiming.clocks & (1u << i);
+      externalClockPhases[i] = processingTiming.phases[i];
     }
 
     bool runHigh = params[RUN_PARAM].getValue() > 0.5f;
@@ -1541,16 +1622,10 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
     updateRunInputState(runHigh);
     int runInputChannels = runInputChannelCount();
     unsigned manualReset = manualResets.exchange(0, std::memory_order_relaxed);
-    bool resetBlockPressed =
-        resetBlockTrigger.process(inputs[RESET_BLOCK_INPUT].getVoltage()) ||
-        (manualReset & 1u);
-    bool resetLinePressed =
-        resetLineTrigger.process(inputs[RESET_LINE_INPUT].getVoltage()) ||
-        (manualReset & 2u);
-    bool resetSequencePressed =
-        resetSequenceTrigger.process(
-            inputs[RESET_SEQUENCE_INPUT].getVoltage()) ||
-        (manualReset & 4u);
+    unsigned resets = processingTiming.resets | manualReset;
+    bool resetBlockPressed = resets & 1u;
+    bool resetLinePressed = resets & 2u;
+    bool resetSequencePressed = resets & 4u;
     bool resetPressed =
         resetBlockPressed || resetLinePressed || resetSequencePressed;
     if (resetPressed) {
@@ -1902,6 +1977,7 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
           runningLineUnits[channel][line] =
               blunch::language::parseClockUnit(json_string_value(unitJ));
       }
+      prepareRunningPage(channel);
       // A restored empty/invalid page must not inherit constructor examples.
       sequencers[channel].activeProgram.clear();
       if (nowText.empty()) {
@@ -2015,6 +2091,7 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
       std::vector<BlunchProgramStep>& program,
       blunch::language::ClockUnit unit = blunch::language::ClockUnit::Unknown) {
     (void)line;
+    ++compiledLineCount;
     return blunch::program::compileLineProgram(
         lineText, lineBegin, externalClockInputIndex, program,
         unit == blunch::language::ClockUnit::Unknown ? defaultNumberUnit
@@ -2092,6 +2169,8 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
       for (int i = 0; i < getLineCount(sequenceEditorState().text); ++i) {
         running[i] = getLineInfo(sequenceEditorState().text, i).text;
         runningLineUnits[activeContextChannel()][i] = defaultNumberUnit;
+        prepareRunningLine(activeContextChannel(), i, running[i],
+                           defaultNumberUnit);
       }
     }
     auto existing = running.find(line);
@@ -2110,8 +2189,12 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
     auto savedUnit = units.find(line);
     auto unit = !acceptEdits && savedUnit != units.end() ? savedUnit->second
                                                          : defaultNumberUnit;
-    std::vector<BlunchProgramStep> program;
-    if (!parseLineProgram(line, lineInfo.begin, lineInfo.text, program, unit)) {
+    auto& cached = compiledRunning[activeContextChannel()][line];
+    if (acceptEdits && (cached.text != lineInfo.text || cached.unit != unit ||
+                        cached.program.empty()))
+      prepareRunningLine(activeContextChannel(), line, lineInfo.text, unit);
+    if (cached.text != lineInfo.text || cached.unit != unit ||
+        cached.program.empty()) {
       setSyntaxError(line, line == activeSequencer().activeLine
                                ? activeSequencer().activeLineText
                                : checkedFocusedLineText);
@@ -2122,8 +2205,22 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
     running[line] = lineInfo.text;
     units[line] = unit;
     if (acceptEdits) activeSequencer().repeatSequenceVisits.erase(line);
-    activeSequencer().loadActiveProgram(line, lineInfo.text, program,
+    activeSequencer().loadActiveProgram(line, lineInfo.text, cached.program,
                                         resetPhase);
+    // Cached AST ranges are local to their line. Layout changes must not
+    // require recompiling the submitted program on the audio thread.
+    for (auto& step : activeSequencer().activeProgram) {
+      int delta = lineInfo.begin - step.sourceLineBegin;
+      step.sourceLineBegin = lineInfo.begin;
+      for (int* range :
+           {&step.highlightBegin, &step.highlightEnd,
+            &step.repeatHighlightBegin, &step.repeatHighlightEnd,
+            &step.baseRepeatHighlightBegin, &step.baseRepeatHighlightEnd,
+            &step.totalDurationHighlightBegin, &step.totalDurationHighlightEnd,
+            &step.baseTotalDurationHighlightBegin,
+            &step.baseTotalDurationHighlightEnd})
+        *range += delta;
+    }
     resetSeededRandomSerials(activeSequencer());
     auto staged = pendingEdit().lines.find(line);
     if (acceptEdits && staged != pendingEdit().lines.end() &&
@@ -2315,6 +2412,7 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
       state.text = std::move(drafts[ch].text);
       state.dirty = true;
       runningLineTexts[ch] = std::move(now[ch]);
+      prepareRunningPage(ch);
       pendingFormulas[ch] = std::move(next[ch]);
       sequencers[ch] = std::move(runtime[ch]);
     }
@@ -2467,6 +2565,7 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
     if (found == pendingFormulas[ch].lines.end()) return;
     runningLineTexts[ch][line] = found->second.text;
     runningLineUnits[ch][line] = found->second.unit;
+    compiledRunning[ch][line] = std::move(found->second);
     pendingFormulas[ch].lines.erase(found);
   }
 
@@ -2481,6 +2580,7 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
     for (const auto& line : pendingEdit().lines) {
       runningLineTexts[ch][line.first] = line.second.text;
       runningLineUnits[ch][line.first] = line.second.unit;
+      compiledRunning[ch][line.first] = line.second;
     }
     clearPendingLine();
     if (target < 0) target = activeSequencer().activeLine;
@@ -2530,6 +2630,7 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
         for (const auto& line : pendingEdit().lines) {
           runningLineTexts[ch][line.first] = line.second.text;
           runningLineUnits[ch][line.first] = line.second.unit;
+          compiledRunning[ch][line.first] = line.second;
         }
         clearPendingLine();
         bool any = false;

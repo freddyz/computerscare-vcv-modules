@@ -594,6 +594,10 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
         auto* cw = pending.get();
         auto* cable = cw->cable;
         cw->color = boundary.color;
+        // This cable already satisfies one boundary entry. Do not reuse it
+        // for another entry in the same stack: only imported preset cables
+        // may satisfy an as-yet-unmatched boundary.
+        reusedSelfPatches.insert(cable->id);
         wires.push_back(cw);
         homeRack->addCable(cw);
         pending.release();

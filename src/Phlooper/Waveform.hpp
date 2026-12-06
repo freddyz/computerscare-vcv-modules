@@ -15,9 +15,14 @@ inline float waveformAmplitude(float volts) {
 struct WaveformBin {
   float low = 0.f, high = 0.f;
 };
+inline WaveformBin sampleWaveformBin(std::nullptr_t, int, bool, int,
+                                     float = 0.f, float = 1.f) {
+  return {};
+}
 // Bounded overview sampling keeps visualization work independent of WAV length.
 // Keep stereo extrema separately instead of cancelling opposite-phase channels.
-inline WaveformBin sampleWaveformBin(const float* audio, int frames,
+template <class Sample>
+inline WaveformBin sampleWaveformBin(const Sample* audio, int frames,
                                      bool stereo, int bin, float from = 0.f,
                                      float to = 1.f) {
   WaveformBin result;

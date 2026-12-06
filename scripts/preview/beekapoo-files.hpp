@@ -250,6 +250,7 @@ void testBeekImportReview(const std::string& output,float scale,Add add,Require 
   wire(source->getOutput(0), slot(true, 0), blue);
   for (int i : {0, 1, 3}) wire(slot(false, i), distant->getInput(i), red);
   wire(slot(false, 0), slot(true, 0), blue);
+  wire(slot(false, 0), slot(true, 0), red);
   auto verifyWiring = [&](bool allOutputs) {
     auto count = [&](app::PortWidget* from, app::PortWidget* to, NVGcolor color) {
       int matches = 0;
@@ -262,13 +263,14 @@ void testBeekImportReview(const std::string& output,float scale,Add add,Require 
     for (auto color : {red, blue})
       require(count(source->getOutput(0), slot(true, 0), color) == 1,
               "Import must retain each stacked input cable with its color");
-    require(count(slot(false, 0), slot(true, 0), blue) == 1,
-            "Import must retain a self-patch between available slots");
+    for (auto color : {red, blue})
+      require(count(slot(false, 0), slot(true, 0), color) == 1,
+              "Import must retain each stacked self-patch between available slots");
     for (int i : {0, 1, 3})
       require(count(slot(false, i), distant->getInput(i), red) ==
                   (allOutputs || i == 0 ? 1 : 0),
               "Import must route each retained output to its original destination");
-    require(rack->getCompleteCables().size() == (allOutputs ? 6 : 4),
+    require(rack->getCompleteCables().size() == (allOutputs ? 7 : 5),
             "Import must drop only cables whose slot is missing");
   };
   auto oldMember = receiver->members.front().id;
@@ -312,12 +314,16 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
   auto* sample=add(modelPhlooperPreview,Vec());auto sampleId=sample->module->id;
   auto* audio=static_cast<P*>(sample->module);
   const int frames=512;
-  audio->loop.size=audio->loop.captured=frames;audio->loop.initial=false;audio->frames=frames;audio->createdLoops=3;
+  audio->loop.size=audio->loop.captured=frames;audio->loop.initial=false;audio->frames=frames;audio->createdLoops=16;
   audio->params[P::COUNT].setValue(3);audio->params[P::LENGTH].setValue(.75f);
   for(int voice=0;voice<16;++voice) {
     audio->loop.stereo[voice]=true;
     for(int i=0;i<frames*2;++i)audio->loop.audio[voice][i]=std::sin(float(i)*.037f)*(voice==2?.4f:.2f);
   }
+  // The fixture contains recorded audio in all voices. Let the audio callback
+  // publish its storage snapshot, as it does during normal playback.
+  engine::Module::ProcessArgs audioArgs{48000.f,1.f/48000.f,0};
+  for(int i=0;i<64;++i)audio->process(audioArgs);
   auto* gain=add(gainModel,Vec(600,0));
   auto* outside=add(gainModel,Vec(2000,0));auto outsideId=outside->module->id;
   auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(900,0)));auto ownerId=owner->module->id;

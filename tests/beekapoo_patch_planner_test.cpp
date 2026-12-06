@@ -49,20 +49,16 @@ int main() {
   }
   {
     std::vector<Spec> specs{portLibrary().at({"Fundamental","VCMixer"})};
-    bool cv=false,signal=false;
     for(unsigned seed=0;seed<1000;++seed) {
       TestPlanner planner(seed,specs);auto p=planner.make(4);
       assert(p.modules.size()==4&&planner.validate(p).empty());
       for(int node=0;node<4;++node) {
         std::map<int,Endpoint> inputs;
         for(auto c:p.cables)if(c.to.node==node)inputs[c.to.port]=c.from;
-        assert(inputs.count(1)&&(inputs.count(5)||inputs.count(2)));
-        int second=inputs.count(5)?5:2;
-        assert(!(inputs[1]==inputs[second]));
-        cv|=second==5;signal|=second==2;
+        assert(inputs.count(1)&&inputs.count(2));
+        assert(!(inputs[1]==inputs[2]));
       }
     }
-    assert(cv&&signal);
   }
   {
     // No source and no spare jacks: all four modules must form a real loop.
@@ -555,7 +551,7 @@ int main() {
   planner.orderChannels(mixer);assert(planner.validate(mixer).empty());
   assert(mixer.outputs[0].port==1&&mixer.cables[0].to.port==1);
   mixer.outputs={{1,0}};assert(!planner.validate(mixer).empty()); // IN1 alone is insufficient for MIX.
-  mixer.cables.push_back({{0,1},{1,5}});assert(planner.validate(mixer).empty()); // IN1 + CV1.
+  mixer.cables.push_back({{0,1},{1,5}});assert(!planner.validate(mixer).empty()); // CV1 cannot substitute for IN2.
   mixer.cables.back().to.port=2;assert(planner.validate(mixer).empty()); // IN1 + IN2.
   mixer.parameters={{1,3}};assert(!planner.validate(mixer).empty());
   mixer.parameters={{1,1}};assert(planner.validate(mixer).empty());

@@ -259,6 +259,8 @@ struct Module : engine::Module {
   dsp::SchmittTrigger sequenceClock, sequenceReset;
   int lastScanStep = -2;
   void publishSequence(const SequenceBank& bank) {
+    auto current = std::atomic_load(&sequenceBank);
+    if (*current == bank) return;
     std::atomic_store(&sequenceBank,
                       std::make_shared<const SequenceBank>(bank));
     sequenceCount.store(int(bank.steps.size()), std::memory_order_release);
@@ -660,13 +662,60 @@ inline unsigned& cableMutationDepth() {
   static unsigned depth = 0;
   return depth;
 }
+inline uint64_t& cableTopologyEpoch() {
+  static uint64_t epoch = 0;
+  return epoch;
+}
+// One allocation-free topology scan per rendered frame, shared by all Beeks.
+// Native tests/commands without a render frame always inspect current cables.
+inline uint64_t cableTopologyHash(app::RackWidget* rack) {
+  struct Cache {
+    WeakPtr<app::RackWidget> rack;
+    double frame = NAN;
+    size_t count = 0;
+    uint64_t epoch = 0, hash = 0;
+  };
+  static Cache cache;
+  double frame = APP->window ? APP->window->getFrameTime() : NAN;
+  auto* container = rack->getCableContainer();
+  size_t count = container->children.size();
+  if (std::isfinite(frame) && frame > 0 && cache.rack == rack &&
+      cache.frame == frame && cache.count == count &&
+      cache.epoch == cableTopologyEpoch())
+    return cache.hash;
+  uint64_t hash = 14695981039346656037ull;
+  auto add = [&](uint64_t value) { hash = (hash ^ value) * 1099511628211ull; };
+  for (auto* child : container->children) {
+    auto* cw = dynamic_cast<app::CableWidget*>(child);
+    if (!cw || !cw->cable) continue;
+    auto* c = cw->cable;
+    add(c->id);
+    add(reinterpret_cast<uintptr_t>(c->inputModule));
+    add(c->inputId);
+    add(reinterpret_cast<uintptr_t>(c->outputModule));
+    add(c->outputId);
+    add(reinterpret_cast<uintptr_t>(cw->inputPort));
+    add(reinterpret_cast<uintptr_t>(cw->outputPort));
+    add(cw->visible);
+  }
+  cache.rack = rack;
+  cache.frame = frame;
+  cache.count = count;
+  cache.epoch = cableTopologyEpoch();
+  cache.hash = hash;
+  return hash;
+}
 struct CableMutation {
   bool active = true;
-  CableMutation() { ++cableMutationDepth(); }
+  CableMutation() {
+    ++cableMutationDepth();
+    ++cableTopologyEpoch();
+  }
   void finish() {
     if (active) {
       active = false;
       --cableMutationDepth();
+      ++cableTopologyEpoch();
     }
   }
   ~CableMutation() { finish(); }
@@ -1442,6 +1491,8 @@ struct Beekapoo : app::ModuleWidget {
   enum class CableRole { Unrelated, Bridge, Internal, Panel };
   CableRole cableRole(const engine::Cable* cable) const;
   bool reconcileCablePresentation();
+  uint64_t presentationTopology = 0, inputTopology = 0;
+  bool presentationReady = false, inputTopologyReady = false;
   void withInputCablePresentation(app::PortWidget* target,
                                   const std::function<void()>& action);
   void rewireInput(app::CableWidget* cw, app::PortWidget* target);
@@ -3143,6 +3194,7 @@ struct Beekapoo : app::ModuleWidget {
       finishPanelResize();
   }
   void layoutControls() {
+    presentationReady = inputTopologyReady = false;
     for (auto* block : memberFrames) block->visible = false;
     for (auto& regions : groupedSections) regions.clear();
     hoveredGroupRegion = Rect();

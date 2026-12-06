@@ -163,7 +163,7 @@
       "slug": "computerscare-blunch",
       "name": "Blunch",
       "description": "Text-based polyphonic trigger sequencer with programmable patterns",
-      "tags": ["Sequencer", "Clock modulator"],
+      "tags": ["Sequencer", "Clock generator", "Clock modulator", "Polyphonic"],
       "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/blunch.md"
     },
     {
@@ -184,7 +184,7 @@
       "slug": "computerscare-beekapoo",
       "name": "Beekapoo",
       "description": "Turn a section of a patch into a module",
-      "tags": ["Utility"],
+      "tags": ["Utility", "Sequencer", "Random"],
       "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/beekapoo.md"
     }
   ]

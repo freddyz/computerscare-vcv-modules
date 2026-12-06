@@ -4,6 +4,7 @@
 #include <cmath>
 #include <memory>
 
+#include "AudioBuffer.hpp"
 #include "Beats.hpp"
 namespace phlooper {
 constexpr int voices = 16, rate = 48000, capacity = rate * 60;
@@ -32,10 +33,7 @@ struct Settings {
   double beatFrames = 0;
   float beatQuantum = 0.f, beatOrigin = 0.f;
 };
-class Engine {
- public:
-  // Reserve storage outside process(). Unwritten storage is never read.
-  std::array<std::unique_ptr<float[]>, voices> audio;
+struct EngineState {
   std::array<double, voices> head{};
   std::array<BeatLengthState, voices> beatLengths{};
   unsigned changedLengths = 0;
@@ -71,14 +69,20 @@ class Engine {
   bool initial = false;
   double writeClock = 0;
   std::array<Frame, voices> previousInputs{};
+  int limit = capacity;
+};
+class Engine : public EngineState {
+ public:
+  std::array<AudioBuffer, voices> audio;
   // Windowed-sinc kernels, built once off the audio thread. Faster playback
   // selects a conservative low-pass cutoff before downsampling.
   std::array<float, 10 * 256 * 32> kernels{};
   const std::array<float, 10> downsample{
       {1.f, 1.5f, 2.f, 2.5f, 3.f, 4.f, 6.f, 8.f, 16.f, 32.f}};
-  explicit Engine(int limit = capacity) : limit(limit) {
+  explicit Engine(int limit = capacity) {
+    this->limit = limit;
     activeStart.fill(-1);
-    for (auto& a : audio) a.reset(new float[limit * 2]);
+    for (auto& a : audio) a.allocate(limit * 2);
     const double pi = 3.141592653589793;
     for (int band = 0; band < 10; ++band)
       for (int phase = 0; phase < 256; ++phase) {
@@ -97,7 +101,6 @@ class Engine {
           kernels[(band * 256 + phase) * 32 + tap] /= sum;
       }
   }
-  int limit;
   void begin(bool isStereo) {
     initial = true;
     captured = 0;

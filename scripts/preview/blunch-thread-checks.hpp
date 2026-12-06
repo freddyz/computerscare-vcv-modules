@@ -25,6 +25,38 @@ inline void checkBlunchThreadHandoff(rack::plugin::Model* model) {
   float before = m->sequencers[0].clockPhase;
   auto* context = APP;
   {
+    const auto compiled=m->compiledLineCount;
+    for(int i=0;i<30;++i)m->commitLine(i%3,true,false);
+    require(m->compiledLineCount==compiled,"Playing submitted lines must not invoke the compiler");
+    m->inputs[B::EXTERNAL_CLOCK_W_INPUT].channels=1;
+    m->outputs[B::CLOCK_OUTPUT].channels=1;
+    m->params[B::GATE_LENGTH_PARAM].setValue(-1.f);
+    m->inputs[B::EXTERNAL_CLOCK_W_INPUT].setVoltage(0);m->process(args);
+    m->clockOutputPulses[0].reset();m->clockOutputPulses[0].trigger(.001f);m->process(args);
+    {
+      B::StateGuard gui(m->stateMutex);
+      std::thread audio([&]{
+        rack::contextSet(context);
+        for(int i=0;i<192;++i){
+          m->inputs[B::EXTERNAL_CLOCK_W_INPUT].setVoltage(i%96<48?10.f:0.f);
+          m->process(args);
+        }
+        rack::contextSet(nullptr);
+      });
+      audio.join();
+      require(m->outputs[B::CLOCK_OUTPUT].getVoltage()==0.f,
+              "A UI critical section must not stretch a one-ms output pulse");
+    }
+    for(int i=0;i<8;++i)m->process(args);
+    require(m->externalClockPhases[0].seen &&
+                std::fabs(m->externalClockPhases[0].period-96./48000)<1e-6,
+            "Clock pulses entirely inside UI work retain both edges and their interval");
+    m->inputs[B::EXTERNAL_CLOCK_W_INPUT].channels=0;
+    m->commitLine(0,true,false);
+    for(int i=0;i<100;++i)m->process(args);
+    before=m->sequencers[0].clockPhase;
+  }
+  {
     // A GUI critical section must not block the audio callback. Keep the lock
     // until this thread has completed all callbacks; a blocking lock deadlocks.
     B::StateGuard gui(m->stateMutex);

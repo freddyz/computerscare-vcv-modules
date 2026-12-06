@@ -15,11 +15,18 @@ struct StepValue {
   float value;
   StepValue(int64_t m, int p, float v) : module(m), param(p), value(v) {}
   float getValue() const { return value; }
+  bool operator==(const StepValue& other) const {
+    return module == other.module && param == other.param &&
+           value == other.value;
+  }
 };
 using StepValues = std::vector<StepValue>;
 struct SequenceBank {
   std::vector<StepValues> steps;
   std::set<std::pair<int64_t, int>> locks;
+  bool operator==(const SequenceBank& other) const {
+    return steps == other.steps && locks == other.locks;
+  }
   bool locked(int64_t id, int param) const {
     return locks.count({id, -1}) || locks.count({id, param});
   }

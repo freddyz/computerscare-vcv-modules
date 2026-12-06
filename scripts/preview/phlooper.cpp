@@ -167,6 +167,7 @@ void checkMaxVisual(app::ModuleWidget* widget,bool& compact,const std::string& p
 
 #include "phlooper-benchmark.hpp"
 #include "phlooper-storage-checks.hpp"
+#include "phlooper-thread-checks.hpp"
 #include "patch-save-checks.hpp"
 #include "blunch-line-menu-checks.hpp"
 #include "blunch-settings-checks.hpp"
@@ -939,6 +940,7 @@ int main(int argc, char** argv) {
         throw std::runtime_error("New Phlooper must default to Length % and -1% offset per loop");
     }
     checkPhlooperStorage(modelPhlooperPreview);
+    checkPhlooperStoragePlayback(modelPhlooperPreview);
     if(std::getenv("PHLOOPER_DSP_BENCHMARK")){benchmarkPhlooper(modelPhlooperPreview);return 0;}
     {
       auto m = std::unique_ptr<ComputerscarePhlooper>(static_cast<ComputerscarePhlooper*>(modelPhlooperPreview->createModule()));

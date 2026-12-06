@@ -144,7 +144,87 @@ struct ComputerscarePhlooper : Module {
 
   ComputerscareMeterSignal inputMeter, outputMeter;
   float inputGain = 1.f, outputGain = 1.f;
+  // This mutex protects the published snapshot and prepared commands only.
+  // Playback never waits for it and never gives up a sample when it is held.
   std::mutex storage;
+  struct StorageSnapshot : phlooper::EngineState {
+    std::array<phlooper::AudioBuffer, 16> audio;
+    int created = 0;
+    uint64_t version = 0;
+  } storageSnapshot;
+  struct StorageTransfer {
+    std::array<phlooper::AudioBuffer, 16> audio;
+    std::array<bool, 16> stereo{};
+    int first = 0, count = 0, size = 0;
+    uint64_t version = 0;
+    bool replace = false;
+  };
+  std::unique_ptr<StorageTransfer> pendingStorage, retiredStorage;
+  uint64_t storageVersion = 0;
+  std::atomic<bool> storageAttached{false};
+  bool offlineStorage() const {
+    return !storageAttached.load(std::memory_order_acquire);
+  }
+  void updateStorageSnapshot() {
+    static_cast<phlooper::EngineState&>(storageSnapshot) = loop;
+    storageSnapshot.audio = loop.audio;
+    storageSnapshot.created = createdLoops.load();
+    storageSnapshot.version = storageVersion;
+  }
+  StorageSnapshot readStorageSnapshot() {
+    std::lock_guard<std::mutex> guard(storage);
+    // Standalone previews/tests have no engine callbacks to publish state.
+    if (offlineStorage()) updateStorageSnapshot();
+    return storageSnapshot;
+  }
+  void applyStorageTransfer() {
+    if (!pendingStorage) return;
+    auto& change = *pendingStorage;
+    if (change.replace ||
+        (change.version == storageVersion && change.size == loop.size &&
+         !loop.initial && change.first == createdLoops.load())) {
+      for (int i = change.first; i < (change.replace ? 16 : change.count);
+           ++i) {
+        std::swap(loop.audio[i], change.audio[i]);
+        loop.stereo[i] = change.stereo[i];
+      }
+      createdLoops = change.count;
+      if (change.replace) {
+        ++storageVersion;
+        clearCustomRegions();
+        loop.size = change.size;
+        writeClock = {};
+        clockMarkCount.store(0);
+        recordedBeatFrames.store(0.f);
+        loop.initial = false;
+        loop.resetHeads();
+        for (auto& length : beatLengthVisual) length = packRange({-1.f, 1.f});
+        loadRegionSettleTime = .002f;
+        params[RECORD].setValue(0.f);
+        frames = loop.size;
+      }
+    }
+    // The UI releases displaced buffers, never the audio callback.
+    retiredStorage.swap(pendingStorage);
+    updateStorageSnapshot();
+  }
+  void queueStorageTransfer(std::unique_ptr<StorageTransfer> change) {
+    bool offline = offlineStorage();
+    std::lock_guard<std::mutex> guard(storage);
+    retiredStorage.reset();
+    pendingStorage = std::move(change);
+    if (offline) {
+      applyStorageTransfer();
+      updateStorageSnapshot();
+    }
+  }
+  void collectRetiredStorage() {
+    std::unique_ptr<StorageTransfer> retired;
+    {
+      std::lock_guard<std::mutex> guard(storage);
+      retired.swap(retiredStorage);
+    }
+  }
   std::atomic<int> createdLoops{0};
   std::atomic<int> frames{0};
   std::array<std::atomic<float>, 16> positions{}, starts{}, ends{};
@@ -353,23 +433,9 @@ struct ComputerscarePhlooper : Module {
       }
     }
     inputMeter.process(inputMeterFrame.l, inputMeterFrame.r, args.sampleTime);
-    std::unique_lock<std::mutex> lock(storage, std::try_to_lock);
-    if (!lock.owns_lock()) {
-      bool poly = params[OUTPUT_MODE].getValue() > .5f;
-      outputs[OUT_L].setChannels(poly ? inputCount : 1);
-      outputs[OUT_R].setChannels(poly ? inputCount : 1);
-      for (int i = 0; i < (poly ? inputCount : 1); ++i) {
-        outputs[OUT_L].setVoltage(
-            (poly ? channelInputs[i].l : input.l) * outputGain, i);
-        outputs[OUT_R].setVoltage(
-            (poly ? channelInputs[i].r : input.r) * outputGain, i);
-      }
-      outputMeter.process((poly ? inputMeterFrame.l : input.l) * outputGain,
-                          (poly ? inputMeterFrame.r : input.r) * outputGain,
-                          args.sampleTime);
-      recordVisual = 0;
-      eraseVisual = 0;
-      return;
+    {
+      std::unique_lock<std::mutex> lock(storage, std::try_to_lock);
+      if (lock.owns_lock()) applyStorageTransfer();
     }
     if (initializeRequest.exchange(false)) {
       // Initialize resets controls/transport; only Clear recording removes
@@ -385,6 +451,7 @@ struct ComputerscarePhlooper : Module {
       frames = loop.size;
     }
     if (resetRequest.exchange(false)) {
+      ++storageVersion;
       params[START].setValue(0.f);
       params[LENGTH].setValue(1.f);
       clearCustomRegions();
@@ -422,6 +489,7 @@ struct ComputerscarePhlooper : Module {
     }
     if (!loop.size && !loop.initial && rec) {
       clockMarkCount.store(0);
+      ++storageVersion;
       loop.begin(inputs[RIGHT].isConnected());
       createdLoops = inputCount;
       firstGate = true;
@@ -439,7 +507,9 @@ struct ComputerscarePhlooper : Module {
       if (retrigger[i].process(v) || all) restart |= 1u << i;
     }
     phlooper::Settings s;
-    s.count = int(params[COUNT].getValue());
+    s.count = clamp(int(params[COUNT].getValue()), 1, 16);
+    if (loop.size && !loop.initial && createdLoops.load() > 0)
+      s.count = std::min(s.count, createdLoops.load());
     s.mode = int(params[MODE].getValue());
     s.multiplicativeOffset = params[SPEED_OFFSET_CURVE].getValue() > .5f;
     s.beatFrames = recordedBeatFrames.load();
@@ -614,6 +684,10 @@ struct ComputerscarePhlooper : Module {
     lights[RECORD_LIGHT].setBrightness(loop.initial || rec ? 1.f : 0.f);
     // Publish display snapshots at 750 Hz, independently of audio/EOC timing.
     if (++visualDivider < 64) return;
+    {
+      std::unique_lock<std::mutex> lock(storage, std::try_to_lock);
+      if (lock.owns_lock()) updateStorageSnapshot();
+    }
     visualDivider = 0;
     for (int i = 0; i < 16; ++i) {
       auto& visual = writeVisual[i];
@@ -651,36 +725,33 @@ struct ComputerscarePhlooper : Module {
           std::memory_order_relaxed);
     }
   }
-  // Called by the count selector on the UI thread, before exposing new loops.
+  // Prepare added voices off the audio thread. They become available together
+  // at a sample boundary; old playback remains valid while copying finishes.
   void expandLoops(int count) {
     if (count <= createdLoops.load() || createdLoops.load() <= 0) return;
-    int existing, size;
+    auto sourceState = readStorageSnapshot();
+    int existing = sourceState.created, size = sourceState.size;
+    if (sourceState.initial || !size || existing <= 0 || count <= existing)
+      return;
     {
-      std::lock_guard<std::mutex> lock(storage);
-      existing = createdLoops;
-      size = loop.size;
-      if (loop.initial || !size || existing <= 0 || count <= existing) return;
+      std::lock_guard<std::mutex> guard(storage);
+      if (pendingStorage) return;
     }
+    auto change = std::unique_ptr<StorageTransfer>(new StorageTransfer);
+    change->first = existing;
+    change->count = clamp(count, 1, 16);
+    change->size = size;
+    change->version = sourceState.version;
     const int mode = int(params[EXPANSION].getValue());
-    for (int voice = existing; voice < count; ++voice) {
+    for (int voice = existing; voice < change->count; ++voice) {
+      change->audio[voice].allocate(phlooper::capacity * 2);
       int source = phlooper::expansionSource(voice, existing, mode);
-      for (int start = 0; start < size * 2; start += 4096) {
-        std::lock_guard<std::mutex> lock(storage);
-        if (loop.initial || loop.size != size) return;
-        int end = std::min(size * 2, start + 4096);
-        if (source >= 0)
-          std::copy(loop.audio[source].get() + start,
-                    loop.audio[source].get() + end,
-                    loop.audio[voice].get() + start);
-        else
-          std::fill(loop.audio[voice].get() + start,
-                    loop.audio[voice].get() + end, 0.f);
-      }
-      std::lock_guard<std::mutex> lock(storage);
-      loop.stereo[voice] = source >= 0 && loop.stereo[source];
+      for (int i = 0; i < size * 2; ++i)
+        change->audio[voice][i] =
+            source >= 0 ? float(sourceState.audio[source][i]) : 0.f;
+      change->stereo[voice] = source >= 0 && sourceState.stereo[source];
     }
-    std::lock_guard<std::mutex> lock(storage);
-    createdLoops = count;
+    queueStorageTransfer(std::move(change));
   }
   void load(const std::string& path) {
     try {
@@ -702,23 +773,17 @@ struct ComputerscarePhlooper : Module {
                      wav.samples[b * wav.channels + c] * f);
         }
       }
-      std::lock_guard<std::mutex> lock(storage);
+      auto change = std::unique_ptr<StorageTransfer>(new StorageTransfer);
+      change->replace = true;
+      change->count = clamp(int(params[COUNT].getValue()), 1, 16);
+      change->size = n;
       for (int i = 0; i < 16; ++i) {
-        std::copy(converted.begin(), converted.end(), loop.audio[i].get());
-        loop.stereo[i] = wav.channels > 1;
+        change->audio[i].allocate(phlooper::capacity * 2);
+        if (i >= change->count) continue;
+        std::copy(converted.begin(), converted.end(), change->audio[i].get());
+        change->stereo[i] = wav.channels > 1;
       }
-      clearCustomRegions();
-      createdLoops = 16;
-      loop.size = n;
-      writeClock = {};
-      clockMarkCount.store(0);
-      recordedBeatFrames.store(0.f);
-      loop.initial = false;
-      loop.resetHeads();
-      for (auto& length : beatLengthVisual) length = packRange({-1.f, 1.f});
-      loadRegionSettleTime = .002f;
-      params[RECORD].setValue(0.f);
-      frames = n;
+      queueStorageTransfer(std::move(change));
       error.clear();
     } catch (const std::exception& e) {
       error = e.what();
@@ -743,7 +808,7 @@ struct ComputerscarePhlooper : Module {
     queuedErase = 0;
   }
   json_t* dataToJson() override {
-    std::lock_guard<std::mutex> lock(storage);
+    const auto loop = readStorageSnapshot();
     auto* root = json_object();
     json_object_set_new(root, "createdLoops", json_integer(createdLoops));
     json_object_set_new(root, "compactUi", json_boolean(compactUi));
@@ -935,14 +1000,12 @@ struct ComputerscarePhlooper : Module {
         loop.speedHold = state;
       }
     }
+    updateStorageSnapshot();
   }
   void exportWavs(const std::string& path, int voice) {
     try {
-      int n;
-      {
-        std::lock_guard<std::mutex> lock(storage);
-        n = loop.initial ? loop.captured : loop.size;
-      }
+      const auto loop = readStorageSnapshot();
+      int n = loop.initial ? loop.captured : loop.size;
       if (!n) throw std::runtime_error("No recorded audio to export");
       std::string base = path;
       if (base.size() >= 4 && base.substr(base.size() - 4) == ".wav")
@@ -961,20 +1024,10 @@ struct ComputerscarePhlooper : Module {
         return;
       std::vector<float> snapshot(n * 2);
       for (int i = first; i < last; ++i) {
-        bool stereo;
-        for (int start = 0; start < n * 2; start += 4096) {
-          std::lock_guard<std::mutex> lock(storage);
-          if ((loop.initial ? loop.captured : loop.size) < n)
-            throw std::runtime_error(
-                "Recording changed during export; try again");
-          int end = std::min(n * 2, start + 4096);
-          std::copy(loop.audio[i].get() + start, loop.audio[i].get() + end,
-                    snapshot.begin() + start);
-        }
-        {
-          std::lock_guard<std::mutex> lock(storage);
-          stereo = loop.stereo[i];
-        }
+        int source = loop.created > 0 && i >= loop.created ? 0 : i;
+        bool stereo = loop.stereo[source];
+        std::copy(loop.audio[source].get(), loop.audio[source].get() + n * 2,
+                  snapshot.begin());
         phlooper::saveWav(paths[i - first], snapshot.data(), n, stereo);
       }
     } catch (const std::exception& e) {
@@ -982,11 +1035,8 @@ struct ComputerscarePhlooper : Module {
     }
   }
   void onSave(const SaveEvent&) override {
-    int n;
-    {
-      std::lock_guard<std::mutex> lock(storage);
-      n = loop.initial ? loop.captured : loop.size;
-    }
+    const auto loop = readStorageSnapshot();
+    int n = loop.initial ? loop.captured : loop.size;
     try {
       std::string dir = createPatchStorageDirectory();
       if (!n) {
@@ -1003,14 +1053,13 @@ struct ComputerscarePhlooper : Module {
       std::array<std::string, 16> files;
       std::vector<float> snapshot(n * 2);
       for (int i = 0; i < 16; ++i) {
-        bool stereo = false;
-        for (int start = 0; start < n * 2; start += 4096) {
-          std::lock_guard<std::mutex> lock(storage);
-          int end = std::min(n * 2, start + 4096);
-          std::copy(loop.audio[i].get() + start, loop.audio[i].get() + end,
-                    snapshot.begin() + start);
-          stereo = loop.stereo[i];
+        if (loop.created > 0 && i >= loop.created) {
+          files[i] = files[0];
+          continue;
         }
+        bool stereo = loop.stereo[i];
+        std::copy(loop.audio[i].get(), loop.audio[i].get() + n * 2,
+                  snapshot.begin());
         files[i] = phlooper::storeAudio(dir, snapshot.data(), n, stereo);
       }
       phlooper::writeAudioIndex(dir, files);
@@ -1026,6 +1075,8 @@ struct ComputerscarePhlooper : Module {
     }
   }
   void onAdd(const AddEvent&) override {
+    storageAttached.store(APP && APP->engine &&
+                          APP->engine->getModule_NoLock(id) == this);
     std::lock_guard<std::mutex> lock(storage);
     std::array<std::string, 16> files;
     try {
@@ -1036,7 +1087,7 @@ struct ComputerscarePhlooper : Module {
       frames = 0;
       return;
     }
-    for (int i = 0; i < 16; ++i) {
+    for (int i = 0; i < (createdLoops > 0 ? createdLoops.load() : 16); ++i) {
       try {
         auto previous = std::find(files.begin(), files.begin() + i, files[i]);
         if (previous != files.begin() + i) {
@@ -1070,7 +1121,9 @@ struct ComputerscarePhlooper : Module {
       if (loop.activeStart[i] >= loop.size) loop.activeStart[i] = -1;
     loadRegionSettleTime = .002f;
     frames = loop.size;
+    updateStorageSnapshot();
   }
+  void onRemove(const RemoveEvent&) override { storageAttached.store(false); }
   void onReset(const ResetEvent& e) override {
     Module::onReset(e);
     initializeRequest = true;
@@ -2416,9 +2469,11 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
   bool eraseKeyHeld = false;
   bool restartKeyHeld = false;
   void step() override {
-    if (auto* m = dynamic_cast<ComputerscarePhlooper*>(module))
+    if (auto* m = dynamic_cast<ComputerscarePhlooper*>(module)) {
+      m->collectRetiredStorage();
       m->expandLoops(clamp(
           int(m->params[ComputerscarePhlooper::COUNT].getValue()), 1, 16));
+    }
     updateVisualMode();
     if (module && parent && !shortcutDraw) {
       shortcutDraw = std::make_shared<std::function<void(const DrawArgs&)>>(
