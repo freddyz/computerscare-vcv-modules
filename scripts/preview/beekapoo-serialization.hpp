@@ -149,7 +149,10 @@ void testBeekSerialization(const std::string& output, float scale, Add add,
   DEFER({ json_decref(expected); });
   auto verifyReload = [&] {
     settle();
-    require(APP->engine->getModuleIds() == moduleIds && APP->engine->getCableIds() == cableIds,
+    // Rack sorts cables by input-module pointer, which changes after reload.
+    const auto restoredCables = APP->engine->getCableIds();
+    require(APP->engine->getModuleIds() == moduleIds &&
+                restoredCables.size() == cableIds.size() && ids(restoredCables) == ids(cableIds),
             "Lean patch load reuses saved identities without duplicating modules or cables");
     auto* actual = APP->engine->toJson(); rack->mergeJson(actual);
     DEFER({ json_decref(actual); });

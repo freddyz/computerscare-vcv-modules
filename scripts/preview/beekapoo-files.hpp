@@ -349,21 +349,27 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
   }
   {
     beekapoo::BeekTemporaryDirectory presets;
-    auto dir=system::join(presets.path,"Beak_presets");
+    auto dir=system::join(presets.path,"Beek_Presets");
     auto first=owner->saveBeekVersion(dir);
     require(system::getFilename(first).find("-1.vcv")!=std::string::npos,"One-click saves start at one");
     auto original=owner->getModule<beekapoo::Module>()->getPatchName();
     bool custom=owner->getModule<beekapoo::Module>()->hasCustomPatchName();
-    owner->getModule<beekapoo::Module>()->setPatchName("My custom / panel title",true);
     audio->params[P::LENGTH].setValue(.5f);
     auto second=owner->saveBeekVersion(dir);
     auto prefix=first.substr(0,first.size()-5);
-    require(second==prefix+"2.vcv","Parameter changes and custom titles retain the topology filename");
+    require(second==prefix+"2.vcv","Parameter changes retain the generated filename");
     require(APP->patch->path==patchPath&&APP->history->actionIndex==historyIndex,"One-click export must not replace the open patch or create an undo edit");
     beekapoo::BeekPatchFile saved(first);
     require(system::exists(system::join(saved.temporary.path,"modules",std::to_string(sampleId),"audio-index.txt")),"Quick saves retain patch assets");
     owner->saveBeek(prefix+"9.vcv");
     require(owner->saveBeekVersion(dir)==prefix+"10.vcv","Existing versions must be skipped without overwriting or reusing a gap");
+    owner->getModule<beekapoo::Module>()->setPatchName("My custom / panel title",true);
+    auto renamed=owner->saveBeekVersion(dir);
+    require(renamed==system::join(dir,"my-custom-panel-title-1.vcv"),"Custom titles determine a safe preset filename and start their own version series");
+    require(owner->saveBeekVersion(dir)==system::join(dir,"my-custom-panel-title-2.vcv"),"Repeated custom-name saves increment without overwriting");
+    beekapoo::BeekPatchFile renamedFile(renamed);
+    auto* renamedData=json_object_get(renamedFile.modules.at(ownerId),"data");
+    require(std::string(json_string_value(json_object_get(renamedData,"name")))=="My custom / panel title","The preset preserves the exact custom panel title");
     require(system::exists(first),"Earlier versions remain present");
     audio->params[P::LENGTH].setValue(.75f);owner->getModule<beekapoo::Module>()->restorePatchName(original,custom);
   }

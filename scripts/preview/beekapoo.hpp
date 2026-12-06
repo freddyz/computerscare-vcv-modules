@@ -1964,7 +1964,23 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   require(!jointHost->contains(stayOutside->module),"Modules added in Outside mode must remain in the main patch");
   joint->newModulesButton->action();joint->step();
   require(!jointHost->contains(stayOutside->module),"Switching Inside must not capture existing outside modules");
-  auto* jointC=add(gainModel,jointB->box.pos+Vec(150,0));joint->step();
+  auto* jointC=add(gainModel,jointB->box.pos+Vec(150,0));
+  APP->event->setDraggedWidget(jointC,GLFW_MOUSE_BUTTON_LEFT);
+  joint->step();
+  require(joint->pendingInside(jointC)&&!jointHost->contains(jointC->module),"An incoming module stays undimmed during placement, without early adoption");
+  require(!joint->pendingInside(stayOutside),"Existing outside modules keep their fade");
+  {
+    auto* scroll=APP->scene->rackScroll;
+    auto oldSize=APP->scene->box.size;auto oldBox=scroll->box;
+    auto oldOffset=scroll->getGridOffset();float oldZoom=scroll->getZoom();
+    APP->scene->box.size=Vec(1100,650);scroll->box=Rect(Vec(0,30),Vec(1100,620));
+    scroll->setZoom(1.f);jointHost->focusEditedMembers();scroll->step();joint->step();
+    capture(APP->scene,output+"/edit-incoming-module.png",scale,false);
+    APP->scene->box.size=oldSize;scroll->box=oldBox;
+    scroll->setZoom(oldZoom);scroll->setGridOffset(oldOffset);scroll->step();joint->step();
+  }
+  APP->event->setDraggedWidget(nullptr,GLFW_MOUSE_BUTTON_LEFT);
+  joint->step();
   require(jointHost->contains(jointC->module),"New modules must join when Inside is selected");
   rack->setModulePosNearest(jointB,jointB->box.pos+Vec(0,RACK_GRID_HEIGHT));
   Vec relativeB=jointB->box.pos-jointA->box.pos,relativeC=jointC->box.pos-jointA->box.pos;

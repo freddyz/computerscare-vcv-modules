@@ -183,16 +183,20 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
       auto* overlay=dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
       require(overlay,"Functions button must open a native menu");
       auto* menu=dynamic_cast<ui::Menu*>(overlay->children.front());
-      require(menu&&menu->children.size()==8,"Functions menu must include Save and Eject alongside patch functions");
+      require(menu&&menu->children.size()==10,"Functions menu must include Save and Eject alongside patch functions");
       auto it=menu->children.begin();
       require(dynamic_cast<ui::MenuItem*>(*it++)->text=="Grow"&&dynamic_cast<ui::MenuItem*>(*it)->text=="Compact Subpatch","Grow must be the first function");
-      bool save=false,eject=false,unlock=false,clearLabels=false;
+      bool save=false,saveAs=false,eject=false,unlock=false,clearLabels=false;
       for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child)) {
         unlock|=item->text=="Unlock all params";
         clearLabels|=item->text=="Clear all custom labels";
-        save|=item->text=="Save Beek";eject|=item->text=="Eject";
+        save|=item->text=="Save Beek preset";saveAs|=item->text=="Save Subpatch…";eject|=item->text=="Eject";
       }
-      require(save&&eject&&unlock&&clearLabels,"Hidden header actions stay accessible from the menu");
+      require(save&&saveAs&&eject&&unlock&&clearLabels,"Hidden header actions stay accessible from the menu");
+      auto bottom=menu->children.rbegin();
+      require(dynamic_cast<ui::MenuItem*>(*bottom++)->text=="Eject" &&
+              dynamic_cast<ui::MenuItem*>(*bottom++)->text=="Clear steps" &&
+              dynamic_cast<ui::MenuSeparator*>(*bottom),"Clear steps and Eject form the final separated menu group");
       require(owner->ports.size()==count,"Opening the menu must not edit the patch");
       menu->step();overlay->removeChild(menu);menu->box.pos=Vec();
       capture(menu,output+"/functions-menu.png",scale,false);

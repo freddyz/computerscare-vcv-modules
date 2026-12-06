@@ -411,13 +411,15 @@ bool Beekapoo::loadBeek(const std::string& path, int64_t sourceOwner,
   return loaded;
 }
 
-// The filename follows topology, never a user-supplied panel title. Versions
-// are counted from the folder, so reloads and independent Beeks cannot reset
-// it.
+// Use a custom panel name when present, otherwise the generated topology name.
+// Count versions from the folder so reloads and other Beeks cannot overwrite
+// them.
 std::string Beekapoo::saveBeekVersion(const std::string& directory) {
   if (members.empty()) throw Exception("There are no modules in this Beek");
   refreshAppearance();
-  auto name = generated::topologyName(appearance);
+  auto* m = getModule<Module>();
+  auto name = m->hasCustomPatchName() ? m->getPatchName()
+                                      : generated::topologyName(appearance);
   std::string slug;
   for (unsigned char c : name) {
     if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))
@@ -430,7 +432,7 @@ std::string Beekapoo::saveBeekVersion(const std::string& directory) {
   while (!slug.empty() && slug.back() == '-') slug.pop_back();
   if (slug.empty()) slug = "beek";
   if (!system::isDirectory(directory) && !system::createDirectories(directory))
-    throw Exception("Could not create Beak_presets folder");
+    throw Exception("Could not create Beek_Presets folder");
   std::string prefix = slug + "-";
   uint64_t next = 1;
   for (const auto& entry : system::getEntries(directory)) {
@@ -454,7 +456,7 @@ std::string Beekapoo::saveBeekVersion(const std::string& directory) {
 void Beekapoo::saveBeekVersionAction() {
   if (!module) return;
   try {
-    saveBeekVersion(asset::user("patches/Beak_presets"));
+    saveBeekVersion(asset::user("patches/Beek_Presets"));
     savedPresetUntil = system::getTime() + .5;
   } catch (const std::exception& e) {
     osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, e.what());

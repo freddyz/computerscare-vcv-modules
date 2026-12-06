@@ -203,6 +203,16 @@ struct RackEditSession : widget::Widget {
     toolbarHeight = y + 45;
     descriptionPosition = x + 210 < width ? Vec(x + 5, y + 25) : Vec(-1, -1);
   }
+  bool canAdopt(app::ModuleWidget* w) const {
+    return owner && w && w->module && w != owner.get() &&
+           !dynamic_cast<Beekapoo*>(w) && !owner->ownedElsewhere(w->module) &&
+           !w->module->leftExpander.producerMessage &&
+           !w->module->rightExpander.producerMessage;
+  }
+  bool pendingInside(app::ModuleWidget* w) const {
+    return owner && owner->captureNewModules && w && w->module &&
+           !known.count(w->module->id) && canAdopt(w);
+  }
   void adoptNewModules() {
     if (!owner) return;
     if (!owner->captureNewModules) {
@@ -222,11 +232,7 @@ struct RackEditSession : widget::Widget {
         admitted.insert(id);
         continue;
       }
-      if (w != owner.get() && !dynamic_cast<Beekapoo*>(w) &&
-          !owner->ownedElsewhere(w->module) &&
-          !w->module->leftExpander.producerMessage &&
-          !w->module->rightExpander.producerMessage)
-        added.push_back(w);
+      if (canAdopt(w)) added.push_back(w);
     }
     if (added.empty()) return;
     auto* first = firstMember();
@@ -594,7 +600,7 @@ struct RackEditSession : widget::Widget {
       float zoom = APP->scene->rackScroll->getZoom();
       for (auto* module : owner->homeRack->getModules()) {
         if (!module->visible || !module->module || module == owner.get() ||
-            owner->contains(module->module))
+            owner->contains(module->module) || pendingInside(module))
           continue;
         Vec position = module->getAbsoluteOffset(Vec()) - box.pos;
         nvgBeginPath(args.vg);

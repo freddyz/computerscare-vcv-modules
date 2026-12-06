@@ -81,7 +81,7 @@ Amount and probability CV add to their knobs: +10 V adds 100 percentage points, 
 
 A Beekapoo module can be saved for future use or sharing by the "Save" button on the panel, or the three-dot menu. This will save as a normal `.vcv` patch file, which will include the Beekapoo instance and all the Subpatch modules.
 
-Files go in `patches/Beak_presets` in the Rack user folder. The filename uses the generated patch name, even if you have renamed the module. Each save makes a new file: `name-1.vcv`, `name-2.vcv`, etc. Existing files are not overwritten. To choose a filename and folder yourself, use **Save Subpatch…** in the module's right-click menu.
+Files go in `patches/Beek_Presets` in the Rack user folder. The filename uses your custom module name if you have set one, otherwise the generated patch name. Each save makes a new file: `name-1.vcv`, `name-2.vcv`, etc. Existing files are not overwritten. To choose a filename and folder yourself, use **Save Subpatch…** in the three-dot menu.
 
 The file includes internal cables, self-patches, live param values, sequence steps, exposed controls and custom labels. Connections to modules outside the Beekapoo are not included. Assets stored by modules in the Rack patch are included; files referenced elsewhere on your computer are not automatically copied.
 

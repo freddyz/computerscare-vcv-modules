@@ -773,6 +773,10 @@ struct ActionButton : LetteredFace {
   std::function<bool()> modified;
   std::function<std::string()> help;
   WeakPtr<ui::Tooltip> tooltip;
+  void step() override {
+    LetteredFace::step();
+    if (tooltip) tooltip->text = help ? help() : label();
+  }
   void onEnter(const EnterEvent&) override {
     if (!settings::tooltips || tooltip) return;
     auto* created = new computerscare::type::Tooltip;
@@ -2028,7 +2032,7 @@ struct Beekapoo : app::ModuleWidget {
     save->text = "Save";
     save->configure(44, 18, 1.1f, .8f, .8f, 716);
     save->icon = 12;
-    save->help = [] { return "Save next Beek preset"; };
+    save->help = [] { return "Save Beek preset"; };
     save->action = [this] { saveBeekVersionAction(); };
     save->pressed = [this] { return system::getTime() < savedPresetUntil; };
     addChild(save);
@@ -2100,18 +2104,22 @@ struct Beekapoo : app::ModuleWidget {
           },
           customLabels.empty()));
       menu->addChild(new ui::MenuSeparator);
-      menu->addChild(createMenuItem("Save Beek", "", [live] {
+      menu->addChild(createMenuItem("Save Beek preset", "", [live] {
         if (live) live->managementButtons[2]->action();
       }));
-      menu->addChild(createMenuItem("Eject", "", [live] {
-        if (live) live->managementButtons[1]->action();
+      menu->addChild(createMenuItem("Save Subpatch…", "", [live] {
+        if (live) live->saveBeekDialog();
       }));
+      menu->addChild(new ui::MenuSeparator);
       menu->addChild(createMenuItem(
-          "Remove all sequence steps", "",
+          "Clear steps", "",
           [live] {
             if (live) live->clearSequenceSteps();
           },
           sequence.steps.size() <= 1));
+      menu->addChild(createMenuItem("Eject", "", [live] {
+        if (live) live->managementButtons[1]->action();
+      }));
     };
     addChild(growButton);
     const char* captions[] = {"Wiggle", "Randomize", "Initialize"};
@@ -4731,9 +4739,9 @@ struct Beekapoo : app::ModuleWidget {
             sub->addChild(slider);
           }
         }));
-    menu->addChild(createSubmenuItem(
-        "Parameter steps", "",
-        [this](ui::Menu* child) { appendSequenceMenu(child); }));
+    menu->addChild(createSubmenuItem("Sequencer", "", [this](ui::Menu* child) {
+      appendSequenceMenu(child);
+    }));
     if (!members.empty()) {
       menu->addChild(
           createSubmenuItem("Expose port", "", [this](ui::Menu* sub) {

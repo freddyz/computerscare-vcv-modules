@@ -17,6 +17,17 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   auto saved=[&](int step,int param){for(const auto& v:owner->sequence.steps.at(step))if(v.param==param)return v.getValue();return -99.f;};
   auto select=[&](int step){owner->selectSequenceStep(step);m->process({});};
   require(owner->sequence.steps.size()==1&&m->clockEnabled&&!m->scanEnabled,"One initial step, Clock On and Scan Off");
+  {
+    bool tooltips=settings::tooltips;settings::tooltips=true;
+    auto* button=owner->sequenceButtons[0];APP->event->setHoveredWidget(button);
+    auto* tip=button->tooltip.get();
+    require(tip&&tip->text.find("Clock on")==0,"Clock tooltip begins with its current state");
+    button->action();button->step();
+    require(button->tooltip.get()==tip&&tip->text.find("Clock off")==0,"Click updates the open tooltip without leaving the button");
+    button->action();button->step();
+    require(tip->text.find("Clock on")==0,"Clock tooltip updates again when reenabled");
+    APP->event->setHoveredWidget(nullptr);settings::tooltips=tooltips;
+  }
   m->clockEnabled=false;
   auto* clockOff=owner->sequenceJson();m->clockEnabled=true;owner->loadSequence(clockOff);json_decref(clockOff);
   require(!m->clockEnabled,"Reload must preserve an explicitly disabled clock");
