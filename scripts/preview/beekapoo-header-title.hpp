@@ -51,6 +51,38 @@ void testBeekHeaderTitle(const std::string& output,float scale,Add add,Require r
     owner->requestedWidth=width;owner->layoutControls();panel.box.size=owner->box.size;
     for(float zoom:{1.f,1.5f,scale})capture(&panel,output+string::f("/title-%.0f-%.1f.png",width,zoom),zoom,false);
   }
+  auto savedMembers=owner->members;
+  auto* edit=owner->managementButtons[0];
+  auto savedPressed=edit->pressed;
+  for(int count:{6,24,123}) for(float width:{45.f,60.f,90.f}) {
+    owner->members.resize(count);
+    owner->layoutHeaderControls(width);
+    require(edit->visible && edit->label()==std::to_string(count),"Narrow header always retains the full module count");
+    auto* editParent=edit->parent;auto editPos=edit->box.pos;
+    editParent->removeChild(edit);edit->box.pos=Vec();
+    for(bool down:{false,true}) {
+      edit->pressed=[down]{return down;};
+      CheckedPanel countPanel;
+      countPanel.box.size=edit->box.size;
+      countPanel.addChild(edit);
+      countPanel.check=[&](NVGcontext* vg) {
+        nvgSave(vg);
+        nvgFontFaceId(vg,edit->labelFont()->handle);
+        edit->textInset=edit->iconAndText?edit->iconTextInset:2;
+        auto area=edit->labelArea(edit->geometry(down));
+        auto text=edit->displayLabel();auto fit=edit->fitText(vg,text,area);
+        float bounds[4];nvgTextBounds(vg,fit.origin.x,fit.origin.y,text.c_str(),nullptr,bounds);
+        require(bounds[0]>=area.pos.x-.01f && bounds[2]<=area.getRight()+.01f &&
+                bounds[1]>=area.pos.y-.01f && bounds[3]<=area.getBottom()+.01f,
+                "Full module count fits the face in both button states");
+        nvgRestore(vg);
+      };
+      capture(&countPanel,output+string::f("/module-count-%d-%.0f-%s.png",count,width,down?"down":"up"),3,false);
+      countPanel.removeChild(edit);
+    }
+    edit->box.pos=editPos;editParent->addChild(edit);
+  }
+  edit->pressed=savedPressed;owner->members=savedMembers;
   owner->requestedWidth=savedWidth;owner->layoutControls();panel.box.size=owner->box.size;
   capture(&panel,output+"/saved-title.png",scale,false);
   panel.removeChild(owner);owner->box.pos=pos;parent->addChild(owner);

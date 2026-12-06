@@ -1429,12 +1429,23 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   require(group->titleFrame->visible && group->ownFrame->visible,"Minimum layout must keep the logo and its separate module-controls block");
   auto* tinyParent=group->parent;auto tinyPosition=group->box.pos;tinyParent->removeChild(group);group->box.pos=Vec();
   capture(group,output+"/20-jacks-only.png",scale,false);group->box.pos=tinyPosition;tinyParent->addChild(group);
+  // The wider grouped faces can now fit these full names even at the
+  // narrowest panel size. Exercise abbreviation with an explicitly tight
+  // caption region instead of assuming that minimum width forces it.
+  for(auto& label:group->controlLabels)if(!label.abbreviation.empty()) {
+    require(label.readable,"Narrow module captions stay readable");
+    label.width=28;label.prepared=false;label.readable=false;
+  }
+  tinyParent->removeChild(group);group->box.pos=Vec();
+  capture(group,output+"/module-caption-tight.png",scale,false);
+  group->box.pos=tinyPosition;tinyParent->addChild(group);
   bool shortenedModuleCaption=false;
   for(const auto& label:group->controlLabels)if(!label.abbreviation.empty()) {
     auto expected=computerscare::type::alternates(beekapoo::labelCase(label.abbreviation,group->appearance.modules),group->appearance.modules);
     shortenedModuleCaption|=label.readable&&label.lines==std::vector<std::string>{expected};
   }
   require(shortenedModuleCaption,"Narrow module blocks must use curated abbreviations when full names cannot fit readably");
+  group->layoutControls();
   auto* patchInput=mely->getInput(1);APP->event->setDraggedWidget(patchInput,GLFW_MOUSE_BUTTON_LEFT);
   for(auto& port:group->ports)if(!port.input)require(port.face->tinyUp.type==engine::Port::OUTPUT,"Compact output artwork must preserve output type for native drag fading");
   tinyParent->removeChild(group);group->box.pos=Vec();capture(group,output+"/21-panel-patching.png",scale,false);group->box.pos=tinyPosition;tinyParent->addChild(group);

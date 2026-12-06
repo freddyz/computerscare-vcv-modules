@@ -1,0 +1,19 @@
+name: Build version
+description: Use the plugin version for releases and append the checked-out commit for development builds.
+outputs:
+  artifact-prefix:
+    description: Shared artifact name before the platform suffix
+    value: ${{ steps.version.outputs.artifact-prefix }}
+runs:
+  using: composite
+  steps:
+    - id: version
+      shell: bash
+      run: |
+        version=$(jq -r '.version' plugin.json)
+        if [[ "$GITHUB_REF" != refs/tags/v* ]]; then
+          version="$version-$(git rev-parse --short HEAD)"
+          jq --arg version "$version" '.version = $version' plugin.json > plugin.json.tmp
+          mv plugin.json.tmp plugin.json
+        fi
+        echo "artifact-prefix=computerscare-vcv-modules-$version" >> "$GITHUB_OUTPUT"

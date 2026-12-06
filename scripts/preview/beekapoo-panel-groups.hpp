@@ -56,6 +56,8 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
     int shown=0;for(auto* b:owner->memberFrames)shown+=b->visible;
     require(shown==3,"Every represented module gets a separate block");
     require(!owner->frame->visible,"Grouped blocks must have no backing frame");
+    float right=0;for(auto* b:owner->memberFrames)if(b->visible)right=std::max(right,b->box.getRight());
+    require(std::abs(right-owner->box.size.x)<.01f,"Grouped blocks reach the panel right edge without a second content inset");
     std::vector<Rect> occupied;
     for(auto& p:owner->parameters) {
       require(p.knob->visible,"Every grouped parameter remains visible");
@@ -101,9 +103,9 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   };
   for (auto& port : owner->ports)
     if (port.id == portOnlyId) {
-      int kind = port.input ? 1 : 2;
+      int kind = 0;
       checkAction(kind, port.face->box.getCenter());
-      owner->updateSectionAddButtons(Vec(kind == 1 ? block.pos.x + 5.f : block.getRight() - 5.f, block.pos.y + 5.f));
+      owner->updateSectionAddButtons(Vec(block.getRight() - 8.f, block.pos.y + 5.f));
       auto* add = owner->sectionAddButtons[kind];
       require(add->visible, "Moving along the block edge must keep the jack's actions open");
       owner->updateSectionAddButtons(add->box.getCenter());
@@ -117,6 +119,48 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   capture(owner, output + "/module-groups-port-only.png", scale, false);
   owner->box.pos = pos;
   parent->addChild(owner);
+
+  // Every menu captures the hovered member before the pointer leaves its block.
+  auto otherExposures = [&] {
+    std::set<std::tuple<int64_t,int,int>> result;
+    for (const auto& p : owner->parameters) if (p.id != portOnlyId) result.insert({p.id,0,p.paramId});
+    for (const auto& p : owner->ports) if (p.id != portOnlyId) result.insert({p.id,p.input?1:2,p.portId});
+    return result;
+  };
+  auto count = [&](int kind) {
+    int n=0;
+    if (kind==0) { for(const auto& p:owner->parameters) n += p.id==portOnlyId; }
+    else { for(const auto& p:owner->ports) n += p.id==portOnlyId && p.input==(kind==1); }
+    return n;
+  };
+  auto others=otherExposures();
+  for (int operation : {0,1,2}) for (int kind=0;kind<3;++kind) {
+    owner->updateSectionAddButtons(Vec(-1,-1));
+    for(const auto& section:owner->groupedSections[0]) if(section.memberId==portOnlyId)
+      owner->updateSectionAddButtons(section.hit.getCenter());
+    auto* button=operation==0?owner->sectionAddButtons[0]:operation==1?owner->sectionRerollButtons[0]:owner->sectionRemoveButtons[0];
+    int before=count(kind);
+    button->action();
+    auto* overlay=dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
+    require(overlay,"Module block actions open a choice menu");
+    auto* menu=dynamic_cast<ui::Menu*>(overlay->children.front());
+    require(menu && menu->children.size()==3,"Each block action offers Parameter, Input, Output");
+    auto it=menu->children.begin();std::advance(it,kind);
+    auto* item=dynamic_cast<ui::MenuItem*>(*it);
+    require(item && item->text==(kind==0?"Parameter":kind==1?"Input":"Output"),"Module menu labels match control kinds");
+    if(operation==0 && kind==0) {
+      menu->step();auto menuPos=menu->box.pos;overlay->removeChild(menu);menu->box.pos=Vec();
+      capture(menu,output+"/module-block-add-menu.png",scale,false);
+      menu->box.pos=menuPos;overlay->addChild(menu);
+    }
+    // Moving elsewhere while the menu is open must not retarget its action.
+    owner->updateSectionAddButtons(owner->groupedSections[0].front().hit.getCenter());
+    widget::Widget::ActionEvent e;item->onAction(e);
+    overlay->parent->removeChild(overlay);delete overlay;
+    require(count(kind)==before+(operation==0?1:operation==2?-1:0),"Scoped action changes only the chosen kind's count");
+    require(otherExposures()==others,"Module actions never alter another member's exposures");
+    unchanged();
+  }
   owner->exposeParameter(portOnlyId, 0);
   owner->exposeParameter(portOnlyId, 2);
   owner->saveGroup();auto* data=m->dataToJson();

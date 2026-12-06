@@ -3,9 +3,11 @@
 std::vector<PackedPanelBlock*> memberFrames;
 struct GroupedSection {
   Rect hit, block;
+  int64_t memberId;
 };
 std::array<std::vector<GroupedSection>, 3> groupedSections;
 Rect hoveredGroupRegion;
+int64_t hoveredGroupMember = -1;
 struct PanelModuleGroup {
   int64_t id;
   std::vector<widget::Widget*> params, inputs, outputs;
@@ -104,7 +106,9 @@ void layoutGroupedControls(
   }
   finishFrames();
   // Measure the area laid out by finishFrames without drawing a backing.
-  Rect body = frameContent(frame);
+  // Each member block owns its border and content inset. Do not inset the
+  // entire group a second time inside the hidden backing frame.
+  Rect body = frame->box;
   frame->visible = false;
   auto cells = moduleGroupLayout(counts, body.size.x, body.size.y);
   if (!groupPortsByModule) {
@@ -144,7 +148,8 @@ void layoutGroupedControls(
     Rect paramArea(inner.pos, Vec(inner.size.x, inner.size.y - portHeight));
     Rect paramHit(block->box.pos, Vec(block->box.size.x, paramArea.getBottom() -
                                                              block->box.pos.y));
-    groupedSections[0].push_back({paramHit, block->box});
+    groupedSections[0].push_back(
+        {groupPortsByModule ? block->box : paramHit, block->box, g.id});
     if (!g.params.empty())
       layoutMappedParameters(g.params, names, paramArea.pos.y,
                              paramArea.getBottom(), &paramArea);
@@ -165,7 +170,7 @@ void layoutGroupedControls(
                        Vec(fit.jack.w, fit.jack.h));
       face->visible = controls->visible;
       bool output = j >= int(g.inputs.size());
-      groupedSections[output ? 2 : 1].push_back({cell, block->box});
+      groupedSections[output ? 2 : 1].push_back({cell, block->box, g.id});
       auto label = names.find(face);
       if (label != names.end() && fit.label.h > 0)
         controlLabels.push_back(

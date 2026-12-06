@@ -87,12 +87,9 @@ jobs:
       - name: Mark workspace safe for git
         run: git config --global --add safe.directory $GITHUB_WORKSPACE
 
-      - name: Append git sha to version
-        if: "! startsWith(github.ref, 'refs/tags/v')"
-        run: |
-          gitrev=`git rev-parse --short HEAD`
-          pluginversion=`jq -r '.version' plugin.json`
-          cat <<< `jq --arg VERSION "$pluginversion-$gitrev" '.version=$VERSION' plugin.json` > plugin.json
+      - name: Set build version
+        id: version
+        uses: ./.github/actions/build-version
 
       - name: Build plugin
         run: |
@@ -104,7 +101,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: ${{ env.rack-plugin-toolchain-dir }}/plugin-build
-          name: ${{ matrix.platform }}
+          name: ${{ steps.version.outputs.artifact-prefix }}-${{ matrix.platform }}
 
   build-mac:
     name: mac-${{ matrix.arch }}
@@ -123,12 +120,9 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Append git sha to version
-        if: "! startsWith(github.ref, 'refs/tags/v')"
-        run: |
-          gitrev=`git rev-parse --short HEAD`
-          pluginversion=`jq -r '.version' plugin.json`
-          cat <<< `jq --arg VERSION "$pluginversion-$gitrev" '.version=$VERSION' plugin.json` > plugin.json
+      - name: Set build version
+        id: version
+        uses: ./.github/actions/build-version
 
       - name: Get Mac SDK
         run: |
@@ -149,7 +143,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: dist/*.vcvplugin
-          name: mac-${{ matrix.arch }}
+          name: ${{ steps.version.outputs.artifact-prefix }}-mac-${{ matrix.arch }}
 
   mac-universal:
     name: mac-universal
@@ -162,16 +156,20 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Set build version
+        id: version
+        uses: ./.github/actions/build-version
+
       - name: Download mac-x64
         uses: actions/download-artifact@v8
         with:
-          name: mac-x64
+          name: ${{ steps.version.outputs.artifact-prefix }}-mac-x64
           path: mac-x64
 
       - name: Download mac-arm64
         uses: actions/download-artifact@v8
         with:
-          name: mac-arm64
+          name: ${{ steps.version.outputs.artifact-prefix }}-mac-arm64
           path: mac-arm64
 
       - name: Create universal plugin
@@ -197,7 +195,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: "*.vcvplugin"
-          name: mac-universal
+          name: ${{ steps.version.outputs.artifact-prefix }}-mac-universal
 
   validate-packaged-assets:
     name: Validate packaged assets
@@ -229,6 +227,10 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Set build version
+        id: version
+        uses: ./.github/actions/build-version
+
       - name: Check plugin version matches tag
         run: |
           pluginversion=`jq -r '.version' plugin.json`
@@ -239,17 +241,17 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: lin-x64
+          name: ${{ steps.version.outputs.artifact-prefix }}-lin-x64
           path: _artifacts
 
       - uses: actions/download-artifact@v8
         with:
-          name: win-x64
+          name: ${{ steps.version.outputs.artifact-prefix }}-win-x64
           path: _artifacts
 
       - uses: actions/download-artifact@v8
         with:
-          name: mac-universal
+          name: ${{ steps.version.outputs.artifact-prefix }}-mac-universal
           path: _artifacts
 
       - name: Create Release

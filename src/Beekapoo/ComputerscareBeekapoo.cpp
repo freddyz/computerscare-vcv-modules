@@ -1782,14 +1782,18 @@ struct Beekapoo : app::ModuleWidget {
     std::vector<app::ParamWidget*> parameters;
     std::vector<app::PortWidget*> inputs, outputs;
   };
-  SectionCandidates sectionCandidates(bool allParameters = false);
+  SectionCandidates sectionCandidates(bool allParameters = false,
+                                      int64_t memberId = -1);
   bool sectionPortProtected(const Port& p);
-  bool addExposedControl(int kind);
-  bool rerollExposedControls(int kind);
-  bool removeExposedControl(int kind);
-  bool foldSelfPatchedInput(history::ComplexAction* parent = nullptr);
+  bool addExposedControl(int kind, int64_t memberId = -1);
+  bool rerollExposedControls(int kind, int64_t memberId = -1);
+  bool removeExposedControl(int kind, int64_t memberId = -1);
+  bool foldSelfPatchedInput(history::ComplexAction* parent = nullptr,
+                            int64_t memberId = -1);
   bool changeExposedControls(int kind, bool reroll,
-                             history::ComplexAction* parent = nullptr);
+                             history::ComplexAction* parent = nullptr,
+                             int64_t memberId = -1);
+  void sectionControlAction(int kind, int operation);
   void compactSubpatch();
   void updateSectionAddButtons(Vec mouse);
   phlooper::WarpedBlock* frame = nullptr;
@@ -2177,18 +2181,17 @@ struct Beekapoo : app::ModuleWidget {
         button->configure(16, 16, 1.1f, .8f, .8f, 770 + kind * 3 + operation);
         button->icon = operation == 0 ? 6 : operation == 1 ? 1 : 10;
         button->visible = false;
-        button->help = [singular, operation] {
+        button->help = [this, singular, operation] {
+          if (arrangeByModule && groupPortsByModule)
+            return std::string(operation == 0   ? "Expose"
+                               : operation == 1 ? "Re-roll"
+                                                : "Remove");
           if (operation == 0) return "Expose another " + singular;
           return operation == 1 ? "Re-roll exposed " + singular + "s"
                                 : "Remove one exposed " + singular;
         };
         button->action = [this, kind, operation] {
-          if (operation == 0)
-            addExposedControl(kind);
-          else if (operation == 1)
-            rerollExposedControls(kind);
-          else
-            removeExposedControl(kind);
+          sectionControlAction(kind, operation);
         };
         button->pressed = [button] {
           return APP->event->getDraggedWidget() == button;
@@ -2580,7 +2583,7 @@ struct Beekapoo : app::ModuleWidget {
     const float menuWidth = width < 75 ? 14.f : 18.f;
     const float digits = std::to_string(members).size();
     float editWidth =
-        (result.text ? 46.f : 14.f) + (result.text ? 5.f : 7.f) * digits;
+        (result.text ? 46.f : 18.f) + (result.text ? 5.f : 8.f) * digits;
     editWidth = std::min(editWidth, available - menuWidth - gap);
     const float ejectWidth = result.text ? 47.f : 18.f;
     const float saveWidth = result.text ? 40.f : 18.f;
@@ -2679,17 +2682,18 @@ struct Beekapoo : app::ModuleWidget {
       if (!button->visible) button->clearTooltip();
       button->icon = icons[i];
       button->iconAndText = i == 0 || plan.text;
-      button->textSize =
-          plan.text
-              ? 10
-              : std::min(13.f,
-                         (plan.buttons[i].size.x - 12) /
-                             (.58f * std::max(size_t(1),
-                                              std::to_string(
-                                                  module ? members.size()
-                                                         : browserMemberCount)
-                                                  .size())));
-      button->iconTextInset = plan.text ? 17 : 11;
+      // At the narrowest widths reserve the face for the count instead of
+      // squeezing the digits between the eye and the perspective border.
+      int digits =
+          std::to_string(module ? members.size() : browserMemberCount).size();
+      if (i == 0 && !plan.text &&
+          plan.buttons[i].size.x < 17.f + 8.f * digits) {
+        button->icon = -1;
+        button->iconAndText = false;
+        button->textInset = 2;
+      }
+      button->textSize = plan.text ? 10 : 13;
+      button->iconTextInset = plan.text ? 17 : 13;
       button->faceColor = nvgRGB(214, 214, 214);
       button->textColor = nvgRGB(45, 45, 45);
       button->upDepth = 1.1f;
@@ -3206,6 +3210,7 @@ struct Beekapoo : app::ModuleWidget {
     for (auto* block : memberFrames) block->visible = false;
     for (auto& regions : groupedSections) regions.clear();
     hoveredGroupRegion = Rect();
+    hoveredGroupMember = -1;
     refreshAppearance();
     // Editing reveals the originals without blanking the owner's live panel.
     editPreview = bool(editSession);

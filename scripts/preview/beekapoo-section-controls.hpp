@@ -36,20 +36,23 @@ void testBeekSectionControls(const std::string& output, float scale, Add add, Re
   }
   owner->expose(locked, locked->getInput(0));
   owner->expose(locked, locked->getOutput(0));
-  owner->requestedWidth = 180;
-  owner->layoutControls();
-  owner->updateSectionAddButtons(owner->inputFrame->box.getCenter());
-  std::array<float,3> anchored{{owner->sectionRemoveButtons[1]->box.pos.x,
-      owner->sectionRerollButtons[1]->box.pos.x,owner->sectionAddButtons[1]->box.pos.x}};
-  require(anchored[0] == std::max(5.f, owner->inputFrame->box.pos.x + 2.f),
-      "Input actions must be anchored to the left edge");
-  require(owner->addExposedControl(1), "Input anchor check needs another available input");
-  owner->layoutControls();
-  owner->updateSectionAddButtons(owner->inputFrame->box.getCenter());
-  require(anchored == std::array<float,3>{{owner->sectionRemoveButtons[1]->box.pos.x,
-      owner->sectionRerollButtons[1]->box.pos.x,owner->sectionAddButtons[1]->box.pos.x}},
-      "Adding an input must not move the action strip horizontally");
-  APP->history->undo(); owner->step();
+  bool sawBeside=false,sawStacked=false;
+  for(float width:{90.f,180.f,360.f}) {
+    owner->requestedWidth=width;owner->layoutControls();
+    owner->updateSectionAddButtons(Vec(-1,-1));
+    owner->updateSectionAddButtons(owner->inputFrame->box.getCenter());
+    bool beside=std::abs(owner->inputFrame->box.pos.y-owner->outputFrame->box.pos.y)<1;
+    auto* first=owner->sectionRemoveButtons[1];auto* last=owner->sectionAddButtons[1];
+    if(beside) {
+      sawBeside=true;
+      require(first->box.pos.x==std::max(5.f,owner->inputFrame->box.pos.x+2.f),"Adjacent input actions anchor left");
+    } else {
+      sawStacked=true;
+      require(last->box.getRight()>owner->box.size.x-8,"Stacked input actions anchor right");
+    }
+  }
+  require(sawBeside&&sawStacked,"Alignment test covers both input layouts");
+  owner->requestedWidth=180;owner->layoutControls();
   owner->randomLocks.insert({child->module->id, 0});
   owner->randomLocks.insert({other->module->id, 7}); // hidden locked parameter
   owner->randomLocks.insert({locked->module->id, -1});

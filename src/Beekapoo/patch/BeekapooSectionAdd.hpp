@@ -42,6 +42,7 @@ void Beekapoo::updateSectionAddButtons(Vec mouse) {
           if (section.hit.contains(mouse)) {
             active = kind;
             hoveredGroupRegion = areas[kind] = section.block;
+            hoveredGroupMember = section.memberId;
             break;
           }
       } else if (blocks[kind]->visible && areas[kind].contains(mouse))
@@ -58,8 +59,11 @@ void Beekapoo::updateSectionAddButtons(Vec mouse) {
                 : std::min(box.size.x - 5.f, area.getRight() + size * .3f);
     Vec origin(std::max(5.f, right - size * 3 - 2),
                area.pos.y - size * (inGroup ? .8f : .4f));
-    // Inputs grow toward the right; keep their action strip at the left edge.
-    if (kind == 1) origin.x = std::max(5.f, area.pos.x + 2.f);
+    // Only adjacent input/output blocks anchor inputs to the left.
+    bool beside = inputFrame->visible && outputFrame->visible &&
+                  std::abs(inputFrame->box.pos.y - outputFrame->box.pos.y) < 1;
+    if (kind == 1 && !inGroup && beside)
+      origin.x = std::max(5.f, area.pos.x + 2.f);
     std::array<ActionButton*, 3> buttons{{sectionRemoveButtons[kind],
                                           sectionRerollButtons[kind],
                                           sectionAddButtons[kind]}};
@@ -78,9 +82,11 @@ void Beekapoo::updateSectionAddButtons(Vec mouse) {
       if (!button->visible) button->clearTooltip();
     }
 }
-Beekapoo::SectionCandidates Beekapoo::sectionCandidates(bool allParameters) {
+Beekapoo::SectionCandidates Beekapoo::sectionCandidates(bool allParameters,
+                                                        int64_t memberId) {
   SectionCandidates choices;
   for (const auto& member : members) {
+    if (memberId >= 0 && member.id != memberId) continue;
     auto* w = find(member.id);
     if (!w || randomLocked(member.id, -1)) continue;
     auto inputConnected = [&](int id) {
@@ -138,14 +144,14 @@ Beekapoo::SectionCandidates Beekapoo::sectionCandidates(bool allParameters) {
   }
   return choices;
 }
-bool Beekapoo::addExposedControl(int kind) {
+bool Beekapoo::addExposedControl(int kind, int64_t memberId) {
   if (!module || members.empty() || kind < 0 || kind > 2) return false;
   ScopedSubviewRack mainScope(homeRack);
-  auto choices = sectionCandidates();
+  auto choices = sectionCandidates(false, memberId);
   // Prefer controls relevant to the current wiring, but manual + must not
   // stop at the generator's curated list. Exposing a control does not fire it.
   if (kind == 0 && choices.parameters.empty())
-    choices = sectionCandidates(true);
+    choices = sectionCandidates(true, memberId);
   if ((kind == 0 && choices.parameters.empty()) ||
       (kind == 1 && choices.inputs.empty()) ||
       (kind == 2 && choices.outputs.empty())) {
@@ -191,19 +197,23 @@ bool Beekapoo::sectionPortProtected(const Port& p) {
   }
   return false;
 }
-bool Beekapoo::rerollExposedControls(int kind) {
-  return changeExposedControls(kind, true);
+bool Beekapoo::rerollExposedControls(int kind, int64_t memberId) {
+  return changeExposedControls(kind, true, nullptr, memberId);
 }
-bool Beekapoo::removeExposedControl(int kind) {
-  return changeExposedControls(kind, false);
+bool Beekapoo::removeExposedControl(int kind, int64_t memberId) {
+  return changeExposedControls(kind, false, nullptr, memberId);
 }
-bool Beekapoo::foldSelfPatchedInput(history::ComplexAction* parent) {
+bool Beekapoo::foldSelfPatchedInput(history::ComplexAction* parent,
+                                    int64_t memberId) {
   std::vector<size_t> candidates;
   for (size_t i = 0; i < ports.size(); ++i) {
     const auto& p = ports[i];
-    if (!p.input || randomLocked(p.id, -1)) continue;
+    if (!p.input || (memberId >= 0 && p.id != memberId) ||
+        randomLocked(p.id, -1))
+      continue;
     bool locked = false;
-    for (const auto& to : p.shared.extra) locked |= randomLocked(to.id, -1);
+    for (const auto& to : p.shared.extra)
+      locked |= randomLocked(to.id, -1) || (memberId >= 0 && to.id != memberId);
     if (locked) continue;
     auto* target = originalPort(p);
     if (!target || (p.shared.key < 0 && boundaryPort(target))) continue;
@@ -272,27 +282,36 @@ bool Beekapoo::foldSelfPatchedInput(history::ComplexAction* parent) {
   return true;
 }
 bool Beekapoo::changeExposedControls(int kind, bool reroll,
-                                     history::ComplexAction* parent) {
+                                     history::ComplexAction* parent,
+                                     int64_t memberId) {
   if (!module || members.empty() || kind < 0 || kind > 2) return false;
   ScopedSubviewRack mainScope(homeRack);
   std::vector<std::pair<int64_t, int>> removable;
   if (kind == 0) {
     for (const auto& p : parameters)
-      if (!randomLocked(p.id, p.paramId))
+      if ((memberId < 0 || p.id == memberId) && !randomLocked(p.id, p.paramId))
         removable.emplace_back(p.id, p.paramId);
   } else {
     for (const auto& p : ports)
-      if (p.input == (kind == 1) && !sectionPortProtected(p))
+      if (p.input == (kind == 1) &&
+          (memberId < 0 || (p.id == memberId &&
+                            std::all_of(
+                                p.shared.extra.begin(), p.shared.extra.end(),
+                                [memberId](const InputDestination& to) {
+                                  return to.id == memberId;
+                                }))) &&
+          !sectionPortProtected(p))
         removable.emplace_back(p.id, p.portId);
   }
   if (removable.empty()) {
-    if (kind == 1 && !reroll) return foldSelfPatchedInput(parent);
+    if (kind == 1 && !reroll) return foldSelfPatchedInput(parent, memberId);
     status = "No unlocked controls to change in this section";
     return false;
   }
   std::mt19937 rng(random::u32());
   std::shuffle(removable.begin(), removable.end(), rng);
-  auto choices = reroll ? sectionCandidates() : SectionCandidates{};
+  auto choices =
+      reroll ? sectionCandidates(false, memberId) : SectionCandidates{};
   auto& portChoices = kind == 1 ? choices.inputs : choices.outputs;
   size_t count =
       reroll ? std::min(removable.size(), kind == 0 ? choices.parameters.size()
@@ -359,4 +378,33 @@ void Beekapoo::compactSubpatch() {
   else
     APP->history->push(batch);
   status = std::to_string(before - ports.size()) + " exposed ports removed";
+}
+
+void Beekapoo::sectionControlAction(int kind, int operation) {
+  auto act = [this, operation](int targetKind, int64_t memberId) {
+    if (operation == 0)
+      addExposedControl(targetKind, memberId);
+    else if (operation == 1)
+      rerollExposedControls(targetKind, memberId);
+    else
+      removeExposedControl(targetKind, memberId);
+  };
+  if (!arrangeByModule || !groupPortsByModule) {
+    act(kind, -1);
+    return;
+  }
+  const auto memberId = hoveredGroupMember;
+  if (memberId < 0) return;
+  auto* menu = createMenu();
+  WeakPtr<Beekapoo> owner = this;
+  for (int targetKind = 0; targetKind < 3; ++targetKind)
+    menu->addChild(
+        createMenuItem(targetKind == 0   ? "Parameter"
+                       : targetKind == 1 ? "Input"
+                                         : "Output",
+                       "", [owner, act, targetKind, memberId] {
+                         if (owner && owner->find(memberId) &&
+                             owner->contains(owner->find(memberId)->module))
+                           act(targetKind, memberId);
+                       }));
 }
