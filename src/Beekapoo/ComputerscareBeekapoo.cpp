@@ -44,6 +44,7 @@
 #include "Computerscare.hpp"
 #include "ComputerscareResizableHandle.hpp"
 #include "DevWatcherToolbar.hpp"
+#include "ModuleHistory.hpp"
 #include "Phlooper/Block.hpp"
 #include "Phlooper/Dropdown.hpp"
 
@@ -721,7 +722,7 @@ struct CableMutation {
   ~CableMutation() { finish(); }
 };
 void reconcileBeekCables();
-struct GroupHistory : history::ModuleChange {
+struct GroupHistory : computerscare::ModuleChange {
   RackLayoutSnapshot before, after;
   int64_t revealOnRedo = -1;
   void apply(bool forward);
@@ -1598,6 +1599,10 @@ struct Beekapoo : app::ModuleWidget {
     for (auto* block : memberFrames) block->faceColor = frame->faceColor;
     inputFrame->faceColor = dark ? nvgRGB(55, 55, 55) : nvgRGB(204, 204, 204);
     outputFrame->faceColor = dark ? nvgRGB(25, 25, 25) : nvgRGB(116, 116, 116);
+    for (auto* block : memberInputFrames)
+      block->faceColor = inputFrame->faceColor;
+    for (auto* block : memberOutputFrames)
+      block->faceColor = outputFrame->faceColor;
     for (auto* svg : {&titleArtwork, &logoArtwork}) {
       auto path = asset::plugin(pluginInstance,
                                 svg == &titleArtwork
@@ -3207,7 +3212,9 @@ struct Beekapoo : app::ModuleWidget {
   }
   void layoutControls() {
     presentationReady = inputTopologyReady = false;
-    for (auto* block : memberFrames) block->visible = false;
+    for (auto* frames :
+         {&memberFrames, &memberInputFrames, &memberOutputFrames})
+      for (auto* block : *frames) block->visible = false;
     for (auto& regions : groupedSections) regions.clear();
     hoveredGroupRegion = Rect();
     hoveredGroupMember = -1;
@@ -4225,7 +4232,7 @@ struct Beekapoo : app::ModuleWidget {
           } else
             APP->engine->resetModule(w->module);
           if (batch) {
-            auto* action = new history::ModuleChange;
+            auto* action = new computerscare::ModuleChange;
             action->moduleId = member.id;
             action->oldModuleJ = before;
             action->newModuleJ = APP->engine->moduleToJson(w->module);

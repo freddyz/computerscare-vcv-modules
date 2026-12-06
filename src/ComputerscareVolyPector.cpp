@@ -1,5 +1,6 @@
 #include "Computerscare.hpp"
 #include "ComputerscarePolyModule.hpp"
+#include "ModuleHistory.hpp"
 #include "VolyPectorKeyboard.hpp"
 #include "VolyPectorRandomization.hpp"
 
@@ -1994,7 +1995,7 @@ struct VolyPectorActionButton : ComputerscareBlankButton {
     if (!module) {
       return;
     }
-    auto* change = new history::ModuleChange;
+    auto* change = new computerscare::ModuleChange;
     change->name = initialize ? "initialize Voly Pector values"
                    : wiggle   ? "wiggle Voly Pector values"
                               : "randomize Voly Pector values";
@@ -2318,7 +2319,7 @@ struct ComputerscareVolyPectorWidget : ModuleWidget {
     if (m && (plainAction || modifiedWiggle) &&
         !dynamic_cast<ui::TextField*>(APP->event->getSelectedWidget())) {
       if (e.action == GLFW_PRESS) {
-        auto* change = new history::ModuleChange;
+        auto* change = new computerscare::ModuleChange;
         change->name = e.key == GLFW_KEY_Z ? "randomize Voly Pector view"
                                            : "wiggle Voly Pector view";
         change->moduleId = m->id;

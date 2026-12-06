@@ -1,6 +1,57 @@
 #pragma once
 template<class Add, class Require>
+void renderBeekGroupedOutputs(const std::string& output,float scale,Add add,Require require) {
+  auto* rack=APP->scene->rack;
+  const char* slugs[]={"VCO","VCF","Delay","LFO","VCA-1","Mixer"};
+  const char* titles[]={"Tin fern","Moss kettle","Bramble spool","Felt orchard","Copper rook"};
+  const int counts[]={1,2,3,4,6};
+  const float widths[]={90,165,240,300,420};
+  for(int example=0;example<5;++example) {
+    rack->clear();APP->history->clear();
+    std::vector<app::ModuleWidget*> sources;
+    for(int i=0;i<counts[example];++i) {
+      auto* model=plugin::getModel("Fundamental",slugs[i]);
+      require(model,"Grouped output examples need Fundamental modules");
+      sources.push_back(add(model,Vec(i*180,0)));
+    }
+    auto* panel=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(1500,0)));
+    rack->deselectAll();for(auto* w:sources)rack->select(w,true);panel->collapse();
+    while(!panel->parameters.empty()){auto p=panel->parameters.back();panel->controls->removeChild(p.knob);delete p.knob;panel->parameters.pop_back();}
+    while(!panel->ports.empty()){auto& p=panel->ports.back();panel->detachInput(p);panel->controls->removeChild(p.face);delete p.face;panel->ports.pop_back();}
+    for(int i=0;i<counts[example];++i) {
+      auto* w=sources[i];
+      for(int id=0;id<std::min(2+i%2,int(w->module->params.size()));++id)panel->exposeParameter(w->module->id,i==0?(id==0?2:5):i==1?id+1:id);
+      auto ins=w->getInputs();auto outs=w->getOutputs();
+      require(!ins.empty()&&!outs.empty(),"Gallery modules must have visible input/output jacks");
+      for(int id=0;id<std::min(1+(i+example)%2,int(ins.size()));++id)panel->expose(w,ins[id]);
+      for(int id=0;id<std::min(1+(i+example)%3,int(outs.size()));++id)panel->expose(w,outs[id]);
+    }
+    auto* state=panel->getModule<beekapoo::Module>();
+    state->setPatchName(titles[example],true);state->panelTheme.store(example%2+1);
+    panel->arrangeByModule=true;panel->groupPortsByModule=true;panel->requestedWidth=widths[example];panel->layoutControls();
+    for(size_t i=0;i<sources.size();++i) {
+      require(panel->memberFrames[i]->visible&&!panel->memberInputFrames[i]->visible&&panel->memberOutputFrames[i]->visible,"Gallery shows module backgrounds and output faces only");
+    }
+    auto* parent=panel->parent;auto pos=panel->box.pos;parent->removeChild(panel);panel->box.pos=Vec();
+    capture(panel,output+"/grouped-outputs-"+std::to_string(counts[example])+".png",scale,false);
+    panel->box.pos=pos;parent->addChild(panel);
+  }
+  rack->clear();APP->history->clear();
+}
+
+template<class Add, class Require>
 void testBeekPanelGroups(const std::string& output,float scale,Add add,Require require,plugin::Model* model) {
+  for(float width:{36.f,60.f,72.f,90.f,150.f,240.f})
+    for(int inputs=0;inputs<=8;++inputs)for(int outputs=0;outputs<=8;++outputs) {
+      auto plan=beekapoo::modulePortLayout(inputs,outputs,width);
+      float area=plan.input.width*plan.input.height+plan.output.width*plan.output.height;
+      require(std::abs(area-width*plan.height)<.1f,"Input/output layout regions tile the full port area");
+      for(auto r:{plan.input,plan.output})
+        require(r.x>=0&&r.y>=0&&r.x+r.width<=width+.01f&&r.y+r.height<=plan.height+.01f,"Port faces remain inside their module region");
+      float overlapX=std::min(plan.input.x+plan.input.width,plan.output.x+plan.output.width)-std::max(plan.input.x,plan.output.x);
+      float overlapY=std::min(plan.input.y+plan.input.height,plan.output.y+plan.output.height)-std::max(plan.input.y,plan.output.y);
+      require(overlapX<=.01f||overlapY<=.01f,"Input/output face allocations do not overlap");
+    }
   auto* rack=APP->scene->rack;
   std::vector<app::ModuleWidget*> voices;
   for(int i=0;i<3;++i)voices.push_back(add(model,Vec(i*100,0)));
@@ -55,6 +106,11 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
     owner->layoutControls();unchanged();
     int shown=0;for(auto* b:owner->memberFrames)shown+=b->visible;
     require(shown==3,"Every represented module gets a separate block");
+    auto drawIndex=[&](widget::Widget* w){return std::distance(owner->children.begin(),std::find(owner->children.begin(),owner->children.end(),w));};
+    for(auto* b:owner->memberFrames)if(b->visible) {
+      require(drawIndex(b)<drawIndex(owner->inputFrame)&&drawIndex(b)<drawIndex(owner->outputFrame),"Shared input/output perspective faces draw after module parameter backgrounds");
+      require(drawIndex(b)<drawIndex(owner->controls),"Controls draw above their module backgrounds");
+    }
     require(!owner->frame->visible,"Grouped blocks must have no backing frame");
     float right=0;for(auto* b:owner->memberFrames)if(b->visible)right=std::max(right,b->box.getRight());
     require(std::abs(right-owner->box.size.x)<.01f,"Grouped blocks reach the panel right edge without a second content inset");
@@ -65,7 +121,31 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
         inside|=b->box.contains(p.knob->box.pos)&&b->box.contains(p.knob->box.getBottomRight());
       require(inside,"Grouped parameters stay within module blocks");occupied.push_back(p.knob->box);
     }
-    for(auto& p:owner->ports) {require(p.face->visible,"Every grouped jack remains visible");occupied.push_back(p.face->box);}
+    for(auto& p:owner->ports) {
+      require(p.face->visible,"Every grouped jack remains visible");occupied.push_back(p.face->box);
+      if(mode==2) {
+        size_t index=0;while(index<owner->groupedSections[0].size()&&owner->groupedSections[0][index].memberId!=p.id)++index;
+        require(index<owner->groupedSections[0].size(),"Grouped port has a member region");
+        auto* b=(p.input?owner->memberInputFrames:owner->memberOutputFrames)[index];
+        require(b->visible==!p.input&&b->box.contains(p.face->box.pos)&&b->box.contains(p.face->box.getBottomRight()),"Each grouped jack stays inside its layout region; only outputs have a face");
+      }
+    }
+    for(int theme:{1,2}) {
+      m->panelTheme.store(theme);owner->applyTheme();
+      for(size_t i=0;i<owner->memberFrames.size();++i) {
+        auto* in=owner->memberInputFrames[i];auto* out=owner->memberOutputFrames[i];
+        require(!in->visible&&out->visible==(mode==2),"Only outputs draw a separate face in all-by-module");
+        if(mode==2) {
+          require(in->faceColor.r==owner->inputFrame->faceColor.r&&out->faceColor.r==owner->outputFrame->faceColor.r,("Grouped jack backgrounds match the normal input/output theme: mode="+std::to_string(mode)+" width="+std::to_string(width)+" theme="+std::to_string(theme)+" input="+std::to_string(in->faceColor.r)+" expected="+std::to_string(owner->inputFrame->faceColor.r)+" output="+std::to_string(out->faceColor.r)+" expected="+std::to_string(owner->outputFrame->faceColor.r)).c_str());
+          auto body=owner->memberFrames[i]->box;
+          auto contained=[&](Rect r){return r.pos.x>=body.pos.x-.01f&&r.pos.y>=body.pos.y-.01f&&r.getRight()<=body.getRight()+.01f&&r.getBottom()<=body.getBottom()+.01f;};
+          require(contained(in->box)&&contained(out->box),"Module background extends behind both input and output regions");
+          auto base=std::find(owner->children.begin(),owner->children.end(),owner->memberFrames[i]);
+          auto face=std::find(owner->children.begin(),owner->children.end(),out);
+          require(std::distance(owner->children.begin(),base)<std::distance(owner->children.begin(),face),"Output face draws above the module background");
+        }
+      }
+    }
     for(size_t i=0;i<occupied.size();++i)for(size_t j=i+1;j<occupied.size();++j)
       require(!occupied[i].intersects(occupied[j]),"Grouped controls never overlap");
     if(width==150||width==240) {
@@ -89,7 +169,7 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   }
   owner->requestedWidth = 150;
   owner->layoutControls();
-  const Rect block = owner->memberFrames.back()->box;
+  const Rect block = owner->groupedSections[0].back().block;
   require(block.pos.y > owner->memberFrames.front()->box.pos.y,
           "The port-only module must occupy the second row");
   auto checkAction = [&](int kind, Vec point) {
@@ -186,7 +266,8 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   APP->history->redo();owner->step();
   require(owner->randomLocked(first.id,first.paramId),"Redo restores front-panel lock changes");
   owner->arrangeByModule=false;owner->layoutControls();
-  for(auto* b:owner->memberFrames)require(!b->visible,"Switching back hides module blocks");
+  for(auto* frames:{&owner->memberFrames,&owner->memberInputFrames,&owner->memberOutputFrames})
+    for(auto* b:*frames)require(!b->visible,"Switching back hides all module faces");
   rack->clear();APP->history->clear();
   std::puts("Beek front locks and module blocks: native clicks, module-lock exceptions, source-state preservation, dense sizing, reload passed");
 }

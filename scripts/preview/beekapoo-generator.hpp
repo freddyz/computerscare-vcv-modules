@@ -148,6 +148,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     std::puts("Repeated import of the reported Beek preset passed");
     return;
   }
+  if(std::getenv("BEEKAPOO_GROUPED_OUTPUTS")){renderBeekGroupedOutputs(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_FEEDBACK")){testBeekFeedback(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_HEADER_TITLE")){testBeekHeaderTitle(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_EDIT_PANEL")){testBeekPlacement(output,scale,add,require);return;}
@@ -579,6 +580,14 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
       if(mode==2){panel->toggleParameterLock(sources[0]->module->id,2);panel->toggleParameterLock(sources[2]->module->id,3);}
       auto* parent=panel->parent;auto pos=panel->box.pos;parent->removeChild(panel);panel->box.pos=Vec();
       capture(panel,output+"/fundamental-module-groups-"+std::to_string(mode)+".png",scale,false);
+      panel->box.pos=pos;parent->addChild(panel);
+    }
+    panel->setFrontLockMode(false);
+    panel->groupPortsByModule=true;
+    for(int theme:{1,2}) {
+      panel->requestedWidth=theme==1?330:135;state->panelTheme.store(theme);panel->layoutControls();
+      auto* parent=panel->parent;auto pos=panel->box.pos;parent->removeChild(panel);panel->box.pos=Vec();
+      capture(panel,output+(theme==1?"/grouped-ports-light.png":"/grouped-ports-dark.png"),scale,false);
       panel->box.pos=pos;parent->addChild(panel);
     }
   }

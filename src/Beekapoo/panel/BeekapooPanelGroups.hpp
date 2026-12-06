@@ -1,6 +1,7 @@
 // Included inside Beekapoo. These are presentation blocks only: original
 // controls, module IDs, parameter quantities and cable endpoints stay intact.
-std::vector<PackedPanelBlock*> memberFrames;
+std::vector<PackedPanelBlock*> memberFrames, memberInputFrames,
+    memberOutputFrames;
 struct GroupedSection {
   Rect hit, block;
   int64_t memberId;
@@ -116,69 +117,73 @@ void layoutGroupedControls(
     layoutPortControls(outputs, outputFrame, portPlan.outputColumns, true,
                        names);
   }
-  while (memberFrames.size() < groups.size()) {
-    auto* block = new PackedPanelBlock;
-    block->configure(Rect(), 2, 1, 811, nvgRGB(204, 204, 204));
-    addChildBelow(block, controls);
-    memberFrames.push_back(block);
-  }
+  for (auto* frames : {&memberFrames, &memberInputFrames, &memberOutputFrames})
+    while (frames->size() < groups.size()) {
+      auto* block = new PackedPanelBlock;
+      block->configure(Rect(), 2, 1, 811, nvgRGB(204, 204, 204));
+      block->visible = false;
+      // Parameter/module backgrounds go behind both the shared jack sections
+      // and per-module output faces, even when more groups are added later.
+      addChildBelow(block, frames == &memberFrames
+                               ? static_cast<widget::Widget*>(inputFrame)
+                               : controls);
+      frames->push_back(block);
+    }
   for (size_t i = 0; i < groups.size() && i < cells.size(); ++i) {
     auto& g = groups[i];
     auto c = cells[i];
+    Rect region(body.pos + Vec(c.x, c.y), Vec(c.width, c.height));
+    auto portLayout =
+        modulePortLayout(g.inputs.size(), g.outputs.size(), c.width);
+    float portBudget =
+        std::max(0.f, c.height - (g.params.empty() ? 20.f : 50.f));
+    for (float rowHeight : {32.f, 24.f, 20.f}) {
+      if (portLayout.height <= portBudget) break;
+      portLayout = modulePortLayout(g.inputs.size(), g.outputs.size(), c.width,
+                                    rowHeight);
+    }
+    float portHeight = portLayout.height;
+    // With no parameters, let the jack faces fill everything below the title.
+    if (g.params.empty() && portHeight > 0) portHeight = portBudget;
     auto* block = memberFrames[i];
-    block->box = Rect(body.pos + Vec(c.x, c.y), Vec(c.width, c.height));
+    block->box = region;
     block->visible = controls->visible;
     stylePackedBlock(block, unsigned(i) + 20, true);
     block->faceColor = frame->faceColor;
     Rect inner = frameContent(block);
+    inner.size.y = std::max(0.f, inner.size.y - portHeight);
     float titleHeight = std::min(12.f, inner.size.y * .13f);
+    if (g.params.empty()) titleHeight = inner.size.y;
     controlLabels.push_back({Vec(inner.getCenter().x, inner.pos.y),
                              inner.size.x, memberName(g.id), false,
                              NVG_ALIGN_CENTER, 10, titleHeight, true});
     controlLabels.back().abbreviation = memberName(g.id, true);
     inner.pos.y += titleHeight + 2;
-    inner.size.y -= titleHeight + 2;
-    int portCount = g.inputs.size() + g.outputs.size();
-    int cols = std::max(1, int(inner.size.x / 20));
-    int rows = (portCount + cols - 1) / cols;
-    float portHeight =
-        rows ? std::min(inner.size.y - (g.params.empty() ? 0 : 26), rows * 32.f)
-             : 0;
-    portHeight = std::max(rows * 16.f, portHeight);
-    Rect paramArea(inner.pos, Vec(inner.size.x, inner.size.y - portHeight));
-    Rect paramHit(block->box.pos, Vec(block->box.size.x, paramArea.getBottom() -
-                                                             block->box.pos.y));
-    groupedSections[0].push_back(
-        {groupPortsByModule ? block->box : paramHit, block->box, g.id});
+    inner.size.y = std::max(0.f, inner.size.y - titleHeight - 2);
+    groupedSections[0].push_back({region, region, g.id});
     if (!g.params.empty())
-      layoutMappedParameters(g.params, names, paramArea.pos.y,
-                             paramArea.getBottom(), &paramArea);
-    // Inputs precede outputs in each block; captions retain their direction.
-    std::vector<widget::Widget*> jacks = g.inputs;
-    jacks.insert(jacks.end(), g.outputs.begin(), g.outputs.end());
-    for (int j = 0; j < portCount; ++j) {
-      int row = j / cols, col = j % cols;
-      int inRow = std::min(cols, portCount - row * cols);
-      float cellW = inner.size.x / inRow, cellH = portHeight / rows;
-      Rect cell(
-          inner.pos + Vec(col * cellW, inner.size.y - portHeight + row * cellH),
-          Vec(cellW, cellH));
-      auto* face = static_cast<PortFace*>(jacks[j]);
-      auto fit = planPortCell(cellW, cellH, false);
-      face->compact = !fit.large;
-      face->box = Rect(cell.pos + Vec(fit.jack.x, fit.jack.y),
-                       Vec(fit.jack.w, fit.jack.h));
-      face->visible = controls->visible;
-      bool output = j >= int(g.inputs.size());
-      groupedSections[output ? 2 : 1].push_back({cell, block->box, g.id});
-      auto label = names.find(face);
-      if (label != names.end() && fit.label.h > 0)
-        controlLabels.push_back(
-            {cell.pos + Vec(fit.label.x + fit.label.w * .5f, fit.label.y),
-             fit.label.w,
-             (output ? "Out " : "In ") + portCaption(face, label->second.first),
-             false, NVG_ALIGN_CENTER, fit.fontSize, fit.label.h, true,
-             hasCustomPortLabel(face)});
+      layoutMappedParameters(g.params, names, inner.pos.y, inner.getBottom(),
+                             &inner);
+    for (int kind = 0; kind < 2; ++kind) {
+      const auto& jacks = kind ? g.outputs : g.inputs;
+      auto* portBlock = kind ? memberOutputFrames[i] : memberInputFrames[i];
+      if (jacks.empty()) continue;
+      auto cell = kind ? portLayout.output : portLayout.input;
+      float scaleY = portHeight / portLayout.height;
+      portBlock->box = Rect(
+          region.pos + Vec(cell.x, c.height - portHeight + cell.y * scaleY),
+          Vec(cell.width, cell.height * scaleY));
+      // Inputs share the module face. Their hidden frame only supplies the
+      // same jack/caption layout measurements; outputs get a raised dark face.
+      portBlock->visible = kind && controls->visible;
+      stylePackedBlock(portBlock, 100 + unsigned(i) * 2 + kind, true);
+      portBlock->faceColor =
+          kind ? outputFrame->faceColor : inputFrame->faceColor;
+      layoutPortControls(
+          jacks, portBlock,
+          kind ? portLayout.outputColumns : portLayout.inputColumns, kind != 0,
+          names);
+      groupedSections[kind + 1].push_back({portBlock->box, region, g.id});
     }
   }
   if (changed && !resizingPanel && !ejecting && !editSession &&

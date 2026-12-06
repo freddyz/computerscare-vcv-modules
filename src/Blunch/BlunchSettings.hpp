@@ -1,6 +1,7 @@
 #pragma once
 #include "../components/TerminalSettings.hpp"
 #include "BlunchHelp.hpp"
+#include "ModuleHistory.hpp"
 
 // Included after the module definition: both interfaces use these bindings.
 inline std::vector<computerscare::TerminalSetting> blunchSettings(
@@ -224,7 +225,7 @@ inline std::vector<computerscare::TerminalSetting> blunchSettings(
     BlunchStateLock lock(m);
     if (m->params[ComputerscareBlunch::SPEED_OF_TIME_PARAM].getValue() == 0.f)
       return;
-    auto* change = new rack::history::ModuleChange;
+    auto* change = new computerscare::ModuleChange;
     change->name = "Bake Time into formulas";
     change->moduleId = m->id;
     change->oldModuleJ = m->toJson();

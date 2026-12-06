@@ -261,7 +261,7 @@ bool Beekapoo::regeneratePatch() {
   json_object_set_new(root, "groupPortsByModule",
                       json_boolean(groupPortsByModule));
   if (reconcileCablePresentation()) saveGroup();
-  auto* change = new history::ModuleChange;
+  auto* change = new computerscare::ModuleChange;
   change->name = "generate new Subpatch";
   change->moduleId = module->id;
   change->oldModuleJ = toJson();
