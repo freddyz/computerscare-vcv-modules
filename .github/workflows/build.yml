@@ -23,7 +23,6 @@ on:
 env:
   # Rack SDK version to build against. Update this when a new SDK is released.
   rack-sdk-version: 2.6.6
-  cppcheck-version: 2.21.0
   rack-plugin-toolchain-dir: /home/build/rack-plugin-toolchain
 
 defaults:
@@ -33,6 +32,7 @@ defaults:
 jobs:
   validate:
     name: Validate
+    timeout-minutes: 2
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -47,30 +47,9 @@ jobs:
       - name: Install validation dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libjansson-dev pkg-config
+          sudo apt-get install -y --no-install-recommends libjansson-dev pkg-config cppcheck
           pkg-config --exists jansson
           npm ci
-
-      - name: Cache cppcheck
-        id: cache-cppcheck
-        uses: actions/cache@v5
-        with:
-          path: ${{ runner.temp }}/cppcheck-install
-          key: cppcheck-${{ runner.os }}-${{ runner.arch }}-ubuntu-24.04-${{ env.cppcheck-version }}
-
-      - name: Build cppcheck
-        if: steps.cache-cppcheck.outputs.cache-hit != 'true'
-        timeout-minutes: 10
-        run: |
-          git clone --depth 1 --branch "${{ env.cppcheck-version }}" https://github.com/cppcheck-opensource/cppcheck.git "$RUNNER_TEMP/cppcheck-src"
-          cmake -S "$RUNNER_TEMP/cppcheck-src" -B "$RUNNER_TEMP/cppcheck-build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/cppcheck-install"
-          cmake --build "$RUNNER_TEMP/cppcheck-build" --parallel "$(nproc)"
-          cmake --install "$RUNNER_TEMP/cppcheck-build"
-
-      - name: Use cppcheck
-        run: |
-          echo "$RUNNER_TEMP/cppcheck-install/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/cppcheck-install/bin/cppcheck" --version
 
       - name: Get Rack SDK
         run: |
@@ -78,14 +57,15 @@ jobs:
           curl -Lo Rack-SDK.zip https://vcvrack.com/downloads/Rack-SDK-${{ env.rack-sdk-version }}-lin-x64.zip
           unzip Rack-SDK.zip
 
-      - name: VCV Library-style static analysis
-        run: RACK_DIR="$HOME/Rack-SDK" scripts/dev.sh static
+      - name: Static analysis
+        run: scripts/dev.sh cppcheck-vcv-library
 
       - name: Check Prettier formatting
         run: npm run format:check
 
-      - name: Build and test
-        run: RACK_DIR="$HOME/Rack-SDK" scripts/dev.sh test
+      # Platform jobs already build the plugin. Keep all standalone tests here.
+      - name: Run tests
+        run: RACK_DIR="$HOME/Rack-SDK" scripts/dev.sh unit-test
 
   # Win and Linux use the rack-plugin-toolchain container, which cross-compiles against
   # a fixed older glibc (avoiding GLIBC compatibility issues) and a consistent MinGW toolchain.

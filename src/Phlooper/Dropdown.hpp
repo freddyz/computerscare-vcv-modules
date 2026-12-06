@@ -37,8 +37,7 @@ struct WarpedDropdown : widget::OpaqueWidget {
     adaptiveContrast = true;
     float panel = computerscare::contrast::luminance(background.r, background.g,
                                                      background.b);
-    std::array<float, SHADE_COUNT + 1> surfaces{};
-    surfaces[SHADE_COUNT] = panel;
+    std::array<float, SHADE_COUNT> surfaces{};
     for (int i = 0; i < SHADE_COUNT; ++i) {
       auto fill = shadeColor(Shade(i));
       float surface =
