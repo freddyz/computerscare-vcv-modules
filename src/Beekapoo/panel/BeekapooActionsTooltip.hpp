@@ -30,11 +30,16 @@ struct ActionsTooltip : ui::Tooltip {
     if (text.compare(0, heading.size(), heading) == 0) {
       std::string labeled = heading;
       size_t cursor = heading.size();
+      auto* module = dynamic_cast<Module*>(port->module);
+      bool scanOff =
+          module && !module->scanEnabled.load(std::memory_order_relaxed);
       for (int i = 0; i < std::max(Module::ACTION_CHANNEL_COUNT, channels);
            ++i) {
+        std::string prefix =
+            "\n" + std::to_string(i + 1) + " [" + channelLabel(i) + "]: ";
+        if (i == Module::SCAN_CHANNEL && scanOff) prefix += "OFF — ";
         if (i >= channels) {
-          labeled += "\n" + std::to_string(i + 1) + " [" + channelLabel(i) +
-                     "]: no connection";
+          labeled += prefix + "no connection";
           continue;
         }
         if (cursor >= text.size() || text[cursor] != '\n') break;
@@ -46,8 +51,7 @@ struct ActionsTooltip : ui::Tooltip {
           if (separator == std::string::npos) break;
           voltage.erase(0, separator + 2);
         }
-        labeled += "\n" + std::to_string(i + 1) + " [" + channelLabel(i) +
-                   "]: " + voltage;
+        labeled += prefix + voltage;
         cursor = end;
       }
       text = labeled + text.substr(cursor);

@@ -27,6 +27,7 @@
 #include "Beekapoo/panel/BeekapooAddCursor.hpp"
 #include "Beekapoo/panel/BeekapooButton.hpp"
 #include "Beekapoo/panel/BeekapooCompactLayout.hpp"
+#include "Beekapoo/panel/BeekapooControlStrip.hpp"
 #include "Beekapoo/panel/BeekapooCpuMeter.hpp"
 #include "Beekapoo/panel/BeekapooCustomLabels.hpp"
 #include "Beekapoo/panel/BeekapooKnob.hpp"
@@ -356,7 +357,7 @@ struct Module : engine::Module {
       configOutput(i, "Exposed input connection");
       configBypass(inputBase + i, i);
     }
-    configParam(WIGGLE_AMOUNT, 0.f, 1.f, .1f, "Wiggle range", "%", 0.f, 100.f);
+    configParam(WIGGLE_AMOUNT, 0.f, 1.f, .25f, "Wiggle range", "%", 0.f, 100.f);
     getParamQuantity(WIGGLE_AMOUNT)->randomizeEnabled = false;
     configParam(RANDOM_RANGE, 0.f, 1.f, 1.f, "Randomize range", "%", 0.f,
                 100.f);
@@ -369,8 +370,7 @@ struct Module : engine::Module {
     getParamQuantity(RANDOM_PROBABILITY)->randomizeEnabled = false;
     for (int i = 0; i < 4; ++i)
       getParamQuantity(settingParam(i))->description =
-          "Actions CV ch " + std::to_string(FIRST_SETTING_CHANNEL + i + 1) +
-          ": CV adds to knob, 10 V = 100%";
+          "Actions CV ch " + std::to_string(FIRST_SETTING_CHANNEL + i + 1);
     configParam(SHOW_CABLE_OPACITY, 0.f, 1.f, 1.f, "Cable opacity", "%", 0.f,
                 100.f);
     getParamQuantity(SHOW_CABLE_OPACITY)->randomizeEnabled = false;
@@ -833,6 +833,16 @@ struct ActionButton : LetteredFace {
     widget::OpaqueWidget::onButton(e);
   }
 };
+void styleControlButton(ActionButton* button, NVGcolor background, bool dark,
+                        bool all = false) {
+  button->faceColor = all ? (dark ? nvgRGB(26, 26, 26) : nvgRGB(92, 92, 92))
+                          : (dark ? nvgRGB(70, 70, 70) : nvgRGB(214, 214, 214));
+  button->textColor =
+      (all != dark) ? nvgRGB(242, 242, 242) : nvgRGB(35, 35, 35);
+  button->updateContrast(background, dark ? .57f : .8f);
+  if (dark)
+    for (auto& ink : button->textInks) ink = std::min(ink, .87f);
+}
 // Invisible hit target over the existing header artwork. Three cached SVG
 // poses animate on the UI thread only while an outside selection can be added.
 struct SelectionLogo : ActionButton {
@@ -1612,14 +1622,7 @@ struct Beekapoo : app::ModuleWidget {
     }
     auto buttonStyle = [dark](ActionButton* button, NVGcolor background,
                               bool all = false) {
-      button->faceColor =
-          all ? (dark ? nvgRGB(26, 26, 26) : nvgRGB(92, 92, 92))
-              : (dark ? nvgRGB(70, 70, 70) : nvgRGB(214, 214, 214));
-      button->textColor =
-          (all != dark) ? nvgRGB(242, 242, 242) : nvgRGB(35, 35, 35);
-      button->updateContrast(background, dark ? .57f : .8f);
-      if (dark)
-        for (auto& ink : button->textInks) ink = std::min(ink, .87f);
+      styleControlButton(button, background, dark, all);
     };
     for (auto* button : managementButtons)
       buttonStyle(button, titleFrame->faceColor);
@@ -2097,7 +2100,7 @@ struct Beekapoo : app::ModuleWidget {
       menu->addChild(createMenuItem("Grow", "", [live] {
         if (live) live->growPatch();
       }));
-      menu->addChild(createMenuItem("Compact Subpatch", "", [live] {
+      menu->addChild(createMenuItem("Simplify exposed ports", "", [live] {
         if (live) live->compactSubpatch();
       }));
       menu->addChild(createMenuItem(
@@ -2720,9 +2723,12 @@ struct Beekapoo : app::ModuleWidget {
     std::array<Vec, 6> positions{};
     std::array<int, 5> order{{0, 1, 2, 3, 4}};
     std::array<Vec, 4> knobs{};
+    std::array<bool, 4> knobVisible{};
     Vec grow;
+    bool growVisible = false;
     int knobCount = 0;
     std::array<Vec, 7> sequence{};
+    std::array<bool, 7> sequenceVisible{};
     int sequenceCount = 0;
     bool twoRows = false;
     float height = 0;
@@ -2731,57 +2737,52 @@ struct Beekapoo : app::ModuleWidget {
   };
   static OwnControlLayout ownControlLayout(float width) {
     OwnControlLayout r;
-    const float jackSize = 16;
     float margin = width < 60 ? 5.f : 6.f;
     float gap = width < 60 ? 1.f : 2.f;
-    if (width >= 255) {
-      r.twoRows = true;
-      r.columns = 5;
-      r.knobCount = 4;
-      r.sequenceCount = 7;
-      // Pair the exposed/all buttons by action, with range and probability
-      // below.
-      r.positions[0] = Vec(6, 4);
-      r.positions[1] = Vec(26, 4);
-      r.positions[2] = Vec(50, 4);
-      r.positions[3] = Vec(70, 4);
-      r.positions[4] = Vec(94, 4);
-      r.grow = Vec(94, 27);
-      r.knobs[2] = Vec(6, 27);
-      r.knobs[3] = Vec(26, 27);
-      r.knobs[0] = Vec(50, 27);
-      r.knobs[1] = Vec(70, 27);
-      // Transport on the first row, snapshot operations directly below.
-      for (int i = 0; i < 3; ++i) r.sequence[i] = Vec(120 + i * 20, 4);
-      for (int i = 3; i < 7; ++i) r.sequence[i] = Vec(120 + (i - 3) * 20, 27);
-      r.positions[5] = Vec(width - margin - jackSize, 5);
-      r.height = 50;
-      return r;
-    }
-    float available = width - 2 * margin;
-    int count = clamp(int((available - jackSize) / 20), 2, 5);
-    // At minimum width retain the exposed pair, in their normal Q/R order.
-    if (count == 2) r.order[1] = 2;
-    r.size = 18;
+    r.twoRows = width >= 255;
+    int count = r.twoRows ? StripControlCount
+                          : clamp(int((width - 2 * margin - 16) / 20), 2,
+                                  int(StripControlCount));
     float x = margin, y = 3;
     for (int i = 0; i < count; ++i) {
-      if (x + r.size > width - margin) {
-        x = margin;
-        y += 21;
+      Vec pos;
+      if (r.twoRows) {
+        // Range knobs sit beneath their action pairs. The fixed order reads
+        // across the first eight slots, then the nine below.
+        const float topX[] = {6, 26, 50, 70, 94, 120, 140, 160};
+        const float bottomX[] = {6, 26, 50, 70, 94, 120, 140, 160, 180};
+        pos = i < 8 ? Vec(topX[i], 4) : Vec(bottomX[i - 8], 27);
+      } else {
+        if (x + 18 > width - margin) {
+          x = margin;
+          y += 21;
+        }
+        pos = Vec(x, y);
+        x += 18 + gap;
       }
-      r.positions[i] = Vec(x, y);
-      x += r.size + gap;
+      int id = controlStripOrder[i];
+      if (id <= NewSubpatch) {
+        r.order[r.columns] = id;
+        r.positions[r.columns++] = pos;
+      } else if (id == GrowSubpatch) {
+        r.grow = pos;
+        r.growVisible = true;
+      } else if (id <= RandomProbability) {
+        const int indices[] = {2, 3, 0, 1};
+        int index = indices[id - WiggleRange];
+        r.knobs[index] = pos;
+        r.knobVisible[index] = true;
+        ++r.knobCount;
+      } else {
+        int index = id - ClockEnabled;
+        r.sequence[index] = pos;
+        r.sequenceVisible[index] = true;
+        ++r.sequenceCount;
+      }
     }
-    while (r.sequenceCount < 7 && x + 20 + jackSize <= width - margin) {
-      r.sequence[r.sequenceCount++] = Vec(x, y);
-      x += 20;
-    }
-    if (x + jackSize > width - margin) {
-      y += 21;
-    }
-    r.positions[5] = Vec(width - margin - jackSize, y + 1);
-    r.columns = count;
-    r.height = y + 23;
+    if (!r.twoRows && x + 16 > width - margin) y += 21;
+    r.positions[5] = Vec(width - margin - 16, r.twoRows ? 5 : y + 1);
+    r.height = r.twoRows ? 50 : y + 23;
     return r;
   }
   static float tinyOwnHeight(float width) {
@@ -2792,7 +2793,7 @@ struct Beekapoo : app::ModuleWidget {
     for (auto* button : actionButtons) button->visible = false;
     regenerateButton->visible = false;
     auto plan = ownControlLayout(width);
-    growPatchButton->visible = plan.twoRows;
+    growPatchButton->visible = plan.growVisible;
     growPatchButton->box = Rect(plan.grow + Vec(0, top), Vec(18, 18));
     if (!growPatchButton->visible) growPatchButton->clearTooltip();
     const std::array<ActionButton*, 5> buttons = {
@@ -2812,14 +2813,13 @@ struct Beekapoo : app::ModuleWidget {
       button->textColor = all ? nvgRGB(242, 242, 242) : nvgRGB(45, 45, 45);
       button->upDepth = 1.1f;
       button->downDepth = .8f;
-      button->box =
-          Rect(plan.positions[i] + Vec(0, top), Vec(plan.size, plan.size));
+      button->box = Rect(plan.positions[i] + Vec(0, top), Vec(18, 18));
     }
     const int knobIds[] = {Module::RANDOM_RANGE, Module::RANDOM_PROBABILITY,
                            Module::WIGGLE_RANGE, Module::WIGGLE_PROBABILITY};
     for (int i = 0; i < 4; ++i) {
       auto* knob = getParam(knobIds[i]);
-      knob->visible = i < plan.knobCount;
+      knob->visible = plan.knobVisible[i];
       if (knob->visible) knob->box.pos = plan.knobs[i] + Vec(0, top);
     }
     auto* jack = getInput(Module::ACTIONS_INPUT);
@@ -2827,17 +2827,16 @@ struct Beekapoo : app::ModuleWidget {
     jack->box.pos = plan.positions[5] + Vec(0, top);
     twoRowControls = plan.twoRows;
     for (int i = 0; i < 7; ++i) {
-      sequenceButtons[i]->visible = i < plan.sequenceCount;
       auto* button = sequenceButtons[i];
+      button->visible = plan.sequenceVisible[i];
       button->box = Rect(plan.sequence[i] + Vec(0, top), Vec(18, 18));
       button->iconAndText = false;
     }
-    float height = plan.height;
     ownFrame->visible = true;
-    ownFrame->box = Rect(Vec(6, top), Vec(width - 12, height));
+    ownFrame->box = Rect(Vec(6, top), Vec(width - 12, plan.height));
     responsive.ownColumns = plan.columns;
-    responsive.ownHeight = height;
-    return height;
+    responsive.ownHeight = plan.height;
+    return plan.height;
   }
   static float minimumJackWidth(int inputs, int outputs, int parameterCount = 0,
                                 int memberCount = 9) {

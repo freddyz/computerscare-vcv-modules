@@ -14,7 +14,7 @@ void testBeekActionsTooltip(const std::string& output,float scale,Add add,Requir
   require(jack,"Actions input uses decorated native jack");
   settings::tooltips=true;APP->event->setHoveredWidget(jack);
   require(jack->tip&&jack->tip->native,"Native tooltip is retained");jack->tip->step();
-  for(int i=0;i<Module::ACTION_CHANNEL_COUNT;++i)require(jack->tip->text.find(std::to_string(i+1)+" ["+beekapoo::ActionsTooltip::channelLabel(i)+"]: no connection")!=std::string::npos,"Unpatched jack must list every assigned channel as disconnected");
+  for(int i=0;i<Module::ACTION_CHANNEL_COUNT;++i)require(jack->tip->text.find(std::to_string(i+1)+" ["+beekapoo::ActionsTooltip::channelLabel(i)+"]: "+(i==Module::SCAN_CHANNEL?"OFF — ":"")+"no connection")!=std::string::npos,"Unpatched jack must list every assigned channel as disconnected");
   auto* cable=new engine::Cable;cable->outputModule=source->module;cable->outputId=0;cable->inputModule=m;cable->inputId=Module::ACTIONS_INPUT;APP->engine->addCable(cable);
   auto* cw=new app::CableWidget;cw->setCable(cable);rack->addCable(cw);
   auto& input=m->inputs[Module::ACTIONS_INPUT];
@@ -37,7 +37,7 @@ void testBeekActionsTooltip(const std::string& output,float scale,Add add,Requir
   for(int i=0;i<4;++i)require(m->actionSetting(Module::settingParam(i))==1.f,"Removing CV restores the untouched knob values");
   input.channels=1;input.setVoltage(3.125f);jack->tip->step();
   require(jack->tip->text.find("1 [clock]:  3.125V")!=std::string::npos,"Mono shows numbered function and native voltage precision");
-  require(jack->tip->text.find("2 [scan]: no connection")!=std::string::npos&&jack->tip->text.find("[unused]")==std::string::npos,"Mono must explicitly mark missing lanes without inventing voltages");
+  require(jack->tip->text.find("2 [scan]: OFF — no connection")!=std::string::npos&&jack->tip->text.find("[unused]")==std::string::npos,"Mono must explicitly mark missing lanes without inventing voltages");
   require(jack->tip->text.find(source->module->model->getFullName())!=std::string::npos,"Native source module details are retained");
   auto render=[&](const char* name){
     auto* tip=jack->tip.get();auto* parent=owner->parent;Vec pos=owner->box.pos,tipPos=tip->box.pos;
@@ -50,7 +50,14 @@ void testBeekActionsTooltip(const std::string& output,float scale,Add add,Requir
   m->panelTheme=1;owner->applyTheme();render("/actions-mono-light.png");
   input.channels=16;for(int i=0;i<16;++i)input.setVoltage(i%2?0.f:5.f,i);input.setVoltage(-2.25f,1);jack->tip->step();
   for(int i=0;i<16;++i)require(jack->tip->text.find(std::to_string(i+1)+" ["+beekapoo::ActionsTooltip::channelLabel(i)+"]:")!=std::string::npos,"Every present lane has its function, including unused lanes");
-  require(jack->tip->text.find("2 [scan]: -2.250V")!=std::string::npos,"Signed voltages retained");
+  require(jack->tip->text.find("2 [scan]: OFF — -2.250V")!=std::string::npos,"Signed voltages retained");
+  for(bool clocked:{false,true}) {
+    m->scanEnabled=true;m->clockedScan=clocked;jack->tip->step();
+    require(jack->tip->text.find("2 [scan]: -2.250V")!=std::string::npos&&jack->tip->text.find("OFF")==std::string::npos,"Enabling Scan clears OFF in both continuous and clocked modes");
+    for(int i=0;i<Module::ACTION_CHANNEL_COUNT;++i)require(jack->tip->text.find(std::to_string(i+1)+" ["+beekapoo::ActionsTooltip::channelLabel(i)+"]:")!=std::string::npos,"Scan mode does not reorder CV channels");
+  }
+  m->scanEnabled=false;jack->tip->step();
+  require(jack->tip->text.find("2 [scan]: OFF — -2.250V")!=std::string::npos,"Disabling Scan updates the open tooltip without losing voltage");
   input.channels=13;jack->tip->step();require(jack->tip->text.find("[unused]")==std::string::npos,"Reduced polyphony removes unused channels that are no longer connected");
   input.channels=14;input.setVoltage(0.f,13);jack->tip->step();
   require(jack->tip->text.find("14 [unused]:")!=std::string::npos&&jack->tip->text.find("15 [unused]")==std::string::npos,"Show exactly the connected unused lanes, including zero volts");

@@ -247,17 +247,29 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
     for(const auto& member:owner->members)
       require(member.holder&&member.holder->parent==container&&rack->getModule(member.id)==member.holder.get(),"Hidden members must stay registered directly in Rack");
   }
-  // The actual bug: four members have absolute positions, a newly grown one
-  // is 103 rows away. Save/reload must repair once without further movement.
+  // Regeneration above varies the member count. Large patches legitimately
+  // need multiple compact rows; the regression is the 103-row gap, not height.
+  auto compactHeight = [&] {
+    float total = 0, rowWidth = 1200.f;
+    for (const auto& member : owner->members) {
+      float width = member.widget->box.size.x;
+      total += width;
+      rowWidth = std::max(rowWidth, width);
+    }
+    return std::ceil(total / rowWidth) * RACK_GRID_HEIGHT;
+  };
+  // Most members have absolute positions, a newly grown one is 103 rows away.
+  // Save/reload must repair once without further movement.
   for(auto& m:owner->members)m.position+=RACK_OFFSET+Vec(0,103*RACK_GRID_HEIGHT);
   owner->members.back().position.y-=103*RACK_GRID_HEIGHT;owner->hasEditPlacement=true;
   owner->saveGroup();auto* saved=owner->module->dataToJson();owner->module->dataFromJson(saved);json_decref(saved);owner->step();
-  require(bounds(owner,false).size.y==RACK_GRID_HEIGHT,"Saved separated rows must be compacted on restore");
+  require(bounds(owner,false).size.y==compactHeight(),"Saved separated rows must be compacted on restore");
   for(bool editing:{false,true}) {
     if(editing)owner->editSubpatch();
+    float editHeight=bounds(owner,editing).size.y;
     size_t count=owner->members.size();bool added=false;
     for(int attempt=0;attempt<80&&!added;++attempt){require(owner->growPatch(),"Growth must be possible");added=owner->members.size()>count;}
-    require(added&&bounds(owner,editing).size.y==RACK_GRID_HEIGHT,"Grow must inherit the same absolute row, including while editing");
+    require(added&&bounds(owner,editing).size.y==(editing?editHeight:compactHeight()),"Grow must compact closed patches and preserve existing edit rows");
     if(editing){require(bool(owner->editSession),"Grow must not close Edit");owner->focusEditedMembers();centered(owner);static_cast<beekapoo::RackEditSession*>(owner->editSession.get())->finish(true);}
   }
   auto previous=bounds(owner,false);owner->saveGroup();saved=owner->module->dataToJson();

@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 
+#include "Beekapoo/drawing/BeekapooKnobMarks.hpp"
 #include "Beekapoo/panel/BeekapooIdentity.hpp"
 #include "Beekapoo/panel/BeekapooParamLayout.hpp"
 #include "Computerscare.hpp"
@@ -137,6 +138,7 @@ inline NVGcolor generatedCableColor(const PatchIdentity& patch, size_t cable) {
 struct ParametricKnob : app::Knob {
   float lastDrawnValue = NAN;
   ControlStyle style = controlStyle("Parameter", "Module");
+  KnobMarkStyle mark;
   std::array<Vec, 48> profile;
   std::array<float, 64> pointerRadii{};
   std::array<Vec, 64> ridgePoints{};
@@ -199,6 +201,8 @@ struct ParametricKnob : app::Knob {
         std::any_of(parameter.begin(), parameter.end(),
                     [](unsigned char c) { return std::isdigit(c); });
     style = controlStyle(parameter, source, patch);
+    mark = knobMarkStyle(controlHash(paramFamily(parameter)),
+                         controlHash(source), patch);
     uint64_t blendHash =
         mixIdentity(controlHash(paramFamily(parameter)) ^ controlHash(source),
                     mixIdentity(patch.wiring, patch.manufacturers));
@@ -297,6 +301,14 @@ struct ParametricKnob : app::Knob {
                             (11.5f - style.bevel) / std::max(1.f, maximumY));
     fitted =
         std::min(fitted, (11.5f - style.bevel) / std::max(1.f, maximumRadius));
+    // Reserve ink thickness and the protrusion's complete swept area, not
+    // just its initial pose. Original styles keep their existing fit.
+    if (mark.kind != KnobMark::Original) {
+      float sweep = mark.projects() ? 1.23f : 1.f;
+      float padding = std::max(style.bevel, mark.width * 1.2f);
+      fitted = std::min(
+          fitted, (11.5f - padding) / (std::max(1.f, maximumRadius) * sweep));
+    }
     for (auto& point : profile) point *= fitted;
     circleRadius = circle ? profile[0].norm() : 0;
     if (circle && style.border == 3)
@@ -343,12 +355,14 @@ struct ParametricKnob : app::Knob {
   }
   void drawFace(const DrawArgs& args) {
     auto* vg = args.vg;
-    shape(vg, Vec(12, 11.5f + style.bevel));
-    nvgFillColor(vg, style.color(-.27f, dark));
-    nvgFill(vg);
-    nvgStrokeColor(vg, dark ? nvgRGB(120, 120, 120) : nvgRGB(29, 29, 29));
-    nvgStrokeWidth(vg, .8f);
-    nvgStroke(vg);
+    if (mark.kind != KnobMark::BrokenRing) {
+      shape(vg, Vec(12, 11.5f + style.bevel));
+      nvgFillColor(vg, style.color(-.27f, dark));
+      nvgFill(vg);
+      nvgStrokeColor(vg, dark ? nvgRGB(120, 120, 120) : nvgRGB(29, 29, 29));
+      nvgStrokeWidth(vg, .8f);
+      nvgStroke(vg);
+    }
     shape(vg, Vec(12, 11.5f));
     nvgFillPaint(vg, nvgLinearGradient(
                          vg, 7, 4, 18, 20,
@@ -357,8 +371,28 @@ struct ParametricKnob : app::Knob {
     nvgFill(vg);
     nvgStrokeColor(vg, nvgRGB(32, 32, 32));
     nvgStrokeWidth(vg, .8f);
+    if (mark.kind == KnobMark::BrokenRing) {
+      nvgBeginPath(vg);
+      if (style.shape == 6) {
+        nvgArc(vg, 12, 11.5f, circleRadius * .86f, -M_PI / 2 + .24f,
+               3 * M_PI / 2 - .24f, NVG_CW);
+      } else {
+        for (int i = 0; i <= 64; ++i) {
+          float angle = .24f + (2.f * M_PI - .48f) * i / 64;
+          auto p = knobMarkPoint(pointerRadii,
+                                 Vec(std::sin(angle), -std::cos(angle)) * .86f);
+          if (i)
+            nvgLineTo(vg, p.x, p.y);
+          else
+            nvgMoveTo(vg, p.x, p.y);
+        }
+      }
+      nvgLineCap(vg, NVG_ROUND);
+      nvgStrokeWidth(vg, mark.width);
+      nvgStrokeColor(vg, style.indicatorColor(dark));
+    }
     nvgStroke(vg);
-    if (style.shape == 6 && style.border) {
+    if (style.shape == 6 && style.border && mark.kind == KnobMark::Original) {
       auto ink = style.indicatorColor(dark);
       nvgStrokeColor(vg, nvgTransRGBAf(ink, style.border == 3 ? .5f : .42f));
       nvgStrokeWidth(vg, style.borderWidth);
@@ -380,7 +414,7 @@ struct ParametricKnob : app::Knob {
         nvgStroke(vg);
       }
     }
-    if (style.innerRing) {
+    if (style.innerRing && mark.kind == KnobMark::Original) {
       nvgBeginPath(vg);
       nvgEllipse(vg, 12, 11.5f, 4.7f * style.aspectX, 4.7f * style.aspectY);
       nvgStrokeColor(vg, nvgRGBA(255, 255, 255, 32));
@@ -464,7 +498,14 @@ struct ParametricKnob : app::Knob {
     const auto ink = style.indicatorColor(dark);
     nvgStrokeColor(args.vg, ink);
     nvgLineCap(args.vg, NVG_ROUND);
-    if (snap) {
+    if (mark.kind != KnobMark::Original) {
+      float transform[6];
+      nvgCurrentTransform(vg, transform);
+      float pixels = 24.f * std::sqrt(transform[0] * transform[0] +
+                                      transform[1] * transform[1]);
+      drawKnobMark(vg, mark, pointerRadii, ink, style.color(0, dark),
+                   pixels < 32);
+    } else if (snap) {
       nvgBeginPath(args.vg);
       nvgCircle(args.vg, end.x, end.y, 1.45f);
       nvgFillColor(args.vg, ink);

@@ -222,7 +222,10 @@ bool Beekapoo::foldSelfPatchedInput(history::ComplexAction* parent,
       if (p.route >= 0 ? inputRoute(cw->cable) != &p : cw->inputPort != target)
         continue;
       connected = true;
-      selfOnly &= contains(cw->cable->outputModule) && exposed(cw->outputPort);
+      // Existing internal sources may be stacked with a panel self-patch.
+      // Their outputs need not be exposed; only an outside source prevents
+      // folding this input back into the Subpatch.
+      selfOnly &= contains(cw->cable->outputModule);
     }
     if (connected && selfOnly) candidates.push_back(i);
   }
@@ -368,7 +371,7 @@ void Beekapoo::compactSubpatch() {
   ScopedSubviewRack mainScope(homeRack);
   if (reconcileCablePresentation()) saveGroup();
   auto* batch = new TopologyHistory(module->id);
-  batch->name = "compact Subpatch";
+  batch->name = "simplify exposed ports";
   size_t before = ports.size();
   for (int kind : {1, 2})
     while (changeExposedControls(kind, false, batch)) {

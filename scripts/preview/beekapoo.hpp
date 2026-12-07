@@ -1423,7 +1423,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   group->requestedWidth=45;group->layoutControls();
   require(group->jacksOnly && !group->getParam(beekapoo::Module::WIGGLE_AMOUNT)->visible,"Minimum view must hide parameter knobs");
   require(group->managementButtons[0]->visible&&group->growButton->visible,"Edit and menu must always stay visible");
-  require(group->actionButtons[0]->visible&&group->actionButtons[1]->visible,"All widths retain the default exposed Wiggle/Randomize actions");
+  require(group->actionButtons[0]->visible&&group->actionButtons[3]->visible,"Narrow panels retain the first two controls in the default order");
   int visibleKnobs=0;for(auto& p:group->parameters)if(p.knob->visible)++visibleKnobs;
   for(auto& p:group->parameters)require(p.knob->visible,"Small layouts must retain every exposed parameter");
   require(group->titleFrame->visible && group->ownFrame->visible,"Minimum layout must keep the logo and its separate module-controls block");

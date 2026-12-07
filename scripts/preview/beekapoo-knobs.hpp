@@ -90,8 +90,58 @@ inline void renderBeekKnobNumbers(const std::string& output,float scale) {
   }
   capture(&sheet,output+"/knob-numbers.png",scale,false);
 }
+inline void renderBeekNewKnobs(const std::string& output,float scale) {
+  struct Sheet : widget::Widget {
+    void draw(const DrawArgs& args) override {
+      auto font=computerscare::type::font();
+      for(int i=0;i<15;++i) {
+        float x=(i%5)*140,y=(i/5)*140;bool dark=i%2;
+        nvgBeginPath(args.vg);nvgRect(args.vg,x,y,140,140);
+        nvgFillColor(args.vg,dark?nvgRGB(37,37,37):nvgRGB(214,214,214));nvgFill(args.vg);
+        if(font) {
+          nvgFontFaceId(args.vg,font->handle);nvgFontSize(args.vg,16);
+          nvgTextAlign(args.vg,NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
+          nvgFillColor(args.vg,dark?nvgRGB(230,230,230):nvgRGB(28,28,28));
+          nvgText(args.vg,x+70,y+121,std::to_string(i+1).c_str(),nullptr);
+        }
+      }
+      widget::Widget::draw(args);
+    }
+  } sheet;
+  sheet.box.size=Vec(700,420);
+  engine::Module module;module.config(15,0,0,0);
+  const std::vector<std::string> pool={"Fundamental/LFO","Fundamental/VCF","Fundamental/Delay","Fundamental/8vert","Fundamental/ADSR","Fundamental/VCMixer","computerscare/SlolyPit"};
+  const char* names[]={"Frequency","Resonance","Cutoff","Pulse width","Attack","Decay","Time","Gain","Level","Frequency modulation","Tune","Drive","Spread","Shape","Fine"};
+  const int shapes[]={6,6,6,6,6,6,6,6,0,6,6,6,5,1,7};
+  const char* marks[]={"Edge blob","Twin stroke","Ladder","Zigzag","Coil","Rim patch","Wedge","Fin","Tab","Blade","Broken ring","Beads","Bent arm","Hatched","Twin stroke"};
+  for(int i=0;i<15;++i) {
+    auto wanted=i==14?beekapoo::KnobMark::TwinStroke:beekapoo::KnobMark(i+1);
+    beekapoo::PatchIdentity identity;
+    bool found=false;
+    for(unsigned sample=0;sample<100000;++sample) {
+      std::vector<std::string> modules={"Fundamental/VCO"};
+      auto seed=beekapoo::mixIdentity(sample,i+21);
+      for(unsigned j=0;j<2+sample%7;++j) {seed=beekapoo::mixIdentity(seed,j+1);modules.push_back(pool[seed%pool.size()]);}
+      identity=beekapoo::patchIdentity(modules,{{0,int(sample%4),1,int(sample%2)}});
+      auto style=beekapoo::controlStyle(names[i],"Fundamental/VCO",identity);
+      auto mark=beekapoo::knobMarkStyle(beekapoo::controlHash(beekapoo::paramFamily(names[i])),beekapoo::controlHash("Fundamental/VCO"),identity);
+      if(mark.kind==wanted&&style.shape==shapes[i]){found=true;break;}
+    }
+    if(!found)throw std::runtime_error("Missing new knob family in hash spectrum");
+    module.configParam(i,0,1,.5f,names[i]);
+    module.params[i].setValue(i%3==0?.46f:i%3==1?.57f:.5f);
+    auto* knob=new beekapoo::ParametricKnob;knob->module=&module;knob->paramId=i;knob->initParamQuantity();
+    knob->setIdentity(names[i],"Fundamental/VCO",identity);knob->setDark(i%2);knob->step();
+    auto* transform=new widget::TransformWidget;transform->box=Rect(Vec(i%5*140+25,i/5*140+13),Vec(90,90));
+    transform->scale(Vec(90.f/24,90.f/24));transform->addChild(knob);sheet.addChild(transform);
+    std::printf("New knob %d: %s (shape %d)\n",i+1,marks[i],knob->style.shape);
+  }
+  capture(&sheet,output+"/new-knobs-15.png",scale,false);
+}
+
 inline void renderBeekKnobSpectrum(const std::string& output, float scale) {
   const char* mode=std::getenv("BEEKAPOO_KNOBS_ONLY");
+  if(mode&&std::string(mode)=="new") {renderBeekNewKnobs(output,scale);return;}
   if(mode&&std::string(mode)=="numbers") {renderBeekKnobNumbers(output,scale);return;}
   if(mode&&std::string(mode)=="15") {renderBeekKnobSamples(output,scale);return;}
   engine::Module module;
@@ -199,7 +249,7 @@ void testBeekKnobRendering(const std::string& output,float scale,Require require
     auto* knob=new beekapoo::ParametricKnob;
     knob->module=&module;knob->paramId=0;knob->initParamQuantity();
     knob->setIdentity("Frequency modulation","Fundamental/VCO");
-    knob->style.indicator=i;
+    knob->style.indicator=i;knob->mark.kind=beekapoo::KnobMark::Original;
     knobs.push_back(knob);
     auto* scaled=new widget::TransformWidget;scaled->box=Rect(Vec(12+i*74,12),Vec(50,50));scaled->scale(Vec(2,2));scaled->addChild(knob);sheet.addChild(scaled);
   }
@@ -217,6 +267,34 @@ void testBeekKnobRendering(const std::string& output,float scale,Require require
       for(const auto& point:knob->profile)require(point.norm()+knob->style.bevel<=11.51f,"Whole rotating knob must stay inside its hitbox at every angle");
     }
     capture(&sheet,output+string::f("/knob-markers-%d.png",int(value*100)),scale,false);
+  }
+  std::array<int,15> marks{};
+  for(unsigned seed=0;seed<2048;++seed) {
+    auto identity=beekapoo::patchIdentity({"Fundamental/VCO","Maker/Filter "+std::to_string(seed)},{});
+    beekapoo::ParametricKnob a,b;
+    a.setIdentity("Channel 1 level","Fundamental/VCO",identity);
+    b.setIdentity("Channel 2 level","Fundamental/VCO",identity);
+    ++marks[int(a.mark.kind)];
+    require(a.mark.kind==b.mark.kind&&a.mark.width==b.mark.width,"Numbered controls share new marker families");
+    float radius=*std::max_element(a.pointerRadii.begin(),a.pointerRadii.end());
+    float padding=a.mark.kind==beekapoo::KnobMark::Original?a.style.bevel:std::max(a.style.bevel,a.mark.width*1.2f);
+    float extent=radius*(a.mark.projects()?1.23f:1.f)+padding;
+    require(extent<=12.f,"New marker protrusions fit the full rotational envelope");
+    auto original=a.profile;auto kind=a.mark.kind;
+    a.box.size=Vec(12,12);a.step();a.box.size=Vec(72,72);a.step();
+    require(a.profile==original&&a.mark.kind==kind,"Resizing retains new knob shape and marker identity");
+  }
+  require(marks[0]>1200&&marks[0]<1600,"Existing knob markers remain the majority");
+  for(int count:marks)require(count>0,"Every old/new marker family remains reachable");
+  for(int kind=1;kind<=14;++kind) {
+    auto* knob=knobs.front();knob->mark.kind=beekapoo::KnobMark(kind);
+    for(float value:{0.f,.5f,1.f}) {
+      module.params[0].setValue(value);knob->step();knob->faceBuffer->setDirty();
+      APP->window->fbCount()=0;auto* vg=APP->window->vg;nvgBeginFrame(vg,100,100,1);
+      widget::Widget::DrawArgs args;args.vg=vg;args.clipBox=Rect(Vec(),Vec(24,24));args.fb=nullptr;
+      knob->draw(args);nvgEndFrame(vg);
+      require(knob->faceBuffer->getImageHandle()>=0&&!knob->faceBuffer->dirty,"Every new marker draws through the live framebuffer at min/mid/max");
+    }
   }
   std::puts("Rotating knob bodies, live framebuffer rendering, bounded geometry and marker variants passed");
 }

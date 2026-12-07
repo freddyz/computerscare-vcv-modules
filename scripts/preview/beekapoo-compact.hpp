@@ -168,15 +168,15 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
     auto plan=beekapoo::Beekapoo::ownControlLayout(owner->box.size.x);
     require(std::abs(plan.positions[5].x+16-(owner->box.size.x-(owner->box.size.x<60?5:6)))<.01f,"Actions CV stays right-aligned even when its row wraps");
     require(owner->getInput(beekapoo::Module::ACTIONS_INPUT)->visible,"CV jack is never hidden");
-    require(owner->actionButtons[0]->visible&&owner->actionButtons[1]->visible,"Default narrow strip retains both exposed actions");
-    require(owner->actionButtons[0]->box.size.x==18&&owner->actionButtons[1]->box.size.x==18,"Wiggle and random buttons keep their normal size even at minimum width");
+    require(owner->actionButtons[0]->visible&&owner->actionButtons[3]->visible,"Default narrow strip follows the first two controls in the shared order");
+    require(owner->actionButtons[0]->box.size.x==18&&owner->actionButtons[3]->box.size.x==18,"Wiggle and random buttons keep their normal size even at minimum width");
     int visible=owner->regenerateButton->visible;
     for(auto* b:owner->actionButtons)visible+=b->visible;
     require(visible==plan.columns,"Only the highest priority buttons that fit should render");
     require(owner->growPatchButton->visible==plan.twoRows,"Grow appears in the two-row action strip only");
     if(plan.twoRows)require(owner->growPatchButton->box.pos.x==owner->regenerateButton->box.pos.x && owner->growPatchButton->box.pos.y>owner->regenerateButton->box.getBottom(),"Grow sits directly below New Subpatch");
     const int randomKnobs[]={beekapoo::Module::RANDOM_RANGE,beekapoo::Module::RANDOM_PROBABILITY,beekapoo::Module::WIGGLE_RANGE,beekapoo::Module::WIGGLE_PROBABILITY};
-    for(int i=0;i<4;++i)require(owner->getParam(randomKnobs[i])->visible==(i<plan.knobCount),"Action knobs show only when their space fits");
+    for(int i=0;i<4;++i)require(owner->getParam(randomKnobs[i])->visible==plan.knobVisible[i],"Action knobs show only when their space fits");
     if(n==5)require(plan.knobCount==4,"All four action knobs must fit on a wider panel");
     if(n==0) {
       auto count=owner->ports.size();owner->growButton->action();
@@ -185,7 +185,7 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
       auto* menu=dynamic_cast<ui::Menu*>(overlay->children.front());
       require(menu&&menu->children.size()==10,"Functions menu must include Save and Eject alongside patch functions");
       auto it=menu->children.begin();
-      require(dynamic_cast<ui::MenuItem*>(*it++)->text=="Grow"&&dynamic_cast<ui::MenuItem*>(*it)->text=="Compact Subpatch","Grow must be the first function");
+      require(dynamic_cast<ui::MenuItem*>(*it++)->text=="Grow"&&dynamic_cast<ui::MenuItem*>(*it)->text=="Simplify exposed ports","Grow must be the first function");
       bool save=false,saveAs=false,eject=false,unlock=false,clearLabels=false;
       for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child)) {
         unlock|=item->text=="Unlock all params";
