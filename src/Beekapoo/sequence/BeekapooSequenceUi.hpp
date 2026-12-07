@@ -305,85 +305,105 @@ void appendSequenceMenu(ui::Menu* menu) {
           live->getModule<Module>()->manualResets.fetch_add(1);
       },
       sequence.steps.size() <= 1));
-  menu->addChild(createMenuItem("Save new Sequence Step", "", [live] {
-    if (live) live->appendSequenceStep();
-  }));
+  menu->addChild(
+      createMenuItem("Save new Sequence Step", "Actions CV ch 14", [live] {
+        if (live) live->appendSequenceStep();
+      }));
   menu->addChild(createMenuItem(
-      "Update current step", "",
+      "Update current step", "Actions CV ch 15",
       [live] {
         if (live) live->updateSequenceStep();
       },
       !sequenceModified));
   menu->addChild(createMenuItem(
-      "Recall current step", "",
+      "Recall current step", "Actions CV ch 16",
       [live] {
         if (live) live->recallSequenceStep();
       },
       !sequenceModified));
 }
-void showSequenceMenu() {
-  auto* menu = createMenu();
-  appendSequenceMenu(menu);
-}
-void createSequenceControls(Module* m) {
+ActionButton* createSequenceButton(StripControl control) {
+  int i = control - ClockEnabled;
   const int icons[] = {13, 20, 14, 16, 15, 21, 18};
   const char* help[] = {"Clock on/off",
                         "Advance playback\nActions CV ch 1",
                         "Reset playback\nActions CV ch 3",
-                        "Save new Sequence Step",
-                        "Update current step",
-                        "Recall current step",
+                        "Save new Sequence Step\nActions CV ch 14",
+                        "Update current step\nActions CV ch 15",
+                        "Recall current step\nActions CV ch 16",
                         "Delete current step"};
-  for (int i = 0; i < 7; ++i) {
-    auto* b = new ActionButton;
-    b->icon = icons[i];
-    if (i == 3 || i == 4)
-      b->modified = [this] {
-        return sequence.steps.size() > 1 && sequenceModified;
-      };
-    std::string hint = help[i];
-    b->help = [this, i, hint] {
-      if (i == 0)
-        return std::string("Clock ") +
-               (module && getModule<Module>()->clockEnabled.load() ? "on"
-                                                                   : "off") +
-               " — Actions CV ch 1";
-      return hint;
+  auto* b = new ActionButton;
+  WeakPtr<Beekapoo> live = this;
+  b->icon = icons[i];
+  if (control == SaveNewStep || control == UpdateStep)
+    b->modified = [live] {
+      return live && live->sequence.steps.size() > 1 && live->sequenceModified;
     };
-    b->configure(18, 18, 1.1f, .8f, .4f, 1900 + i);
-    b->textSize = 8;
-    bool needsMultipleSteps = i == 1 || i == 2 || i == 6;
-    b->enabled = [this, i, needsMultipleSteps] {
-      if (i == 4 || i == 5) {
-        refreshSequenceModified();
-        return module && sequenceModified;
-      }
-      return !module || !needsMultipleSteps || sequence.steps.size() > 1;
-    };
-    b->pressed = [this, b, i] {
-      return b->isEnabled() &&
-             (APP->event->getDraggedWidget() == b ||
-              (i == 0 && module && getModule<Module>()->clockEnabled.load()));
-    };
-    b->action = [this, b, i] {
-      auto* m = getModule<Module>();
-      if (!m || !b->isEnabled()) return;
-      if (i == 0) {
+  std::string hint = help[i];
+  b->help = [live, control, hint] {
+    if (control == ClockEnabled)
+      return std::string("Clock ") +
+             (live && live->module &&
+                      live->getModule<Module>()->clockEnabled.load()
+                  ? "on"
+                  : "off") +
+             " — Actions CV ch 1";
+    return hint;
+  };
+  b->configure(18, 18, 1.1f, .8f, .4f, 1900 + i);
+  b->textSize = 8;
+  bool needsMultipleSteps =
+      control == AdvanceStep || control == ResetStep || control == DeleteStep;
+  b->enabled = [live, control, needsMultipleSteps] {
+    if (!live) return false;
+    if (control == UpdateStep || control == RecallStep) {
+      live->refreshSequenceModified();
+      return live->module && live->sequenceModified;
+    }
+    return !live->module || !needsMultipleSteps ||
+           live->sequence.steps.size() > 1;
+  };
+  b->pressed = [live, b, control] {
+    return b->isEnabled() &&
+           (APP->event->getDraggedWidget() == b ||
+            (control == ClockEnabled && live && live->module &&
+             live->getModule<Module>()->clockEnabled.load()));
+  };
+  b->action = [live, b, control] {
+    auto* m = live ? live->getModule<Module>() : nullptr;
+    if (!m || !b->isEnabled()) return;
+    switch (control) {
+      case ClockEnabled:
         m->clockEnabled.store(!m->clockEnabled.load());
-        saveGroup();
-      } else if (i == 1)
+        live->saveGroup();
+        break;
+      case AdvanceStep:
         m->manualClocks.fetch_add(1);
-      else if (i == 2)
+        break;
+      case ResetStep:
         m->manualResets.fetch_add(1);
-      else if (i == 3)
-        appendSequenceStep();
-      else if (i == 4)
-        updateSequenceStep();
-      else if (i == 5)
-        recallSequenceStep();
-      else
-        deleteSequenceStep();
-    };
+        break;
+      case SaveNewStep:
+        live->appendSequenceStep();
+        break;
+      case UpdateStep:
+        live->updateSequenceStep();
+        break;
+      case RecallStep:
+        live->recallSequenceStep();
+        break;
+      case DeleteStep:
+        live->deleteSequenceStep();
+        break;
+      default:
+        break;
+    }
+  };
+  return b;
+}
+void createSequenceControls() {
+  for (int id = ClockEnabled; id < StripControlCount; ++id) {
+    auto* b = createSequenceButton(StripControl(id));
     sequenceButtons.push_back(b);
     addChild(b);
   }

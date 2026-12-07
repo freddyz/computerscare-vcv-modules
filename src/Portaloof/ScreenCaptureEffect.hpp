@@ -7,7 +7,7 @@ using namespace rack;
 // ── ScreenCapture
 // ───────────────────────────────────────────────────────────── Grabs the
 // actual OpenGL framebuffer every frame and stores it as an NVG image. Calling
-// drawInPanel() re-renders that snapshot into an arbitrary rectangle — creating
+// drawInPanel() re-renders that snapshot into an arbitrary rectangle, creating
 // a one-frame-delayed feedback loop.
 //
 // The capture happens mid-frame (inside drawLayer), so it picks up all module
@@ -87,7 +87,7 @@ struct ScreenCapture {
     nvgFill(vg);
   }
 
-  // Does NOT free GPU resources — safe to call from a destructor that may
-  // run without an active GL context. Rack will reclaim VRAM on exit.
+  // Safe to call from a destructor without a GL context because it leaves
+  // GPU resources allocated. Rack will reclaim VRAM on exit.
   ~ScreenCapture() = default;
 };

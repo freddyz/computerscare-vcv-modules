@@ -150,7 +150,7 @@ void testBeekContextMenu(const std::string& output, float scale, Add add,
         if (item->text == "Theme") theme = item;
       }
     const std::vector<std::string> subpatch = {
-        "Edit Subpatch", "Rename…", "Load Subpatch…", "Save Subpatch…", "Eject Subpatch"};
+        "Edit Subpatch", "Rename…", "Load Subpatch…", "Quick Save Subpatch", "Save Subpatch...", "Eject Subpatch"};
     require(rows.size() >= native.size() + subpatch.size() &&
                 std::equal(native.begin(), native.end(), rows.begin()),
             "Beekapoo must keep the native actions and shortcuts in Rack order");

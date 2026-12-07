@@ -222,6 +222,11 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
     for(size_t i=0;i<occupied.size();++i)for(size_t j=0;j<i;++j)require(!occupied[i]->box.intersects(occupied[j]->box),"Controls do not overlap");
   }
   owner->requestedWidth=330;m->panelTheme=1;owner->layoutControls();owner->step();
+  auto* quickSave = owner->managementButtons[2];
+  require(quickSave->visible && quickSave->iconAndText &&
+              quickSave->label() == "Quick Save Subpatch" &&
+              quickSave->help().find("Quick Save Subpatch") == 0,
+          "Quick save uses the full label when the panel is wide enough");
   child->params[0].setValue(.42f);owner->refreshSequenceModified();require(!owner->sequenceModified&&!owner->sequenceButtons[5]->isEnabled(),"Returning to one step clears sequence UI");
   render("/single-live-light.png");
   owner->appendSequenceStep();child->params[0].setValue(1.2f);owner->appendSequenceStep();owner->exposeParameter(child->id,3);owner->exposeParameter(child->id,6);owner->requestedWidth=285;m->panelTheme=2;owner->layoutControls();owner->step();owner->refreshSequenceModified();render("/snapshots-captured-dark.png");
@@ -262,6 +267,182 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   owner->refreshSequenceModified();
   require(child->params[0].getValue()==.37f&&saved(0,0)==snapshot&&owner->sequenceModified,"Full patch reload preserves unsaved live sound and saved snapshot");
   owner->recallSequenceStep();m->process({});require(child->params[0].getValue()==snapshot,"Reloaded snapshot remains recallable");
+  {
+    auto& cv = m->inputs[Module::ACTIONS_INPUT];
+    engine::Module::ProcessArgs args{48000, 1.f / 48000, 0};
+    cv.channels = Module::ACTION_CHANNEL_COUNT;
+    auto pulse = [&](int channel) {
+      cv.setVoltage(0.f, channel);
+      m->process(args);
+      cv.setVoltage(10.f, channel);
+      m->process(args);
+      owner->step();
+      cv.setVoltage(0.f, channel);
+      m->process(args);
+    };
+    const int count = int(owner->sequence.steps.size());
+    child->params[0].setValue(.52f);
+    pulse(Module::SAVE_NEW_STEP_CHANNEL);
+    require(int(owner->sequence.steps.size()) == count + 1 &&
+                m->playingStep.load() == count && saved(count, 0) == .52f,
+            "Save New CV appends and selects a snapshot of the live values");
+    pulse(Module::SAVE_NEW_STEP_CHANNEL);
+    require(int(owner->sequence.steps.size()) == count + 1,
+            "A second Save New pulse inside the quiet interval is discarded");
+    child->params[0].setValue(.62f);
+    pulse(Module::SAVE_STEP_CHANNEL);
+    require(saved(count, 0) == .62f &&
+                int(owner->sequence.steps.size()) == count + 1,
+            "Save Current CV overwrites the active snapshot without appending");
+    child->params[0].setValue(.72f);
+    pulse(Module::RECALL_STEP_CHANNEL);
+    require(child->params[0].getValue() == .62f && m->playingStep.load() == count,
+            "Recall CV restores the active snapshot without changing steps");
+    cv.channels = 0;
+    owner->deleteSequenceStep(count);
+    select(0);
+  }
+  owner->editSubpatch();
+  auto* editor = static_cast<beekapoo::RackEditSession*>(owner->editSession.get());
+  require(editor, "Edit opens the Rack toolbar");
+  const int panelOrder[] = {0, 1, 3, 4, 5};
+  for (size_t i = 0; i < editor->transportButtons.size(); ++i) {
+    auto* button = editor->transportButtons[i];
+    auto* panelButton = owner->sequenceButtons[panelOrder[i]];
+    float height = editor->done->box.size.y;
+    require(button->icon == panelButton->icon &&
+                button->box.size == Vec(height, height) &&
+                button->isEnabled() == panelButton->isEnabled(),
+            "Edit transport mirrors the panel buttons");
+  }
+  auto* clock = editor->transportButtons.front();
+  bool clockWasOn = m->clockEnabled.load();
+  clock->action();
+  require(clock->isPressed() == !clockWasOn &&
+              clock->isPressed() == owner->sequenceButtons[0]->isPressed(),
+          "Edit clock toggles the shared transport state");
+  clock->action();
+  child->params[0].setValue(.37f);
+  require(editor->transportButtons[3]->isEnabled(),
+          "Edit save enables when a step changes");
+  auto* editorParent = editor->parent;
+  editorParent->removeChild(editor);
+  for (float width : {1200.f, 480.f}) {
+    editor->layoutToolbar(width);
+    auto* options = editor->optionsButton;
+    require(options->box.pos.x == editor->setsButton->box.getRight() + 12 &&
+                options->box.pos.y == editor->setsButton->box.pos.y &&
+                options->box.getRight() <= width - 10,
+            "Edit options follows Module sets at wide and narrow widths");
+    for (auto* widget : editor->children)
+      if (widget != options && widget->visible)
+        require(!widget->box.intersects(options->box),
+                "Edit options has a reserved space in the top row");
+    for (auto* button : editor->transportButtons)
+      require(button->box.pos.y == editor->transportButtons.front()->box.pos.y &&
+                  button->box.getRight() <= width,
+              "Edit transport stays together at wide and narrow widths");
+    require((editor->toolbarHeight > 52) == (width < 1200),
+            "Edit toolbar wraps at narrow window widths");
+    Rect original = editor->box;
+    editor->box = Rect(Vec(), Vec(width, editor->toolbarHeight));
+    capture(editor, output + (width < 1200 ? "/edit-options-last-narrow.png"
+                                           : "/edit-options-last-wide.png"),
+            scale, false);
+    editor->box = original;
+  }
+  editorParent->addChild(editor);
+  const Vec sceneSize = APP->scene->box.size;
+  APP->scene->box.size = Vec(480.5f, 600);
+  editor->layoutToolbar(APP->scene->box.size.x);
+  editor->optionsButton->action();
+  auto* editOverlay = dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
+  require(editOverlay, "Edit options opens a native menu");
+  auto* editMenu = dynamic_cast<ui::Menu*>(editOverlay->children.front());
+  require(editMenu, "Edit options contains a native menu");
+  editOverlay->step();
+  require(editOverlay->box.contains(editMenu->box),
+          "Edit options menu fits inside the narrow window");
+  require(editMenu->box.pos == editMenu->box.pos.floor(),
+          "Edit options stays pixel-aligned after viewport fitting");
+  auto checkToggle = [&](const char* label, const std::function<bool()>& get) {
+    ui::MenuItem* toggle = nullptr;
+    for (auto* widget : editMenu->children)
+      if (auto* item = dynamic_cast<ui::MenuItem*>(widget))
+        if (item->text == label) toggle = item;
+    require(toggle, "Edit options must contain the requested toggle");
+    auto checked = [&] {
+      return toggle->rightText.find(CHECKMARK_STRING) != std::string::npos;
+    };
+    bool initial = get();
+    require(checked() == initial, "Edit toggle reflects its current setting");
+    widget::Widget::ActionEvent event;
+    toggle->onAction(event);
+    toggle->step();
+    require(get() != initial && checked() == get(),
+            "Edit toggle changes its setting and checkmark");
+    toggle->onAction(event);
+    toggle->step();
+    require(get() == initial && checked() == initial,
+            "Edit toggle can restore its original setting");
+  };
+  checkToggle("Show Beekapoo panel", [&] { return editor->showPanel; });
+  checkToggle("New modules inside", [&] { return owner->captureNewModules; });
+  checkToggle("Mark members", [&] { return editor->showMembers; });
+  ui::Menu* sequencer = nullptr;
+  for (auto* widget : editMenu->children)
+    if (auto* item = dynamic_cast<ui::MenuItem*>(widget))
+      if (item->text == "Sequencer") sequencer = item->createChildMenu();
+  require(sequencer && !sequencer->children.empty(),
+          "Edit options contains the Sequencer submenu");
+  delete sequencer;
+  editOverlay->removeChild(editMenu);
+  editMenu->box.pos = Vec();
+  capture(editMenu, output + "/edit-options-menu.png", scale, false);
+  editOverlay->addChild(editMenu);
+  APP->scene->removeChild(editOverlay);
+  delete editOverlay;
+  APP->scene->box.size = sceneSize;
+  if (!editor->showPanel) editor->togglePanel();
+  require(!owner->parameters.empty(), "Edit Lock fixture exposes parameters");
+  const auto param = owner->parameters.front();
+  const auto position = param.knob->box.getCenter();
+  auto clickPanelParameter = [&] {
+    widget::EventContext context;
+    widget::Widget::ButtonEvent event;
+    event.context = &context;
+    event.pos = position;
+    event.button = GLFW_MOUSE_BUTTON_LEFT;
+    event.action = GLFW_PRESS;
+    owner->onButton(event);
+    require(event.isConsumed() && !event.getTarget(),
+            "Edit Lock intercepts exposed parameter clicks without dragging");
+  };
+  float originalValue = child->params[param.paramId].getValue();
+  editor->randomLockButton->action();
+  clickPanelParameter();
+  require(owner->randomLocked(param.id, param.paramId),
+          "Clicking the edit panel locks the source parameter");
+  clickPanelParameter();
+  require(!owner->randomLocked(param.id, param.paramId) &&
+              child->params[param.paramId].getValue() == originalValue,
+          "Clicking again unlocks the parameter without changing its value");
+  editor->togglePanel();
+  require(!owner->panelLockActive(),
+          "Undocked main panel does not intercept clicks in edit Lock mode");
+  editor->togglePanel();
+  editor->randomLockButton->action();
+  editor->done->action();
+  owner->toggleRandomLock(param.id, -1);
+  for (const auto& exposed : owner->parameters)
+    if (exposed.id == param.id)
+      require(owner->randomLocked(exposed.id, exposed.paramId),
+              "Module lock covers all exposed parameters");
+  rack->deselectAll();
+  owner->returnHighlight = 0;
+  owner->requestedWidth = 330;
+  owner->layoutControls();
+  render("/front-panel-module-lock.png");
   rack->clear();APP->history->clear();
   std::puts("Beek snapshots: capture/update/recall, manual/CV/Scan playback, no autosave, locks, MIDI, save/reload, delete/undo, clone isolation and layout passed");
 }

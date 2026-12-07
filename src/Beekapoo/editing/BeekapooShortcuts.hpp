@@ -1,5 +1,6 @@
 #pragma once
 namespace beekapoo {
+constexpr char quickSaveSubpatchLabel[] = "Quick Save Subpatch";
 enum class KeyAction {
   Clock,
   Next,
@@ -44,7 +45,8 @@ inline const std::vector<KeyBinding>& keyBindings() {
       {GLFW_KEY_L, 0, "L", "Lock exposed parameters", KeyAction::Lock},
       {GLFW_KEY_E, 0, "E", "Edit Subpatch", KeyAction::Edit},
       {GLFW_KEY_E, GLFW_MOD_SHIFT, "⇧E", "Eject", KeyAction::Eject},
-      {GLFW_KEY_S, GLFW_MOD_SHIFT, "⇧S", "Save Beek preset", KeyAction::Save},
+      {GLFW_KEY_S, GLFW_MOD_SHIFT, "⇧S", quickSaveSubpatchLabel,
+       KeyAction::Save},
   };
   return bindings;
 }

@@ -908,6 +908,30 @@ void ModuleSetEditor::Card::draw(const DrawArgs& args) {
     nvgStrokeWidth(vg, picker ? 1.5f : 3.f);
     nvgStroke(vg);
   }
+  if (APP->event->getHoveredWidget() == this && editor->current() &&
+      !editor->readOnly() &&
+      (included || generated::unavailableReason(model).empty())) {
+    float radius =
+        std::min(10.f / (picker ? 1.f : editor->rackScale), box.size.x * .45f);
+    float x = std::max(box.size.x * .5f, box.size.x - radius - 4);
+    float y = radius + 4;
+    nvgBeginPath(vg);
+    nvgCircle(vg, x, y, radius);
+    nvgFillColor(vg, included ? nvgRGB(117, 48, 51) : nvgRGB(32, 91, 68));
+    nvgFill(vg);
+    nvgStrokeColor(vg, nvgRGB(236, 241, 238));
+    nvgStrokeWidth(vg, radius * .16f);
+    nvgStroke(vg);
+    nvgBeginPath(vg);
+    nvgMoveTo(vg, x - radius * .48f, y);
+    nvgLineTo(vg, x + radius * .48f, y);
+    if (!included) {
+      nvgMoveTo(vg, x, y - radius * .48f);
+      nvgLineTo(vg, x, y + radius * .48f);
+    }
+    nvgStrokeWidth(vg, radius * .23f);
+    nvgStroke(vg);
+  }
 }
 void ModuleSetEditor::Card::onButton(const ButtonEvent& e) {
   if (e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT) {

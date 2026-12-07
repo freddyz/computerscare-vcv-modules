@@ -208,7 +208,7 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
   bool hiddenUiApplied = false;
   bool lastHideUiForSizing = false;
 
-  // Cache for triggered mode — holds the last rendered frame's params
+  // Triggered mode cache holding the last rendered frame's parameters.
   bool cachedRowEnabled[2][10] = {};
   float cachedRowValue[2][10] = {};
   bool hasValidCache = false;
@@ -274,7 +274,7 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
       setPanel(svgBg);
     }
 
-    // ── Resize handles — added early so they are lower z-order than params
+    // ── Resize handles go below parameter controls in z-order.
     // ────
     rightHandle = new ComputerscareResizeHandle();
     rightHandle->right = true;
@@ -640,7 +640,7 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
   }
 
   void drawHeaderLayer(const DrawArgs& args, int layer, bool hideUi) {
-    // Header drawn last — on top of everything including kaleidoscope
+    // Draw the header last so it appears above every layer.
     if (!hideUi && layer == 1 && headerSvg && headerSvg->handle) {
       float svgW = headerSvg->handle->width;
       float svgH = headerSvg->handle->height;
@@ -975,8 +975,8 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
               nvgFill(drawVg);
             }
           } else {
-            // No kaleidoscope — apply rotation then translate in image space so
-            // one full 0-10V sweep always traverses one wrapped image cycle.
+            // With kaleidoscope off, rotate and then translate in image space
+            // so one full 0-10V sweep always traverses one wrapped image cycle.
             float cosA = rotOn ? fabsf(cosf(rotV * (float)M_PI / 180.f)) : 1.f;
             float sinA = rotOn ? fabsf(sinf(rotV * (float)M_PI / 180.f)) : 0.f;
             if (rotOn) applyRotation(drawVg, rotV);
@@ -1018,7 +1018,8 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
                 }
               }
             } else {
-              // Image drawn with exact rect — no tiling, no smear at edges.
+              // Draw to the exact image rectangle to avoid tiling and edge
+              // smearing.
               NVGpaint p = nvgImagePattern(drawVg, -imgHW, -hh, imgW, mirrorH,
                                            0.f, img, alpha);
               nvgBeginPath(drawVg);

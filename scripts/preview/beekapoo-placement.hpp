@@ -69,9 +69,9 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
             "The real panel must be immediately left of the first member");
   };
   docked();
-  session()->panelButton->action();
+  session()->togglePanel();
   require(owner->box.pos == home, "Panel off must return the panel home");
-  session()->panelButton->action();
+  session()->togglePanel();
   docked();
   auto* events = APP->event;
   auto* oldRoot = events->rootWidget;
@@ -215,9 +215,9 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
   owner->focusEditedMembers(owner);
   positionViewport();
   capture(APP->scene, output + "/moved-live-panel-edit.png", scale, false);
-  session()->panelButton->action();
+  session()->togglePanel();
   require(owner->box.pos == home, "Panel off must return a moved panel home");
-  session()->panelButton->action();
+  session()->togglePanel();
   docked();
   events->rootWidget = oldRoot;
   session()->finish(true);

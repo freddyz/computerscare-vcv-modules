@@ -1209,7 +1209,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   auto* editingState=realHost->module->dataToJson();realHost->module->dataFromJson(editingState);json_decref(editingState);realHost->step();
   session=dynamic_cast<beekapoo::RackEditSession*>(realHost->editSession.get());
   require(session && rack->getModule(realAId)==realA && rack->getModule(joinedId)==joined,"Reloading an editing state must resume with original native widgets");
-  session->panelButton->action();session->step();require(!session->showPanel && realHost->controls->visible,"Panel off must keep the Beekapoo controls available in the main patch");session->panelButton->action();
+  session->togglePanel();session->step();require(!session->showPanel && realHost->controls->visible,"Panel off must keep the Beekapoo controls available in the main patch");session->togglePanel();
   session->exposeMode=true;
   APP->scene->box.size=Vec(1000,720);APP->scene->rackScroll->box.size=Vec(1000,690);
   APP->scene->rackScroll->step();session->step();
@@ -1485,9 +1485,9 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   group->moveEditedMembers(true,false);
   require(group->controls->visible && !group->parameters.empty(),"Near editing must retain the owner's mapped control layer");
   for(auto& p:group->parameters)require(p.knob->visible,"Mapped parameters must remain drawn on Beekapoo itself in Near edit mode");
-  realSession->panelButton->action();
+  realSession->togglePanel();
   require(!realSession->showPanel && group->controls->visible && !group->frame->visible && group->memberFrames.front()->visible,"Undocking must preserve the panel controls and frame");
-  realSession->panelButton->action();
+  realSession->togglePanel();
   {
     auto* parent=group->parent;auto position=group->box.pos;parent->removeChild(group);group->box.pos=Vec();
     capture(group,output+"/35-near-edit-panel.png",scale,false);
@@ -1543,7 +1543,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     capture(menu,output+"/30-edit-fade-menu.png",scale,false);
     delete menu;APP->scene->removeChild(overlay);delete overlay;
   }
-  if(realSession->showPanel)realSession->panelButton->action();
+  if(realSession->showPanel)realSession->togglePanel();
   realSession->finish(true);group->editSubpatch();
   realSession=static_cast<beekapoo::RackEditSession*>(group->editSession.get());realSession->step();
   require(!realSession->showPanel,"Real Subpatch reopens with Panel still off");
@@ -1960,20 +1960,20 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   APP->event->setSelectedWidget(nullptr);APP->scene->removeChild(field);delete field;
   dispatchEditKey(GLFW_KEY_GRAVE_ACCENT,GLFW_MOD_SHIFT);require(joint->showKeyboard,"Tilde shows edit shortcuts");
   dispatchEditKey(GLFW_KEY_GRAVE_ACCENT,0,GLFW_RELEASE);require(!joint->showKeyboard,"Release hides shortcuts");
-  require(joint->showMembers && joint->membersButton->pressed(),"Subpatch member logos must be enabled by default");
-  joint->membersButton->action();
+  require(joint->showMembers,"Subpatch member logos must be enabled by default");
+  joint->toggleMemberMarks();
   auto* markerState=jointHost->editSessionState();
   require(!joint->showMembers && json_is_false(json_object_get(markerState,"members")),"Member logo toggle must be saved with the edit session");
-  json_decref(markerState);joint->membersButton->action();
-  require(joint->panelButton->help()=="Show Beekapoo panel [P]" && joint->done->help().find("[esc]")!=std::string::npos,"Edit toolbar tooltips must explain Panel and Done's shortcut");
+  json_decref(markerState);joint->toggleMemberMarks();
+  require(joint->done->help().find("[esc]")!=std::string::npos,"Edit toolbar tooltip must explain Done's shortcut");
   joint->layoutToolbar(520);
   require(joint->toolbarHeight>52,"Larger edit controls must wrap in narrow windows");
   joint->layoutToolbar(APP->scene->rackScroll->box.size.x);
   require(jointHost->managementButtons.size()==3 && jointHost->managementButtons[1]->text=="Eject","Panel must have Edit, Eject and Save management buttons");
-  joint->newModulesButton->action();require(!jointHost->captureNewModules,"New module destination toggle must select Outside");
+  joint->toggleNewModulesInside();require(!jointHost->captureNewModules,"New module destination toggle must select Outside");
   auto* stayOutside=add(gainModel,Vec(1200,4*RACK_GRID_HEIGHT));joint->step();
   require(!jointHost->contains(stayOutside->module),"Modules added in Outside mode must remain in the main patch");
-  joint->newModulesButton->action();joint->step();
+  joint->toggleNewModulesInside();joint->step();
   require(!jointHost->contains(stayOutside->module),"Switching Inside must not capture existing outside modules");
   auto* jointC=add(gainModel,jointB->box.pos+Vec(150,0));
   APP->event->setDraggedWidget(jointC,GLFW_MOUSE_BUTTON_LEFT);
@@ -2001,7 +2001,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   APP->history->undo();jointHost->step();
   joint=static_cast<beekapoo::RackEditSession*>(jointHost->editSession.get());
   require(joint && jointA->box.pos.y>=4*RACK_GRID_HEIGHT,"Near Undo must restore the previous position and keep editing");
-  joint->panelButton->action();
+  joint->togglePanel();
   auto* leftBlock=add(gainModel,jointHost->box.pos-Vec(6000,0));
   leftBlock->box.size=Vec(6000,2*RACK_GRID_HEIGHT);
   auto* rightBlock=add(gainModel,Vec(jointHost->box.getRight(),jointHost->box.pos.y));
@@ -2014,11 +2014,11 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   require(jointA->box.pos.y>=jointHost->box.getBottom() && jointA->box.pos.x==jointHost->box.pos.x,"Near must use space below when the other sides are occupied");
   require(jointB->box.pos-jointA->box.pos==relativeB && jointC->box.pos-jointA->box.pos==relativeC,"Vertical Near placement must preserve the group's arrangement");
   for(auto* blocker:{leftBlock,rightBlock,aboveBlock}) {rack->removeModule(blocker);delete blocker;}
-  joint->panelButton->action();
+  joint->togglePanel();
   joint->farButton->action();
   requireCentered();
   require(jointB->box.pos-jointA->box.pos==relativeB && jointC->box.pos-jointA->box.pos==relativeC,"Far must preserve the group's relative arrangement");
-  joint->newModulesButton->action();require(!jointHost->captureNewModules,"Outside preference selected before closing");
+  joint->toggleNewModulesInside();require(!jointHost->captureNewModules,"Outside preference selected before closing");
   std::map<int64_t,Vec> kept;for(auto& member:jointHost->members)kept[member.id]=member.widget->box.pos;
   joint->done->action();jointHost->editSubpatch();
   joint=static_cast<beekapoo::RackEditSession*>(jointHost->editSession.get());
@@ -2026,10 +2026,10 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   require(!jointHost->captureNewModules,"New-module destination must persist across editing sessions");
   require(joint->showPanel,"New Beeks dock their Panel by default");
   for(bool visible:{false,true}) {
-    if(joint->showPanel!=visible)joint->panelButton->action();
+    if(joint->showPanel!=visible)joint->togglePanel();
     joint->done->action();jointHost->editSubpatch();
     joint=static_cast<beekapoo::RackEditSession*>(jointHost->editSession.get());joint->step();
-    require(joint->showPanel==visible&&joint->panelButton->pressed()==visible,"Panel preference survives Done and reopening Edit");
+    require(joint->showPanel==visible,"Panel preference survives Done and reopening Edit");
     joint->done->action();
     auto* m=jointHost->getModule<beekapoo::Module>();auto* saved=m->dataToJson();
     require(json_is_true(json_object_get(saved,"showEditPanel"))==visible,"Panel preference is saved even outside Edit");

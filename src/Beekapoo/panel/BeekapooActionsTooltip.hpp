@@ -5,11 +5,22 @@ struct ActionsTooltip : ui::Tooltip {
   WeakPtr<ui::Tooltip> native;
   WeakPtr<app::PortWidget> port;
   static const char* channelLabel(int channel) {
-    const char* labels[] = {
-        "clock",          "scan",        "reset",           "wig exposed",
-        "wig all",        "rnd exposed", "rnd all",         "new patch",
-        "grow",           "wig amount",  "wig probability", "rnd amount",
-        "rnd probability"};
+    const char* labels[] = {"clock",
+                            "scan",
+                            "reset",
+                            "wig exposed",
+                            "wig all",
+                            "rnd exposed",
+                            "rnd all",
+                            "new patch",
+                            "grow",
+                            "wig amount",
+                            "wig probability",
+                            "rnd amount",
+                            "rnd probability",
+                            "save new step",
+                            "save current step",
+                            "recall step"};
     return channel >= 0 && channel < Module::ACTION_CHANNEL_COUNT
                ? labels[channel]
                : "unused";
@@ -37,7 +48,7 @@ struct ActionsTooltip : ui::Tooltip {
            ++i) {
         std::string prefix =
             "\n" + std::to_string(i + 1) + " [" + channelLabel(i) + "]: ";
-        if (i == Module::SCAN_CHANNEL && scanOff) prefix += "OFF — ";
+        if (i == Module::SCAN_CHANNEL && scanOff) prefix += "OFF, ";
         if (i >= channels) {
           labeled += prefix + "no connection";
           continue;

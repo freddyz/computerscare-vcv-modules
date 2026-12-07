@@ -210,7 +210,21 @@ void testBeekModuleSets(const std::string& output, float scale, Add add, Require
       for(auto* other:editor->cards)if(other!=c)require(!c->box.intersects(other->box),"Automatically placed previews must not overlap");
     }
   };
+  auto renderHover = [&](ModuleSetEditor::Card* card, const char* filename) {
+    require(card, "Hover preview requires a module card");
+    auto* parent = card->parent;
+    auto pos = card->box.pos;
+    parent->removeChild(card);
+    card->box.pos = Vec();
+    APP->event->setHoveredWidget(card);
+    capture(card, output + filename, scale, false);
+    APP->event->setHoveredWidget(nullptr);
+    card->box.pos = pos;
+    parent->addChild(card);
+  };
+  renderHover(pickerFor(delay), "/module-set-hover-add.png");
   clickCard(pickerFor(delay));require(editor->findCard(delay),"Click on the left must add a module immediately");
+  renderHover(editor->findCard(delay), "/module-set-hover-remove.png");
   require(editor->hasChanges()&&editor->setChanged(subset)&&editor->saveButton->enabled(),"Membership edit marks the draft unsaved");
   require(!sets.find(subset)->modules.count(delay)&&readStore()==originalStore,"Unsaved membership stays out of live sets and disk");
   editor->undo();require(!editor->hasChanges(),"Undo back to saved contents clears the unsaved indicator");editor->redo();editor->step();

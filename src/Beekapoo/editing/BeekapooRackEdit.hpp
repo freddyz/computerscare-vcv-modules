@@ -47,9 +47,9 @@ struct RackEditSession : widget::Widget {
   };
   // One fresh variation per member per editing session, never per frame.
   std::map<int64_t, MemberTag> memberTags;
-  ActionButton *done, *exposeButton, *panelButton, *removeButton,
-      *newModulesButton, *nearButton, *farButton, *membersButton,
-      *randomLockButton, *optionsButton, *setsButton, *sequenceButton;
+  ActionButton *done, *exposeButton, *removeButton, *nearButton, *farButton,
+      *randomLockButton, *optionsButton, *setsButton;
+  std::array<ActionButton*, 5> transportButtons;
   std::vector<WeakPtr<RackEditHighlight>> highlights;
   explicit RackEditSession(Beekapoo* group)
       : owner(group),
@@ -104,50 +104,51 @@ struct RackEditSession : widget::Widget {
     };
     optionsButton = addButton("...", 820, 38, [this] {
       auto group = owner;
-      auto* menu = createMenu();
+      if (!group) return;
+      optionsButton->clearTooltip();
+      auto* menu = createMenu<ButtonMenu>();
+      menu->box.pos =
+          optionsButton->getAbsoluteOffset(Vec(0, optionsButton->box.size.y));
+      WeakPtr<RackEditSession> session = this;
+      menu->addChild(createCheckMenuItem(
+          "Show Beekapoo panel", "P",
+          [session] { return session && session->showPanel; },
+          [session] {
+            if (session) session->togglePanel();
+          }));
+      menu->addChild(createCheckMenuItem(
+          "New modules inside", "N",
+          [group] { return group && group->captureNewModules; },
+          [session] {
+            if (session) session->toggleNewModulesInside();
+          }));
+      menu->addChild(createCheckMenuItem(
+          "Mark members", "",
+          [session] { return session && session->showMembers; },
+          [session] {
+            if (session) session->toggleMemberMarks();
+          }));
+      menu->addChild(new ui::MenuSeparator);
       menu->addChild(createMenuItem(
           "Unlock all params", "",
           [group] {
             if (group) group->unlockRandomization();
           },
-          !group || group->randomLocks.empty()));
+          group->randomLocks.empty()));
       menu->addChild(createMenuItem(
           "Clear all custom labels", "",
           [group] {
             if (group) group->clearCustomLabels();
           },
-          !group || group->customLabels.empty()));
+          group->customLabels.empty()));
+      menu->addChild(new ui::MenuSeparator);
+      menu->addChild(createSubmenuItem("Sequencer", group->sequenceStatus(),
+                                       [group](ui::Menu* sub) {
+                                         if (group)
+                                           group->appendSequenceMenu(sub);
+                                       }));
     });
     optionsButton->help = [] { return "Edit options"; };
-    panelButton = addButton("Panel", 206, 80, [this] {
-      showPanel = !showPanel;
-      if (owner) {
-        owner->getModule<Module>()->showEditPanel.store(showPanel);
-        if (showPanel) {
-          panelDocked = true;
-          lastPanelPosition = owner->box.pos;
-        } else
-          restorePanelPosition();
-        owner->moveEditedMembers(false, false, true);
-      }
-    });
-    panelButton->pressed = [this] { return showPanel; };
-    panelButton->help = [] { return "Show Beekapoo panel [P]"; };
-    newModulesButton = addButton("New: Inside", 298, 146, [this] {
-      if (owner) {
-        owner->captureNewModules = !owner->captureNewModules;
-        owner->saveGroup();
-      }
-    });
-    newModulesButton->caption = [this] {
-      return owner && owner->captureNewModules ? "New: Inside" : "New: Outside";
-    };
-    newModulesButton->pressed = [this] {
-      return owner && owner->captureNewModules;
-    };
-    newModulesButton->help = [] {
-      return "Choose whether new modules join this Subpatch [N]";
-    };
     nearButton = addButton("Near", 456, 66, [this] {
       if (owner) owner->moveEditedMembers(true);
     });
@@ -158,50 +159,74 @@ struct RackEditSession : widget::Widget {
       return "Move this Subpatch near Beekapoo [Shift+F]";
     };
     farButton->help = [] { return "Move the Subpatch somewhere quiet [F]"; };
-    membersButton = addButton("Members", 606, 100, [this] {
-      showMembers = !showMembers;
-      if (owner) {
-        owner->markMembers = showMembers;
-        owner->saveGroup();
-      }
-    });
-    membersButton->pressed = [this] { return showMembers; };
-    membersButton->help = [] { return "Mark Subpatch modules"; };
     removeButton = addButton("Remove", 718, 96, [this] {
       if (owner) owner->removeSelection();
     });
     removeButton->help = [] { return "Remove selected modules from Beekapoo"; };
     removeButton->visible = false;
-    sequenceButton = addButton("Originals LIVE", 1020, 290, [this] {
-      if (owner) owner->showSequenceMenu();
-    });
-    sequenceButton->textSize = 16;
-    sequenceButton->caption = [this] {
-      return std::string("Originals LIVE | ") +
-             (owner ? owner->sequenceStatus() : "");
-    };
-    sequenceButton->help = [] {
-      return "Original modules and the main panel stay live. Step selection "
-             "recalls their saved values.";
-    };
+    const StripControl transportOrder[] = {ClockEnabled, AdvanceStep,
+                                           SaveNewStep, UpdateStep, RecallStep};
+    for (size_t i = 0; i < transportButtons.size(); ++i) {
+      auto* button = group->createSequenceButton(transportOrder[i]);
+      float size = done->box.size.y;
+      button->configure(size, size, 3, 2, .8f, button->shapeSeed);
+      button->iconMagnification = 1.45f;
+      transportButtons[i] = button;
+      addChild(button);
+    }
     layoutToolbar(APP->scene->box.size.x);
   }
   void layoutToolbar(float width) {
-    float x = 10, y = 7;
-    for (auto* button :
-         {done, exposeButton, randomLockButton, panelButton, newModulesButton,
-          nearButton, farButton, membersButton, removeButton, setsButton,
-          optionsButton, sequenceButton}) {
-      if (!button->visible) continue;
-      if (x > 10 && x + button->box.size.x + 10 > width) {
-        x = 10;
-        y += 48;
+    constexpr float margin = 10, rowSpacing = 48, gap = 12, transportGap = 6;
+    const float right = width - margin;
+    float x = margin, y = 7;
+    auto wrap = [&](float itemWidth) {
+      if (x > margin && x + itemWidth > right) {
+        x = margin;
+        y += rowSpacing;
       }
+    };
+    auto place = [&](ActionButton* button, float gap) {
+      wrap(button->box.size.x);
       button->box.pos = Vec(x, y);
-      x += button->box.size.x + 12;
-    }
+      x += button->box.size.x + gap;
+    };
+    place(done, gap);
+    float transportWidth = (transportButtons.size() - 1) * transportGap;
+    for (auto* button : transportButtons) transportWidth += button->box.size.x;
+    wrap(transportWidth);
+    for (auto* button : transportButtons) place(button, transportGap);
+    x += gap - transportGap;
+    for (auto* button :
+         {exposeButton, randomLockButton, nearButton, farButton, removeButton})
+      if (button->visible) place(button, gap);
+    wrap(setsButton->box.size.x + gap + optionsButton->box.size.x);
+    place(setsButton, gap);
+    place(optionsButton, gap);
     toolbarHeight = y + 45;
-    descriptionPosition = x + 210 < width ? Vec(x + 5, y + 25) : Vec(-1, -1);
+    descriptionPosition = Vec(x + 5, y + 25);
+  }
+  void togglePanel() {
+    if (!owner) return;
+    showPanel = !showPanel;
+    owner->getModule<Module>()->showEditPanel.store(showPanel);
+    if (showPanel) {
+      panelDocked = true;
+      lastPanelPosition = owner->box.pos;
+    } else
+      restorePanelPosition();
+    owner->moveEditedMembers(false, false, true);
+  }
+  void toggleNewModulesInside() {
+    if (!owner) return;
+    owner->captureNewModules = !owner->captureNewModules;
+    owner->saveGroup();
+  }
+  void toggleMemberMarks() {
+    if (!owner) return;
+    showMembers = !showMembers;
+    owner->markMembers = showMembers;
+    owner->saveGroup();
   }
   bool canAdopt(app::ModuleWidget* w) const {
     return owner && w && w->module && w != owner.get() &&
@@ -342,6 +367,16 @@ struct RackEditSession : widget::Widget {
       return;
     }
     if (!blocked) {
+      if (!mods && (e.key == GLFW_KEY_P || e.key == GLFW_KEY_N)) {
+        if (e.action == GLFW_PRESS) {
+          if (e.key == GLFW_KEY_P)
+            togglePanel();
+          else
+            toggleNewModulesInside();
+        }
+        e.consume(this);
+        return;
+      }
       ActionButton* button = nullptr;
       if (!mods) {
         switch (e.key) {
@@ -351,12 +386,6 @@ struct RackEditSession : widget::Widget {
             break;
           case GLFW_KEY_L:
             button = randomLockButton;
-            break;
-          case GLFW_KEY_P:
-            button = panelButton;
-            break;
-          case GLFW_KEY_N:
-            button = newModulesButton;
             break;
           case GLFW_KEY_F:
             button = farButton;
@@ -569,8 +598,10 @@ struct RackEditSession : widget::Widget {
     nvgFontSize(vg, 10.5f);
     nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
     const std::pair<ActionButton*, const char*> hints[] = {
-        {done, "Esc"},      {exposeButton, "E / X"}, {randomLockButton, "L"},
-        {panelButton, "P"}, {newModulesButton, "N"}, {nearButton, "Shift+F"},
+        {done, "Esc"},
+        {exposeButton, "E / X"},
+        {randomLockButton, "L"},
+        {nearButton, "Shift+F"},
         {farButton, "F"}};
     for (const auto& hint : hints) {
       const auto& r = hint.first->box;
@@ -625,8 +656,7 @@ struct RackEditSession : widget::Widget {
                                            : "Editing Beekapoo";
     float textWidth =
         nvgTextBounds(args.vg, 0, 0, description, nullptr, nullptr);
-    if (descriptionPosition.x >= 0 &&
-        descriptionPosition.x + textWidth < box.size.x - 8)
+    if (descriptionPosition.x + textWidth <= box.size.x - 10)
       nvgText(args.vg, descriptionPosition.x, descriptionPosition.y,
               description, nullptr);
     if (owner) {
@@ -770,6 +800,12 @@ void Beekapoo::forgetEditedMembers(const std::set<int64_t>& removed) {
       ++it;
   }
 }
+bool Beekapoo::panelLockActive() const {
+  if (auto* session = static_cast<RackEditSession*>(editSession.get()))
+    return session->showPanel && session->randomLockMode;
+  return frontLockMode;
+}
+
 void Beekapoo::closeEditSession() {
   if (auto* session = dynamic_cast<RackEditSession*>(editSession.get()))
     session->finish(false);

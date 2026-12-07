@@ -55,19 +55,23 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
     require(!minimum.visible[1]&&!minimum.visible[2],"Smallest header shows only Edit and menu");
   }
   {
-    beekapoo::Module m;engine::Module::ProcessArgs args{};
-    auto& cv=m.inputs[beekapoo::Module::ACTIONS_INPUT];cv.channels=16;
+    using beekapoo::Module;
+    Module m;engine::Module::ProcessArgs args{48000,1.f/48000,0};
+    auto& cv=m.inputs[Module::ACTIONS_INPUT];cv.channels=16;
     m.process(args);
     for(int ch=0;ch<16;++ch) {
       cv.setVoltage(10,ch);m.process(args);
-      const unsigned masks[]={0,0,0,1,8,2,16,64,128,0,0,0,0,0,0,0};
+      const unsigned masks[]={0,0,0,1,8,2,16,64,Module::GrowAction,0,0,0,0,
+                              Module::SaveNewStepAction,Module::SaveStepAction,Module::RecallStepAction};
       unsigned expected=masks[ch];
       require(m.pendingActions.exchange(0)==expected,"Poly action channel must trigger only its assigned action");
       m.process(args);require(m.pendingActions.exchange(0)==0,"Held gate must not retrigger");
       cv.setVoltage(0,ch);m.process(args);
     }
-    for(int ch=3;ch<9;++ch)cv.setVoltage(10,ch);
-    m.process(args);require(m.pendingActions.exchange(0)==219,"Simultaneous action channels must retain every trigger");
+    for(int i=0;i<48000;++i)m.process(args);
+    for(int ch:{3,4,5,6,7,8,13,14,15})cv.setVoltage(10,ch);
+    const unsigned allActions=219 | Module::SaveNewStepAction | Module::SaveStepAction | Module::RecallStepAction;
+    m.process(args);require(m.pendingActions.exchange(0)==allActions,"Simultaneous action channels must retain every trigger");
     cv.channels=0;m.process(args);require(m.pendingActions.exchange(0)==0,"Disconnected poly CV must not trigger stale voices");
     cv.channels=1;cv.setVoltage(10,0);m.process(args);
     require(m.pendingActions.exchange(0)==0,"Mono clock CV must never fire randomization or broadcast to other actions");
@@ -88,6 +92,34 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
     }
     cv.channels=0;m.process(args);
     for(int i=0;i<4;++i)require(m.actionSetting(beekapoo::Module::settingParam(i))==.37f,"Disconnect restores every knob setting");
+  }
+  {
+    using beekapoo::Module;
+    Module m;
+    engine::Module::ProcessArgs args{48000, 1.f / 48000, 0};
+    auto& cv = m.inputs[Module::ACTIONS_INPUT];
+    cv.channels = Module::ACTION_CHANNEL_COUNT;
+    auto process = [&](float grow, float saveNew) {
+      cv.setVoltage(grow, Module::GROW_CHANNEL);
+      cv.setVoltage(saveNew, Module::SAVE_NEW_STEP_CHANNEL);
+      m.process(args);
+      return m.pendingActions.exchange(0);
+    };
+    process(0, 0);
+    require(process(10, 0) == Module::GrowAction, "Grow accepts the first edge");
+    for (int i = 0; i < 159; ++i) process(0, 0);
+    require(process(10, 10) == Module::SaveNewStepAction,
+            "Grow is suppressed while Save New accepts its own first edge");
+    unsigned repeated = 0;
+    for (int i = 1; i <= 96000; ++i) {
+      float voltage = i % 160 == 0 ? 10.f : 0.f;
+      repeated |= process(voltage, voltage);
+    }
+    require(repeated == 0, "A 300 Hz pulse train cannot repeatedly Grow or Save New");
+    for (int i = 0; i < 47999; ++i) repeated |= process(0, 0);
+    require(repeated == 0, "Dropped edges never run after the pulse train stops");
+    require(process(10, 10) == (Module::GrowAction | Module::SaveNewStepAction),
+            "A full second without a rising edge rearms both actions");
   }
   {
     beekapoo::Module state;state.model=modelBeekapooPreview;
@@ -190,13 +222,13 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
       for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child)) {
         unlock|=item->text=="Unlock all params";
         clearLabels|=item->text=="Clear all custom labels";
-        save|=item->text=="Save Beek preset";saveAs|=item->text=="Save Subpatch…";eject|=item->text=="Eject";
+        save|=item->text=="Quick Save Subpatch";saveAs|=item->text=="Save Subpatch...";eject|=item->text=="Eject";
       }
       require(save&&saveAs&&eject&&unlock&&clearLabels,"Hidden header actions stay accessible from the menu");
       auto bottom=menu->children.rbegin();
       require(dynamic_cast<ui::MenuItem*>(*bottom++)->text=="Eject" &&
-              dynamic_cast<ui::MenuItem*>(*bottom++)->text=="Clear steps" &&
-              dynamic_cast<ui::MenuSeparator*>(*bottom),"Clear steps and Eject form the final separated menu group");
+              dynamic_cast<ui::MenuItem*>(*bottom++)->text=="Clear all sequence steps" &&
+              dynamic_cast<ui::MenuSeparator*>(*bottom),"Clear all sequence steps and Eject form the final separated menu group");
       require(owner->ports.size()==count,"Opening the menu must not edit the patch");
       menu->step();overlay->removeChild(menu);menu->box.pos=Vec();
       capture(menu,output+"/functions-menu.png",scale,false);

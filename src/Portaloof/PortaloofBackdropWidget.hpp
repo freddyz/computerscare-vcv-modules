@@ -369,7 +369,7 @@ struct PortaloofBackdropWidget : widget::Widget {
             }
           }
         } else {
-          // Exact rect — no oversized fill so NVG won't tile/smear the edges.
+          // Use the exact rectangle to avoid tiling and edge smearing.
           NVGpaint p =
               nvgImagePattern(args.vg, -imgHW, -hh, imgW, vpH, 0.f, img, alpha);
           nvgBeginPath(args.vg);

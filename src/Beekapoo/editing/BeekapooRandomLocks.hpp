@@ -46,8 +46,11 @@ inline void randomizeWithLocks(engine::Module* source,
   APP->engine->randomizeModule(&callback);
 }
 
-inline void drawRandomLock(NVGcontext* vg, Vec center, float size) {
+inline void drawRandomLock(NVGcontext* vg, Vec center, float size,
+                           bool light = false) {
   nvgSave(vg);
+  auto darkInk = nvgRGB(24, 29, 26);
+  auto lightInk = nvgRGB(218, 223, 220);
   nvgTranslate(vg, center.x, center.y);
   nvgScale(vg, size / 16.f, size / 16.f);
   nvgBeginPath(vg);
@@ -55,7 +58,7 @@ inline void drawRandomLock(NVGcontext* vg, Vec center, float size) {
   nvgLineTo(vg, -4, -3);
   nvgBezierTo(vg, -4, -9, 5, -9, 5, -3);
   nvgLineTo(vg, 5, 0);
-  nvgStrokeColor(vg, nvgRGB(24, 29, 26));
+  nvgStrokeColor(vg, light ? lightInk : darkInk);
   nvgStrokeWidth(vg, 1.8f);
   nvgStroke(vg);
   nvgBeginPath(vg);
@@ -64,12 +67,12 @@ inline void drawRandomLock(NVGcontext* vg, Vec center, float size) {
   nvgLineTo(vg, 5, 7);
   nvgLineTo(vg, -5, 6);
   nvgClosePath(vg);
-  nvgFillColor(vg, nvgRGB(24, 29, 26));
+  nvgFillColor(vg, light ? lightInk : darkInk);
   nvgFill(vg);
   nvgBeginPath(vg);
   nvgMoveTo(vg, 0, 1);
   nvgLineTo(vg, .5f, 4);
-  nvgStrokeColor(vg, nvgRGB(218, 223, 220));
+  nvgStrokeColor(vg, light ? darkInk : lightInk);
   nvgStrokeWidth(vg, 1.4f);
   nvgStroke(vg);
   nvgRestore(vg);

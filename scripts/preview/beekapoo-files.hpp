@@ -599,7 +599,7 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
     require(receiver->loadBeek(plain) && receiver->members.size()==1 && receiver->ports.size()>=2 && receiver->ports.size()<=6 && !receiver->parameters.empty(),"Ordinary selections must wrap modules and pick default exposures");
   }
   auto* menu=createMenu();receiver->appendContextMenu(menu);menu->step();
-  bool save=false,load=false;for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child)){save|=item->text=="Save Subpatch…";load|=item->text=="Load Subpatch…";}
+  bool save=false,load=false;for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child)){save|=item->text=="Save Subpatch...";load|=item->text=="Load Subpatch…";}
   require(save && load,"Context menu must provide Save and Load Subpatch");
   auto* overlay=menu->parent;overlay->removeChild(menu);menu->box.pos=Vec();
   capture(menu,output+"/37-save-load-beek.png",scale,false);

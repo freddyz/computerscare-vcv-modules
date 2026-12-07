@@ -211,10 +211,19 @@ struct Module : engine::Module {
   static constexpr int NEW_PATCH_CHANNEL = 7;
   static constexpr int GROW_CHANNEL = 8;
   static constexpr int FIRST_SETTING_CHANNEL = 9;
-  static constexpr int ACTION_CHANNEL_COUNT = 13;
-  // Action ordinal, shared by panel ordering and channels 4 through 9.
+  static constexpr int SAVE_NEW_STEP_CHANNEL = 13;
+  static constexpr int SAVE_STEP_CHANNEL = 14;
+  static constexpr int RECALL_STEP_CHANNEL = 15;
+  static constexpr int ACTION_CHANNEL_COUNT = 16;
+  enum PendingAction : unsigned {
+    GrowAction = 1u << 7,
+    SaveNewStepAction = 1u << 8,
+    SaveStepAction = 1u << 9,
+    RecallStepAction = 1u << 10
+  };
+  // Action ordinal, shared by panel ordering and channels 4 through 8.
   static int polyAction(int channel) {
-    const int actions[] = {0, 3, 1, 4, 6, 7};
+    const int actions[] = {0, 3, 1, 4, 6};
     return actions[channel];
   }
   static int settingParam(int index) {
@@ -248,7 +257,22 @@ struct Module : engine::Module {
     else
       activeInputs[route / 64].fetch_and(~bit, std::memory_order_release);
   }
-  dsp::SchmittTrigger polyActionTriggers[6];
+  struct QuietTimeTrigger {
+    dsp::SchmittTrigger trigger;
+    double sinceEdge = 1.;
+    bool process(float voltage, float sampleTime) {
+      if (sinceEdge < 1.) sinceEdge += sampleTime;
+      if (!trigger.process(voltage)) return false;
+      // Half a sample of tolerance accounts for sampleTime rounding.
+      bool ready = sinceEdge >= 1. - .5 * sampleTime;
+      sinceEdge = 0.;
+      return ready;
+    }
+  };
+  dsp::SchmittTrigger
+      polyActionTriggers[NEW_PATCH_CHANNEL - FIRST_ACTION_CHANNEL + 1];
+  dsp::SchmittTrigger saveStepTrigger, recallStepTrigger;
+  QuietTimeTrigger growTrigger, saveNewStepTrigger;
   std::atomic<unsigned> pendingActions{0};
   std::atomic<unsigned> pendingHistory{0};
   std::atomic<int> pendingBypass{-1};
@@ -405,15 +429,16 @@ struct Module : engine::Module {
     }
   }
   void processBypass(const ProcessArgs&) override { processInputRoutes(); }
-  void process(const ProcessArgs&) override {
+  void process(const ProcessArgs& args) override {
     processInputRoutes();
     auto& actions = inputs[ACTIONS_INPUT];
+    auto voltage = [&](int channel) {
+      return channel < actions.getChannels() ? actions.getVoltage(channel)
+                                             : 0.f;
+    };
     for (int i = 0; i < 4; ++i) {
       int channel = FIRST_SETTING_CHANNEL + i;
-      settingCv[i].store(channel < actions.getChannels()
-                             ? actions.getVoltage(channel) / 10.f
-                             : 0.f,
-                         std::memory_order_relaxed);
+      settingCv[i].store(voltage(channel) / 10.f, std::memory_order_relaxed);
     }
     // Rebuilding the panel publishes intermediate banks. They must never
     // advance playback or queue random actions while the saved group loads.
@@ -422,16 +447,31 @@ struct Module : engine::Module {
       sequenceClock.reset();
       sequenceReset.reset();
       for (auto& trigger : polyActionTriggers) trigger.reset();
+      saveStepTrigger.reset();
+      recallStepTrigger.reset();
+      growTrigger = {};
+      saveNewStepTrigger = {};
       lastScanStep = -2;
     }
     processSequence();
-    for (int ch = 0; ch < 6; ++ch)
-      if (polyActionTriggers[ch].process(
-              FIRST_ACTION_CHANNEL + ch < actions.getChannels()
-                  ? actions.getVoltage(FIRST_ACTION_CHANNEL + ch)
-                  : 0.f))
-        pendingActions.fetch_or(1u << polyAction(ch),
-                                std::memory_order_relaxed);
+    unsigned triggered = 0;
+    for (int channel = FIRST_ACTION_CHANNEL; channel <= NEW_PATCH_CHANNEL;
+         ++channel) {
+      int i = channel - FIRST_ACTION_CHANNEL;
+      if (polyActionTriggers[i].process(voltage(channel)))
+        triggered |= 1u << polyAction(i);
+    }
+    if (growTrigger.process(voltage(GROW_CHANNEL), args.sampleTime))
+      triggered |= GrowAction;
+    if (saveNewStepTrigger.process(voltage(SAVE_NEW_STEP_CHANNEL),
+                                   args.sampleTime))
+      triggered |= SaveNewStepAction;
+    if (saveStepTrigger.process(voltage(SAVE_STEP_CHANNEL)))
+      triggered |= SaveStepAction;
+    if (recallStepTrigger.process(voltage(RECALL_STEP_CHANNEL)))
+      triggered |= RecallStepAction;
+    if (triggered)
+      pendingActions.fetch_or(triggered, std::memory_order_relaxed);
   }
   // Rack invokes these while holding its engine lock. Apply child changes
   // from the UI step, after that lock is released, using native bypassModule.
@@ -770,6 +810,7 @@ struct ActionButton : LetteredFace {
   int icon = -1;
   bool iconAndText = false;
   float iconTextInset = 17;
+  float iconMagnification = 1.f;
   std::function<bool()> enabled;
   std::function<bool()> modified;
   std::function<std::string()> help;
@@ -807,8 +848,8 @@ struct ActionButton : LetteredFace {
     if (icon < 0) return;
     drawing::drawActionIcon(
         args.vg, icon, box.size, isPressed(), iconAndText, shapeSeed,
-        foregroundColor(),
-        (icon == 15 || icon == 16) && modified && modified());
+        foregroundColor(), (icon == 15 || icon == 16) && modified && modified(),
+        iconMagnification);
   }
   std::string text;
   std::function<std::string()> caption;
@@ -831,6 +872,20 @@ struct ActionButton : LetteredFace {
       return;
     }
     widget::OpaqueWidget::onButton(e);
+  }
+};
+struct ButtonMenu : ui::Menu {
+  void step() override {
+    ui::Menu::step();
+    // Context menus start at Rack's rounded mouse position. Button anchors
+    // and viewport fitting can leave a fractional position after Rack zoom.
+    box.pos = box.pos.floor();
+  }
+  void draw(const DrawArgs& args) override {
+    nvgSave(args.vg);
+    nvgFontBlur(args.vg, 0);
+    ui::Menu::draw(args);
+    nvgRestore(args.vg);
   }
 };
 void styleControlButton(ActionButton* button, NVGcolor background, bool dark,
@@ -2041,10 +2096,10 @@ struct Beekapoo : app::ModuleWidget {
     addChild(eject);
     managementButtons.push_back(eject);
     auto* save = new ActionButton;
-    save->text = "Save";
+    save->text = quickSaveSubpatchLabel;
     save->configure(44, 18, 1.1f, .8f, .8f, 716);
     save->icon = 12;
-    save->help = [] { return "Save Beek preset"; };
+    save->help = [] { return quickSaveSubpatchLabel; };
     save->action = [this] { saveBeekVersionAction(); };
     save->pressed = [this] { return system::getTime() < savedPresetUntil; };
     addChild(save);
@@ -2093,7 +2148,7 @@ struct Beekapoo : app::ModuleWidget {
     growButton->action = [this] {
       if (!module) return;
       growButton->clearTooltip();
-      auto* menu = createMenu();
+      auto* menu = createMenu<ButtonMenu>();
       menu->box.pos =
           growButton->getAbsoluteOffset(Vec(0, growButton->box.size.y));
       WeakPtr<Beekapoo> live = this;
@@ -2116,15 +2171,15 @@ struct Beekapoo : app::ModuleWidget {
           },
           customLabels.empty()));
       menu->addChild(new ui::MenuSeparator);
-      menu->addChild(createMenuItem("Save Beek preset", "", [live] {
+      menu->addChild(createMenuItem(quickSaveSubpatchLabel, "", [live] {
         if (live) live->managementButtons[2]->action();
       }));
-      menu->addChild(createMenuItem("Save Subpatch…", "", [live] {
+      menu->addChild(createMenuItem("Save Subpatch...", "", [live] {
         if (live) live->saveBeekDialog();
       }));
       menu->addChild(new ui::MenuSeparator);
       menu->addChild(createMenuItem(
-          "Clear steps", "",
+          "Clear all sequence steps", "",
           [live] {
             if (live) live->clearSequenceSteps();
           },
@@ -2177,7 +2232,7 @@ struct Beekapoo : app::ModuleWidget {
           ensureInputEndpoints(json_integer_value(route));
       }
     }
-    createSequenceControls(m);
+    createSequenceControls();
     controls = new widget::Widget;
     addChild(controls);
     for (int kind = 0; kind < 3; ++kind) {
@@ -2580,7 +2635,7 @@ struct Beekapoo : app::ModuleWidget {
     Rect artwork, logo, selector;
     std::array<Rect, 4> buttons{};
     float height = 0;
-    bool text = false, showSelector = false;
+    bool text = false, saveText = false, showSelector = false;
     std::array<bool, 4> visible{{true, true, true, true}};
   };
   static HeaderLayout headerLayout(float width, int members, int steps = 1) {
@@ -2594,9 +2649,15 @@ struct Beekapoo : app::ModuleWidget {
         (result.text ? 46.f : 18.f) + (result.text ? 5.f : 8.f) * digits;
     editWidth = std::min(editWidth, available - menuWidth - gap);
     const float ejectWidth = result.text ? 47.f : 18.f;
-    const float saveWidth = result.text ? 40.f : 18.f;
-    float buttonWidth =
-        editWidth + ejectWidth + saveWidth + menuWidth + 3 * gap;
+    const float selectorWidth =
+        std::max(34.f, 22.f + 10.f * std::to_string(std::max(1, steps)).size());
+    const float fullSaveWidth = 112;
+    const float otherButtons = editWidth + ejectWidth + menuWidth + 3 * gap;
+    result.saveText =
+        result.text &&
+        otherButtons + fullSaveWidth + selectorWidth + gap <= available;
+    const float saveWidth = result.saveText ? fullSaveWidth : 18.f;
+    float buttonWidth = otherButtons + saveWidth;
     if (buttonWidth > available) {
       result.visible[2] = false;
       buttonWidth -= saveWidth + gap;
@@ -2605,8 +2666,6 @@ struct Beekapoo : app::ModuleWidget {
       result.visible[1] = false;
       buttonWidth -= ejectWidth + gap;
     }
-    float selectorWidth =
-        std::max(34.f, 22.f + 10.f * std::to_string(std::max(1, steps)).size());
     result.showSelector = buttonWidth + selectorWidth + gap <= available;
     if (result.showSelector) buttonWidth += selectorWidth + gap;
     bool beside = width >= buttonWidth + 150;
@@ -2689,7 +2748,7 @@ struct Beekapoo : app::ModuleWidget {
       button->visible = plan.visible[i];
       if (!button->visible) button->clearTooltip();
       button->icon = icons[i];
-      button->iconAndText = i == 0 || plan.text;
+      button->iconAndText = i == 0 || (i == 2 ? plan.saveText : plan.text);
       // At the narrowest widths reserve the face for the count instead of
       // squeezing the digits between the eye and the perspective border.
       int digits =
@@ -4431,7 +4490,13 @@ struct Beekapoo : app::ModuleWidget {
         if (actions & (1u << i))
           parameterAction(i, (histories & (1u << i)) != 0);
       if (actions & (1u << 6)) regeneratePatch();
-      if (actions & (1u << 7)) growPatch();
+      if (actions & Module::GrowAction) growPatch();
+      if (actions & Module::SaveStepAction) {
+        refreshSequenceModified();
+        if (sequenceModified) updateSequenceStep();
+      }
+      if (actions & Module::SaveNewStepAction) appendSequenceStep();
+      if (actions & Module::RecallStepAction) recallSequenceStep();
     }
     // A native Undo can replace a member widget before pruning runs. Rebuild
     // mappings against that restored widget instead of using its old quantity.
@@ -4720,7 +4785,10 @@ struct Beekapoo : app::ModuleWidget {
     menu->addChild(
         createMenuItem("Load Subpatch…", "", [this] { loadBeekDialog(); }));
     menu->addChild(createMenuItem(
-        "Save Subpatch…", "", [this] { saveBeekDialog(); }, members.empty()));
+        quickSaveSubpatchLabel, "", [this] { saveBeekVersionAction(); },
+        members.empty()));
+    menu->addChild(createMenuItem(
+        "Save Subpatch...", "", [this] { saveBeekDialog(); }, members.empty()));
     menu->addChild(
         createMenuItem("Eject Subpatch", "", [this] { ejectAction(); }));
     bool canRemove = false;

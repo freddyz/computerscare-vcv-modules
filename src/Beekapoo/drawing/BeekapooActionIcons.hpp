@@ -8,7 +8,7 @@ namespace drawing {
 // ActionButton; this renderer receives only appearance and display state.
 inline void drawActionIcon(NVGcontext* vg, int icon, rack::math::Vec size,
                            bool pressed, bool iconAndText, unsigned shapeSeed,
-                           NVGcolor color, bool modified) {
+                           NVGcolor color, bool modified, float magnification) {
   using rack::math::Vec;
   Vec c = size * .5f + (pressed ? Vec(2, 1) : Vec(-1, -1));
   if (iconAndText) c.x = 8 + (pressed ? 2 : -1);
@@ -19,7 +19,7 @@ inline void drawActionIcon(NVGcontext* vg, int icon, rack::math::Vec size,
           ? .75f * std::min({1.f, (size.x - 4) / 12.f, (size.y - 4) / 12.f})
           : std::min(1.f, std::max(.4f, (size.x - 6) / 16.f));
   if (iconAndText) iconScale = .7f * std::min(1.f, (size.y - 4) / 16.f);
-  nvgScale(vg, iconScale, iconScale);
+  nvgScale(vg, iconScale * magnification, iconScale * magnification);
   nvgStrokeColor(vg, color);
   nvgFillColor(vg, color);
   nvgStrokeWidth(vg, 1.3f);

@@ -57,31 +57,38 @@ Note 2: Steps of a Beekapoo do not include patch assets. A sampler or something 
 
 A single polyphonic cable is used to control the various functions. A monophonic cable controls only Clock. Missing channels do not repeat the first channel.
 
-| Channel | Action                      |
-| ------- | --------------------------- |
-| 1       | Clock                       |
-| 2       | Scan: 0–10 V selects a step |
-| 3       | Reset                       |
-| 4       | Wiggle exposed params       |
-| 5       | Wiggle all Subpatch params  |
-| 6       | Randomize exposed params    |
-| 7       | Randomize all Subpatch      |
-| 8       | Generate new Subpatch       |
-| 9       | Grow                        |
-| 10      | Wiggle amount               |
-| 11      | Wiggle probability          |
-| 12      | Randomize amount            |
-| 13      | Randomize probability       |
+| Channel | Action                       |
+| ------- | ---------------------------- |
+| 1       | Clock                        |
+| 2       | Scan: 0–10 V selects a step  |
+| 3       | Reset                        |
+| 4       | Wiggle exposed params        |
+| 5       | Wiggle all Subpatch params   |
+| 6       | Randomize exposed params     |
+| 7       | Randomize all Subpatch       |
+| 8       | Generate new Subpatch        |
+| 9       | Grow                         |
+| 10      | Wiggle amount                |
+| 11      | Wiggle probability           |
+| 12      | Randomize amount             |
+| 13      | Randomize probability        |
+| 14      | Save new sequence step       |
+| 15      | Save current sequence step   |
+| 16      | Recall current sequence step |
 
 Amount and probability CV add to their knobs: +10 V adds 100 percentage points, negative CV subtracts. The result is limited to 0–100%. At 0 V or with no channel connected, the knob applies unchanged.
+
+Grow and Save New each accept the first rising edge and rearm after one second without a rising edge on their own channel. Edges during that second restart the wait and are discarded. The panel buttons can still be used during the wait.
+
+The snapshot actions apply on the next UI update, using the step active at that time. If they arrive together, Save Current runs before Save New, then Recall.
 
 ## Saving and Loading
 
 ### Saving
 
-A Beekapoo module can be saved for future use or sharing by the "Save" button on the panel, or the three-dot menu. This will save as a normal `.vcv` patch file, which will include the Beekapoo instance and all the Subpatch modules.
+A Beekapoo module can be saved for future use or sharing by the **Quick Save Subpatch** button, the three-dot menu, or the context menu. This will save as a normal `.vcv` patch file, which will include the Beekapoo instance and all the Subpatch modules.
 
-Files go in `patches/Beek_Presets` in the Rack user folder. The filename uses your custom module name if you have set one, otherwise the generated patch name. Each save makes a new file: `name-1.vcv`, `name-2.vcv`, etc. Existing files are not overwritten. To choose a filename and folder yourself, use **Save Subpatch…** in the three-dot menu.
+Files go in `patches/Beek_Presets` in the Rack user folder. The filename uses your custom module name if you have set one, otherwise the generated patch name. Each save makes a new file: `name-1.vcv`, `name-2.vcv`, etc. Existing files are not overwritten. To choose a filename and folder yourself, use **Save Subpatch...** in the three-dot menu.
 
 The file includes internal cables, self-patches, live param values, sequence steps, exposed controls and custom labels. Connections to modules outside the Beekapoo are not included. Assets stored by modules in the Rack patch are included; files referenced elsewhere on your computer are not automatically copied.
 
