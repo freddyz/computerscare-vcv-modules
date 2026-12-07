@@ -224,9 +224,9 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
   owner->requestedWidth=330;m->panelTheme=1;owner->layoutControls();owner->step();
   auto* quickSave = owner->managementButtons[2];
   require(quickSave->visible && quickSave->iconAndText &&
-              quickSave->label() == "Quick Save Subpatch" &&
+              quickSave->label() == "Save" &&
               quickSave->help().find("Quick Save Subpatch") == 0,
-          "Quick save uses the full label when the panel is wide enough");
+          "The Save button uses its short caption and full tooltip");
   child->params[0].setValue(.42f);owner->refreshSequenceModified();require(!owner->sequenceModified&&!owner->sequenceButtons[5]->isEnabled(),"Returning to one step clears sequence UI");
   render("/single-live-light.png");
   owner->appendSequenceStep();child->params[0].setValue(1.2f);owner->appendSequenceStep();owner->exposeParameter(child->id,3);owner->exposeParameter(child->id,6);owner->requestedWidth=285;m->panelTheme=2;owner->layoutControls();owner->step();owner->refreshSequenceModified();render("/snapshots-captured-dark.png");

@@ -2096,7 +2096,7 @@ struct Beekapoo : app::ModuleWidget {
     addChild(eject);
     managementButtons.push_back(eject);
     auto* save = new ActionButton;
-    save->text = quickSaveSubpatchLabel;
+    save->text = "Save";
     save->configure(44, 18, 1.1f, .8f, .8f, 716);
     save->icon = 12;
     save->help = [] { return quickSaveSubpatchLabel; };
@@ -2635,7 +2635,7 @@ struct Beekapoo : app::ModuleWidget {
     Rect artwork, logo, selector;
     std::array<Rect, 4> buttons{};
     float height = 0;
-    bool text = false, saveText = false, showSelector = false;
+    bool text = false, showSelector = false;
     std::array<bool, 4> visible{{true, true, true, true}};
   };
   static HeaderLayout headerLayout(float width, int members, int steps = 1) {
@@ -2651,13 +2651,9 @@ struct Beekapoo : app::ModuleWidget {
     const float ejectWidth = result.text ? 47.f : 18.f;
     const float selectorWidth =
         std::max(34.f, 22.f + 10.f * std::to_string(std::max(1, steps)).size());
-    const float fullSaveWidth = 112;
-    const float otherButtons = editWidth + ejectWidth + menuWidth + 3 * gap;
-    result.saveText =
-        result.text &&
-        otherButtons + fullSaveWidth + selectorWidth + gap <= available;
-    const float saveWidth = result.saveText ? fullSaveWidth : 18.f;
-    float buttonWidth = otherButtons + saveWidth;
+    const float saveWidth = result.text ? 40.f : 18.f;
+    float buttonWidth =
+        editWidth + ejectWidth + saveWidth + menuWidth + 3 * gap;
     if (buttonWidth > available) {
       result.visible[2] = false;
       buttonWidth -= saveWidth + gap;
@@ -2748,7 +2744,7 @@ struct Beekapoo : app::ModuleWidget {
       button->visible = plan.visible[i];
       if (!button->visible) button->clearTooltip();
       button->icon = icons[i];
-      button->iconAndText = i == 0 || (i == 2 ? plan.saveText : plan.text);
+      button->iconAndText = i == 0 || plan.text;
       // At the narrowest widths reserve the face for the count instead of
       // squeezing the digits between the eye and the perspective border.
       int digits =

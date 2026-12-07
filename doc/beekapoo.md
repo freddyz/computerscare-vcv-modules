@@ -29,7 +29,7 @@ There are a number of buttons and controls on the front panel, which will appear
 - **Wiggle exposed / Wiggle all**: move params a random amount up or down from their current values.
 - **Randomize exposed / Randomize all**: choose new param values. Exposed affects only the front-panel controls; All affects the Subpatch modules. All respects the modules' own randomization behavior.
 - **Range**: Wiggle and Randomize have separate range knobs. At 100%, Wiggle moves a param by up to 20% of its full range in either direction. Randomize at 100% uses the full range; reducing it scales the result toward zero, or the nearest allowed value to zero.
-- **Probability**: the chance that each param will be changed. Wiggle and Randomize have separate probability knobs, both starting at 50%.
+- **Probability**: the chance that each param will be changed. Wiggle and Randomize have separate probability knobs.
 - **Generate new Subpatch**: replace the Subpatch with a randomly generated one, using the selected module set. Module sets are shared between all Beekapoos; each Beekapoo chooses which set to use.
 - **Grow**, in the three-dot menu: add a cable or a module to the existing Subpatch. This favors adding cables, or inserting a VCA into an existing connection.
 
@@ -45,7 +45,7 @@ Save parameter snapshots and recall them manually or with a clock. Steps change 
 - **Save new Sequence Step** adds a snapshot. **Update** replaces the current snapshot. **Recall** restores it.
 - Edits affect the live patch without overwriting a snapshot. Changing steps replaces unsaved edits.
 - Delete steps or keep only the current sound.
-- Recall steps manually, by clock, or by scan CV. Clock is on by default; Scan is off.
+- Recall steps manually, by clock, or by scan CV.
 - Steps include all inner parameters except momentary buttons. Locked and MIDI-mapped parameters are left unchanged during recall, randomize and wiggle.
 - Saving the Rack patch preserves both the live parameter values and the snapshots.
 
@@ -86,7 +86,7 @@ The snapshot actions apply on the next UI update, using the step active at that 
 
 ### Saving
 
-A Beekapoo module can be saved for future use or sharing by the **Quick Save Subpatch** button, the three-dot menu, or the context menu. This will save as a normal `.vcv` patch file, which will include the Beekapoo instance and all the Subpatch modules.
+A Beekapoo module can be saved for future use or sharing with the panel's **Save** button or **Quick Save Subpatch** in the three-dot or context menu. This will save as a normal `.vcv` patch file, which will include the Beekapoo instance and all the Subpatch modules.
 
 Files go in `patches/Beek_Presets` in the Rack user folder. The filename uses your custom module name if you have set one, otherwise the generated patch name. Each save makes a new file: `name-1.vcv`, `name-2.vcv`, etc. Existing files are not overwritten. To choose a filename and folder yourself, use **Save Subpatch...** in the three-dot menu.
 
