@@ -174,7 +174,11 @@ def validate_one(target, refs):
     missing = []
 
     for asset, locations in refs.items():
-        if asset not in files:
+        # Directory references may omit the trailing slash. Check descendants
+        # at a path boundary, without accepting similarly named files/folders.
+        prefix = asset.rstrip("/") + "/"
+        present = asset in files or any(path.startswith(prefix) for path in files)
+        if not present:
             missing.append((asset, locations))
 
     if not missing:

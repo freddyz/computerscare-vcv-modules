@@ -43,12 +43,14 @@ struct ComputerscareResizeHandle : OpaqueWidget {
   float minWidth = 3 * RACK_GRID_WIDTH;
   Vec dragPos;
   Rect originalBox;
+  std::function<void(Rect, bool)> resize;
 
   ComputerscareResizeHandle() {
     box.size = Vec(RACK_GRID_WIDTH * 1, RACK_GRID_HEIGHT);
   }
   void onEnter(const event::Enter& e) override {
     OpaqueWidget::onEnter(e);
+    if (!APP || !APP->window || !APP->window->win) return;
     static GLFWcursor* resizeCursor = nullptr;
     if (!resizeCursor)
       resizeCursor = glfwCreateStandardCursor(GLFW_HRESIZE_CURSOR);
@@ -56,7 +58,7 @@ struct ComputerscareResizeHandle : OpaqueWidget {
   }
   void onLeave(const event::Leave& e) override {
     OpaqueWidget::onLeave(e);
-    glfwSetCursor(APP->window->win, nullptr);
+    resetCursor();
   }
   void onDragStart(const event::DragStart& e) override {
     if (e.button != GLFW_MOUSE_BUTTON_LEFT) return;
@@ -89,6 +91,11 @@ struct ComputerscareResizeHandle : OpaqueWidget {
       newBox.pos.x = originalBox.pos.x + originalBox.size.x - newBox.size.x;
     }
 
+    if (resize) {
+      resize(newBox, right);
+      return;
+    }
+
     // Set box and test whether it's valid
     mw->box = newBox;
     if (!APP->scene->rack->requestModulePos(mw, newBox.pos)) {
@@ -98,6 +105,13 @@ struct ComputerscareResizeHandle : OpaqueWidget {
 
   void onDragEnd(const event::DragEnd& e) override {
     OpaqueWidget::onDragEnd(e);
-    glfwSetCursor(APP->window->win, nullptr);
+    resetCursor();
+  }
+
+ private:
+  static void resetCursor() {
+    // Rack finalizes hovered/dragged widgets after destroying its window.
+    if (APP && APP->window && APP->window->win)
+      glfwSetCursor(APP->window->win, nullptr);
   }
 };

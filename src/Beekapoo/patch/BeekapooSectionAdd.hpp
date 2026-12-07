@@ -1,0 +1,413 @@
+#pragma once
+// Section actions change exposed controls. Input minus can also fold a
+// self-patch inside, preserving the native stack.
+void Beekapoo::updateSectionAddButtons(Vec mouse) {
+  auto* dragged = APP->event->getDraggedWidget();
+  bool resizing = dragged && (dragged == leftHandle || dragged == rightHandle);
+  bool onHandle = (leftHandle && leftHandle->box.contains(mouse)) ||
+                  (rightHandle && rightHandle->box.contains(mouse));
+  std::array<phlooper::WarpedBlock*, 3> blocks{
+      {frame, inputFrame, outputFrame}};
+  std::array<Rect, 3> areas{{frame->box, inputFrame->box, outputFrame->box}};
+  bool grouped = !groupedSections[0].empty();
+  auto groupedKind = [&](int kind) {
+    return grouped && (kind == 0 || groupPortsByModule);
+  };
+  int active = -1;
+  if (!resizing && !onHandle && !frontLockMode) {
+    if (hoveredSection >= 0) {
+      auto* first = sectionRemoveButtons[hoveredSection];
+      auto* last = sectionAddButtons[hoveredSection];
+      Rect bar(first->box.pos, last->box.getBottomRight() - first->box.pos);
+      // A jack's controls sit above the parameter area. Keep the strip
+      // reachable along the side of its block without switching sections.
+      bool approachingPortStrip =
+          hoveredSection > 0 && groupedKind(hoveredSection) &&
+          hoveredGroupRegion.contains(mouse) &&
+          (hoveredSection == 1
+               ? mouse.x <= hoveredGroupRegion.pos.x + 8.f
+               : mouse.x >= hoveredGroupRegion.getRight() - 8.f);
+      if (first->visible && (bar.contains(mouse) || approachingPortStrip)) {
+        if (groupedKind(hoveredSection) && hoveredGroupRegion.size.x > 0) {
+          active = hoveredSection;
+          areas[active] = hoveredGroupRegion;
+        } else if (!groupedKind(hoveredSection) &&
+                   blocks[hoveredSection]->visible)
+          active = hoveredSection;
+      }
+    }
+    for (int kind = 0; kind < 3 && active < 0; ++kind) {
+      if (groupedKind(kind)) {
+        for (const auto& section : groupedSections[kind])
+          if (section.hit.contains(mouse)) {
+            active = kind;
+            hoveredGroupRegion = areas[kind] = section.block;
+            hoveredGroupMember = section.memberId;
+            break;
+          }
+      } else if (blocks[kind]->visible && areas[kind].contains(mouse))
+        active = kind;
+    }
+  }
+  for (int kind = 0; kind < 3; ++kind) {
+    Rect area = areas[kind];
+    bool inGroup = groupedKind(kind) && kind == active;
+    float size = inGroup ? std::min(16.f, (area.size.x - 6.f) / 3.f)
+                         : std::min(16.f, (box.size.x - 12.f) / 3.f);
+    float right =
+        inGroup ? area.getRight() - 2.f
+                : std::min(box.size.x - 5.f, area.getRight() + size * .3f);
+    Vec origin(std::max(5.f, right - size * 3 - 2),
+               area.pos.y - size * (inGroup ? .8f : .4f));
+    // Only adjacent input/output blocks anchor inputs to the left.
+    bool beside = inputFrame->visible && outputFrame->visible &&
+                  std::abs(inputFrame->box.pos.y - outputFrame->box.pos.y) < 1;
+    if (kind == 1 && !inGroup && beside)
+      origin.x = std::max(5.f, area.pos.x + 2.f);
+    std::array<ActionButton*, 3> buttons{{sectionRemoveButtons[kind],
+                                          sectionRerollButtons[kind],
+                                          sectionAddButtons[kind]}};
+    for (int i = 0; i < 3; ++i) {
+      buttons[i]->box.size = Vec(size, size);
+      buttons[i]->box.pos = origin + Vec(i * (size + 1), 0);
+    }
+  }
+  hoveredSection = active;
+  for (int kind = 0; kind < 3; ++kind)
+    for (auto* button : {sectionAddButtons[kind], sectionRerollButtons[kind],
+                         sectionRemoveButtons[kind]}) {
+      button->visible = module && controls->visible &&
+                        (groupedKind(kind) || blocks[kind]->visible) &&
+                        kind == active;
+      if (!button->visible) button->clearTooltip();
+    }
+}
+Beekapoo::SectionCandidates Beekapoo::sectionCandidates(bool allParameters,
+                                                        int64_t memberId) {
+  SectionCandidates choices;
+  for (const auto& member : members) {
+    if (memberId >= 0 && member.id != memberId) continue;
+    auto* w = find(member.id);
+    if (!w || randomLocked(member.id, -1)) continue;
+    auto inputConnected = [&](int id) {
+      auto* p = w->getInput(id);
+      return p && !homeRack->getCompleteCablesOnPort(p).empty();
+    };
+    auto outputUsed = [&](int id) {
+      auto* p = w->getOutput(id);
+      return p && (exposed(p) || !homeRack->getCompleteCablesOnPort(p).empty());
+    };
+    const beekapoo_patch::Spec* spec =
+        generated::knownRules(w->model)
+            ? &generated::specFor(w->model, w->module)
+            : nullptr;
+    for (auto* p : w->getParams()) {
+      auto* q = p->getParamQuantity();
+      auto* button = dynamic_cast<app::Switch*>(p);
+      if (!q || !q->isBounded() || q->getRange() <= 0 || exposed(p) ||
+          randomLocked(member.id, p->paramId) ||
+          (!allParameters && button && button->momentary))
+        continue;
+      bool useful = allParameters || !spec;
+      if (spec && !allParameters)
+        for (const auto& control : spec->parameters)
+          if (control.id == p->paramId)
+            useful = beekapoo_patch::controlUseful(control, inputConnected,
+                                                   outputUsed);
+      if (useful) choices.parameters.push_back(p);
+    }
+    for (auto* p : w->getInputs())
+      if (!exposed(p) && homeRack->getCompleteCablesOnPort(p).empty()) {
+        bool useful = !spec;
+        if (spec)
+          for (const auto& control : spec->modulationInputs)
+            if (control.id == p->portId)
+              useful = beekapoo_patch::portUseful(*spec, control,
+                                                  inputConnected, outputUsed);
+        if (useful) choices.inputs.push_back(p);
+      }
+    for (auto* p : w->getOutputs())
+      if (!exposed(p)) {
+        bool useful = !spec;
+        if (spec)
+          for (const auto& out : spec->outputs)
+            if (out.port == p->portId) {
+              useful = true;
+              for (const auto& req : out.requirements) {
+                bool met = false;
+                for (int id : req.anyOf) met |= inputConnected(id);
+                useful &= met;
+              }
+            }
+        if (useful) choices.outputs.push_back(p);
+      }
+  }
+  return choices;
+}
+bool Beekapoo::addExposedControl(int kind, int64_t memberId) {
+  if (!module || members.empty() || kind < 0 || kind > 2) return false;
+  ScopedSubviewRack mainScope(homeRack);
+  auto choices = sectionCandidates(false, memberId);
+  // Prefer controls relevant to the current wiring, but manual + must not
+  // stop at the generator's curated list. Exposing a control does not fire it.
+  if (kind == 0 && choices.parameters.empty())
+    choices = sectionCandidates(true, memberId);
+  if ((kind == 0 && choices.parameters.empty()) ||
+      (kind == 1 && choices.inputs.empty()) ||
+      (kind == 2 && choices.outputs.empty())) {
+    status = "No more eligible controls in this section";
+    return false;
+  }
+  auto* change = beginAction("expose another control");
+  if (kind == 0) {
+    auto* p = choices.parameters[random::u32() % choices.parameters.size()];
+    exposeParameter(p->module->id, p->paramId);
+  } else {
+    auto& ports = kind == 1 ? choices.inputs : choices.outputs;
+    auto* p = ports[random::u32() % ports.size()];
+    expose(find(p->module->id), p);
+  }
+  saveGroup();
+  finishAction(change);
+  return true;
+}
+
+// Wired panel jacks stay put, including self-patches and cables between two
+// members made on the outside panel. Internal native wires are untouched.
+bool Beekapoo::sectionPortProtected(const Port& p) {
+  if (randomLocked(p.id, -1)) return true;
+  for (const auto& to : p.shared.extra)
+    if (randomLocked(to.id, -1)) return true;
+  auto* source = originalPort(p);
+  if (!source || (p.shared.key < 0 && boundaryPort(source))) return true;
+  for (auto* wire : homeRack->getCompleteCables()) {
+    auto* c = wire->cable;
+    if (p.input && c->inputModule == module &&
+        c->inputId == Module::inputBase + p.route)
+      return true;
+    if (panelCableIds.count(c->id) &&
+        (p.input ? (c->inputModule->id == p.id && c->inputId == p.portId)
+                 : (c->outputModule->id == p.id && c->outputId == p.portId)))
+      return true;
+    // A cable ending at our own proxy input is an exterior loopback even if
+    // it was restored before its panel-cable marker was recorded.
+    if (!p.input && c->outputModule->id == p.id && c->outputId == p.portId &&
+        c->inputModule == module)
+      return true;
+  }
+  return false;
+}
+bool Beekapoo::rerollExposedControls(int kind, int64_t memberId) {
+  return changeExposedControls(kind, true, nullptr, memberId);
+}
+bool Beekapoo::removeExposedControl(int kind, int64_t memberId) {
+  return changeExposedControls(kind, false, nullptr, memberId);
+}
+bool Beekapoo::foldSelfPatchedInput(history::ComplexAction* parent,
+                                    int64_t memberId) {
+  std::vector<size_t> candidates;
+  for (size_t i = 0; i < ports.size(); ++i) {
+    const auto& p = ports[i];
+    if (!p.input || (memberId >= 0 && p.id != memberId) ||
+        randomLocked(p.id, -1))
+      continue;
+    bool locked = false;
+    for (const auto& to : p.shared.extra)
+      locked |= randomLocked(to.id, -1) || (memberId >= 0 && to.id != memberId);
+    if (locked) continue;
+    auto* target = originalPort(p);
+    if (!target || (p.shared.key < 0 && boundaryPort(target))) continue;
+    bool connected = false, selfOnly = true;
+    for (auto* cw : homeRack->getCompleteCables()) {
+      if (p.route >= 0 ? inputRoute(cw->cable) != &p : cw->inputPort != target)
+        continue;
+      connected = true;
+      // Existing internal sources may be stacked with a panel self-patch.
+      // Their outputs need not be exposed; only an outside source prevents
+      // folding this input back into the Subpatch.
+      selfOnly &= contains(cw->cable->outputModule);
+    }
+    if (connected && selfOnly) candidates.push_back(i);
+  }
+  if (candidates.empty()) {
+    status = "No unpatched or self-patched inputs to remove";
+    return false;
+  }
+  size_t index = candidates[random::u32() % candidates.size()];
+  auto& p = ports[index];
+  ReleasedSharedInputs released(this, p.route >= 0, p.route);
+  if (released.adapterCount() && !released.model) {
+    status = "Install VCV Free to preserve disconnected shared-input silence";
+    return false;
+  }
+  auto* state = beginAction("internalize exposed input");
+  auto* batch = new TopologyHistory(module->id);
+  batch->name = state->name;
+  CableMutation mutation;
+  std::vector<int64_t> routed;
+  for (auto* cw : homeRack->getCompleteCables())
+    if (p.route >= 0 ? inputRoute(cw->cable) == &p
+                     : cw->inputPort == originalPort(p))
+      routed.push_back(cw->cable->id);
+
+  // Reuse shared-input fan-out; detachInput reconnects the first destination.
+  released.position = parkingPosition();
+  for (auto* w : released.install(this, batch, false)) {
+    Vec pos = members.front().position;
+    for (const auto& member : members)
+      if (auto* child = find(member.id))
+        if (member.position.x + child->box.size.x > pos.x)
+          pos = member.position + Vec(child->box.size.x, 0);
+    members.push_back({w->module->id, pos, w, nullptr});
+  }
+  originalPort(p)->box.pos = p.originalPosition;
+  detachInput(p);
+  controls->removeChild(p.face);
+  delete p.face;
+  ports.erase(ports.begin() + index);
+  for (auto id : routed) {
+    panelCableIds.erase(id);
+    routedCableIds.erase(id);
+    internalCableIds.insert(id);
+  }
+  if (!released.routes.empty()) compactMembers();
+  if (!expanded) pack();
+  layoutControls();
+  mutation.finish();
+  reconcileCablePresentation();
+  saveGroup();
+  finishAction(state, batch);
+  if (parent)
+    parent->push(batch);
+  else
+    APP->history->push(batch);
+  status = "Input moved inside the Subpatch";
+  return true;
+}
+bool Beekapoo::changeExposedControls(int kind, bool reroll,
+                                     history::ComplexAction* parent,
+                                     int64_t memberId) {
+  if (!module || members.empty() || kind < 0 || kind > 2) return false;
+  ScopedSubviewRack mainScope(homeRack);
+  std::vector<std::pair<int64_t, int>> removable;
+  if (kind == 0) {
+    for (const auto& p : parameters)
+      if ((memberId < 0 || p.id == memberId) && !randomLocked(p.id, p.paramId))
+        removable.emplace_back(p.id, p.paramId);
+  } else {
+    for (const auto& p : ports)
+      if (p.input == (kind == 1) &&
+          (memberId < 0 || (p.id == memberId &&
+                            std::all_of(
+                                p.shared.extra.begin(), p.shared.extra.end(),
+                                [memberId](const InputDestination& to) {
+                                  return to.id == memberId;
+                                }))) &&
+          !sectionPortProtected(p))
+        removable.emplace_back(p.id, p.portId);
+  }
+  if (removable.empty()) {
+    if (kind == 1 && !reroll) return foldSelfPatchedInput(parent, memberId);
+    status = "No unlocked controls to change in this section";
+    return false;
+  }
+  std::mt19937 rng(random::u32());
+  std::shuffle(removable.begin(), removable.end(), rng);
+  auto choices =
+      reroll ? sectionCandidates(false, memberId) : SectionCandidates{};
+  auto& portChoices = kind == 1 ? choices.inputs : choices.outputs;
+  size_t count =
+      reroll ? std::min(removable.size(), kind == 0 ? choices.parameters.size()
+                                                    : portChoices.size())
+             : 1;
+  if (!count) {
+    status = "No different eligible controls in this section";
+    return false;
+  }
+  std::shuffle(choices.parameters.begin(), choices.parameters.end(), rng);
+  std::shuffle(portChoices.begin(), portChoices.end(), rng);
+  auto* change = beginAction(reroll ? "re-roll exposed controls"
+                                    : "remove exposed control");
+  for (size_t i = 0; i < count; ++i) {
+    auto key = removable[i];
+    if (kind == 0) {
+      auto it = std::find_if(
+          parameters.begin(), parameters.end(), [&](const Parameter& p) {
+            return p.id == key.first && p.paramId == key.second;
+          });
+      controls->removeChild(it->knob);
+      delete it->knob;
+      parameters.erase(it);
+      if (reroll)
+        exposeParameter(choices.parameters[i]->module->id,
+                        choices.parameters[i]->paramId);
+    } else {
+      auto it = std::find_if(ports.begin(), ports.end(), [&](const Port& p) {
+        return p.id == key.first && p.portId == key.second &&
+               p.input == (kind == 1);
+      });
+      int route = it->route;
+      if (auto* source = originalPort(*it))
+        source->box.pos = it->originalPosition;
+      detachInput(*it);
+      controls->removeChild(it->face);
+      delete it->face;
+      ports.erase(it);
+      if (reroll) {
+        auto* replacement = portChoices[i];
+        // Keep the endpoint slot stable when its destination changes.
+        expose(find(replacement->module->id), replacement, route, -1);
+      }
+    }
+  }
+  layoutControls();
+  saveGroup();
+  finishAction(change, parent);
+  return true;
+}
+
+void Beekapoo::compactSubpatch() {
+  if (!module || members.empty()) return;
+  ScopedSubviewRack mainScope(homeRack);
+  if (reconcileCablePresentation()) saveGroup();
+  auto* batch = new TopologyHistory(module->id);
+  batch->name = "simplify exposed ports";
+  size_t before = ports.size();
+  for (int kind : {1, 2})
+    while (changeExposedControls(kind, false, batch)) {
+    }
+  if (batch->isEmpty())
+    delete batch;
+  else
+    APP->history->push(batch);
+  status = std::to_string(before - ports.size()) + " exposed ports removed";
+}
+
+void Beekapoo::sectionControlAction(int kind, int operation) {
+  auto act = [this, operation](int targetKind, int64_t memberId) {
+    if (operation == 0)
+      addExposedControl(targetKind, memberId);
+    else if (operation == 1)
+      rerollExposedControls(targetKind, memberId);
+    else
+      removeExposedControl(targetKind, memberId);
+  };
+  if (!arrangeByModule || !groupPortsByModule) {
+    act(kind, -1);
+    return;
+  }
+  const auto memberId = hoveredGroupMember;
+  if (memberId < 0) return;
+  auto* menu = createMenu();
+  WeakPtr<Beekapoo> owner = this;
+  for (int targetKind = 0; targetKind < 3; ++targetKind)
+    menu->addChild(
+        createMenuItem(targetKind == 0   ? "Parameter"
+                       : targetKind == 1 ? "Input"
+                                         : "Output",
+                       "", [owner, act, targetKind, memberId] {
+                         if (owner && owner->find(memberId) &&
+                             owner->contains(owner->find(memberId)->module))
+                           act(targetKind, memberId);
+                       }));
+}

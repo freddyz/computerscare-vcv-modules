@@ -1,10 +1,16 @@
 #include "Computerscare.hpp"
 
+#include "DevWatcherToolbar.hpp"
+
 Plugin* pluginInstance;
 
 void init(Plugin* p) {
   pluginInstance = p;
+  installDevWatcherToolbar();
+  installBeekapooRackHooks();
 
+  p->addModel(modelComputerscareBeekapoo);
+  p->addModel(modelComputerscarePhlooper);
   p->addModel(modelComputerscareDebug);
   p->addModel(modelComputerscarePatchSequencer);
   p->addModel(modelComputerscareLaundrySoup);
@@ -27,6 +33,7 @@ void init(Plugin* p) {
   p->addModel(modelComputerscareMolyPatrix);
   p->addModel(modelComputerscareMelyPorge);
   p->addModel(modelComputerscareSlolyPit);
+  p->addModel(modelComputerscareBlunch);
   p->addModel(modelComputerscareHorseADoodleDoo);
 
   p->addModel(modelComputerscareTolyPoolsV2);

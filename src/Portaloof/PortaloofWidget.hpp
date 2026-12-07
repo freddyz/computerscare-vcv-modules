@@ -208,7 +208,7 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
   bool hiddenUiApplied = false;
   bool lastHideUiForSizing = false;
 
-  // Cache for triggered mode — holds the last rendered frame's params
+  // Triggered mode cache holding the last rendered frame's parameters.
   bool cachedRowEnabled[2][10] = {};
   float cachedRowValue[2][10] = {};
   bool hasValidCache = false;
@@ -262,8 +262,8 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
         pluginInstance, "res/panels/ComputerscarePortaloofPanel.svg"));
     minimizedPanelSvg = APP->window->loadSvg(asset::plugin(
         pluginInstance, "res/panels/ComputerscarePortaloofMinimized.svg"));
-    tinyJackSvg = APP->window->loadSvg(
-        asset::plugin(pluginInstance, "res/components/tiny-jack.svg"));
+    tinyJackSvg = APP->window->loadSvg(asset::plugin(
+        pluginInstance, "res/components/jack-small-pointing-up.svg"));
     {
       auto* svgBg = new PortaloofPanelWidget();
       svgBg->fullSvg = panelSvg;
@@ -274,7 +274,7 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
       setPanel(svgBg);
     }
 
-    // ── Resize handles — added early so they are lower z-order than params
+    // ── Resize handles go below parameter controls in z-order.
     // ────
     rightHandle = new ComputerscareResizeHandle();
     rightHandle->right = true;
@@ -309,17 +309,17 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
     addParam(createParam<SmallIsoButton>(
         Vec(CONT_JACK_X + HDR_BTN_DX, HDR_JACK_Y + HDR_BTN_DY), module,
         ComputerscarePortaloof::FREEZE_TOGGLE));
-    trackInputPort(
-        createInput<InPort>(Vec(CONT_JACK_X, HDR_JACK_Y), module,
-                            ComputerscarePortaloof::FREEZE_GATE_INPUT));
+    trackInputPort(createInput<JackLargePointingDown>(
+        Vec(CONT_JACK_X, HDR_JACK_Y), module,
+        ComputerscarePortaloof::FREEZE_GATE_INPUT));
 
     addHdrLabel(MIX_JACK_X + HDR_BTN_DX - 4.f, "MIX");
     addParam(createParam<DarkSmallKnob>(
         Vec(MIX_JACK_X + HDR_BTN_DX - 3.f, HDR_JACK_Y + HDR_BTN_DY + 7.f),
         module, ComputerscarePortaloof::INPUT_SOURCE_MIX));
-    trackInputPort(
-        createInput<InPort>(Vec(MIX_JACK_X, MIX_INPUT_JACK_Y), module,
-                            ComputerscarePortaloof::INPUT_SOURCE_MIX_INPUT));
+    trackInputPort(createInput<JackLargePointingDown>(
+        Vec(MIX_JACK_X, MIX_INPUT_JACK_Y), module,
+        ComputerscarePortaloof::INPUT_SOURCE_MIX_INPUT));
     {
       mixLeftLabel = new SmallLetterDisplay();
       mixLeftLabel->box.pos =
@@ -431,10 +431,10 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
 
       addParam(createParam<SmallIsoButton>(Vec(2.f, y - 14.f), module,
                                            toggleIds[i]));
-      trackInputPort(
-          createInput<OutPort>(Vec(30.f, y - 17.f), module, gateInputIds[i]));
-      trackInputPort(
-          createInput<InPort>(Vec(68.f, y - 14.f), module, cvInputIds[i]));
+      trackInputPort(createInput<JackLargeOutlinePointingUp>(
+          Vec(30.f, y - 17.f), module, gateInputIds[i]));
+      trackInputPort(createInput<JackLargePointingDown>(Vec(68.f, y - 14.f),
+                                                        module, cvInputIds[i]));
       addParam(createParam<SmallKnob>(Vec(98.f, y - 9.f), module, attenIds[i]));
       if (knobIds[i] == ComputerscarePortaloof::KALEIDO_KNOB) {
         addParam(createParam<PortaloofKaleidModeKnob>(
@@ -640,7 +640,7 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
   }
 
   void drawHeaderLayer(const DrawArgs& args, int layer, bool hideUi) {
-    // Header drawn last — on top of everything including kaleidoscope
+    // Draw the header last so it appears above every layer.
     if (!hideUi && layer == 1 && headerSvg && headerSvg->handle) {
       float svgW = headerSvg->handle->width;
       float svgH = headerSvg->handle->height;
@@ -975,8 +975,8 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
               nvgFill(drawVg);
             }
           } else {
-            // No kaleidoscope — apply rotation then translate in image space so
-            // one full 0-10V sweep always traverses one wrapped image cycle.
+            // With kaleidoscope off, rotate and then translate in image space
+            // so one full 0-10V sweep always traverses one wrapped image cycle.
             float cosA = rotOn ? fabsf(cosf(rotV * (float)M_PI / 180.f)) : 1.f;
             float sinA = rotOn ? fabsf(sinf(rotV * (float)M_PI / 180.f)) : 0.f;
             if (rotOn) applyRotation(drawVg, rotV);
@@ -1018,7 +1018,8 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
                 }
               }
             } else {
-              // Image drawn with exact rect — no tiling, no smear at edges.
+              // Draw to the exact image rectangle to avoid tiling and edge
+              // smearing.
               NVGpaint p = nvgImagePattern(drawVg, -imgHW, -hh, imgW, mirrorH,
                                            0.f, img, alpha);
               nvgBeginPath(drawVg);

@@ -1,5 +1,7 @@
 #include "Computerscare.hpp"
 #include "ComputerscarePolyModule.hpp"
+#include "ModuleHistory.hpp"
+#include "VolyPectorKeyboard.hpp"
 #include "VolyPectorRandomization.hpp"
 
 namespace {
@@ -76,6 +78,10 @@ std::string volyPectorOutputDestinationText(ModuleWidget* moduleWidget,
 }  // namespace
 
 struct ComputerscareVolyPector : ComputerscarePolyModule {
+  uint16_t selectedBands = 1;
+  uint16_t selectedChannels = 0;
+  // Inactive groups explicitly chosen by the user remain visible.
+  uint16_t explicitInactiveBands = 0, explicitInactiveChannels = 0;
   bool bipolarMainKnobs = true;
   int mainKnobRangeRevision = 0;
   float outputKnobValues[volyPectorNumOutputs][volyPectorNumKnobs] = {};
@@ -325,6 +331,9 @@ struct ComputerscareVolyPector : ComputerscarePolyModule {
     int output = normalizedOutputView();
     int channel = selectedChannel();
     if (channel != viewedChannel || output != viewedOutput) {
+      explicitInactiveBands = explicitInactiveChannels = 0;
+      selectedChannels = channel >= 0 ? uint16_t(1u << channel) : 0;
+      selectedBands = channel < 0 ? uint16_t(1u << output) : 0;
       storeViewedView();
       storeViewedControls();
       loadCurrentView();
@@ -346,6 +355,12 @@ struct ComputerscareVolyPector : ComputerscarePolyModule {
   void selectOutputView(int output) {
     storeViewedView();
     storeViewedControls();
+    explicitInactiveBands = bandAvailable(clamp(output, 0, 15))
+                                ? 0
+                                : uint16_t(1u << clamp(output, 0, 15));
+    explicitInactiveChannels = 0;
+    selectedBands = uint16_t(1u << clamp(output, 0, 15));
+    selectedChannels = 0;
     params[CHANNEL_SELECTOR].setValue(0.f);
     params[OUTPUT_SELECTOR].setValue(
         math::clamp(output, 0, volyPectorNumOutputs - 1) + 1);
@@ -359,6 +374,12 @@ struct ComputerscareVolyPector : ComputerscarePolyModule {
   void selectChannelView(int channel) {
     storeViewedView();
     storeViewedControls();
+    explicitInactiveChannels = channel < clamp(polyChannels, 1, 16)
+                                   ? 0
+                                   : uint16_t(1u << clamp(channel, 0, 15));
+    explicitInactiveBands = 0;
+    selectedChannels = uint16_t(1u << clamp(channel, 0, 15));
+    selectedBands = 0;
     params[OUTPUT_SELECTOR].setValue(0.f);
     params[CHANNEL_SELECTOR].setValue(
         math::clamp(channel, 0, volyPectorNumKnobs - 1) + 1);
@@ -369,6 +390,104 @@ struct ComputerscareVolyPector : ComputerscarePolyModule {
     outputsDirty = true;
   }
 
+  bool multiView() {
+    unsigned mask = selectedChannels ? selectedChannels : selectedBands;
+    return !inputs[FOCUS_CV_INPUT].isConnected() && (mask & (mask - 1u));
+  }
+  void toggleViewSelection(bool channels, int index) {
+    index = clamp(index, 0, 15);
+    if (focusCvControlsFocus()) return;
+    bool sameAxis = channels == channelViewActive();
+    unsigned mask =
+        sameAxis ? (channels ? selectedChannels : selectedBands) : 0;
+    if (!mask && sameAxis)
+      mask =
+          1u << (channels ? normalizedChannelView() : normalizedOutputView());
+    if (!(mask & (1u << index)) && __builtin_popcount(mask) >= 4) return;
+    unsigned explicitInactive =
+        sameAxis ? (channels ? explicitInactiveChannels : explicitInactiveBands)
+                 : 0;
+    if (!(mask & (1u << index)) &&
+        (channels ? index >= clamp(polyChannels, 1, 16)
+                  : !bandAvailable(index)))
+      explicitInactive |= 1u << index;
+    mask ^= 1u << index;
+    if (!mask) mask = 1u << index;
+    int first = 0;
+    while (!(mask & (1u << first))) ++first;
+    if (channels) {
+      selectChannelView(first);
+      selectedChannels = mask;
+      explicitInactiveChannels = explicitInactive & mask;
+    } else {
+      selectOutputView(first);
+      selectedBands = mask;
+      explicitInactiveBands = explicitInactive & mask;
+    }
+  }
+  bool bandAvailable(int output) {
+    bool any = false;
+    for (int i = 0; i < 16; ++i) any |= outputs[OUTPUT + i].isConnected();
+    return !any || outputs[OUTPUT + output].isConnected();
+  }
+  bool mainValueInactive(int output, int channel) {
+    bool any = false;
+    for (int i = 0; i < 16; ++i) any |= outputs[OUTPUT + i].isConnected();
+    if (channelViewActive() && !any) return false;
+    return channel >= clamp(polyChannels, 1, 16) ||
+           (any && !outputs[OUTPUT + output].isConnected());
+  }
+  bool multiBandVisible(int output) {
+    return bandAvailable(output) ||
+           (!channelViewActive() &&
+            (explicitInactiveBands & selectedBands & (1u << output)));
+  }
+  bool multiChannelVisible(int channel) {
+    return channel < clamp(polyChannels, 1, 16) ||
+           (channelViewActive() &&
+            (explicitInactiveChannels & selectedChannels & (1u << channel)));
+  }
+  bool multiDestinationVisible(int output, int channel) {
+    return multiBandVisible(output) && multiChannelVisible(channel);
+  }
+  // Addresses 0..255 are values; 256..319 are band/channel scale and offset.
+  float multiValue(int address) {
+    address = clamp(address, 0, 319);
+    if (address < 256) return visibleOrStoredValue(address / 16, address % 16);
+    int field = (address - 256) / 16, index = address % 16;
+    if ((field < 2 && viewedChannel < 0 && viewedOutput == index) ||
+        (field >= 2 && viewedChannel == index))
+      return params[(field % 2) ? GLOBAL_SCALE : GLOBAL_OFFSET].getValue();
+    if (field == 0) return outputOffsetValues[index];
+    if (field == 1) return outputScaleValues[index];
+    if (field == 2) return channelOffsetValues[index];
+    return channelScaleValues[index];
+  }
+  void setMultiValue(int address, float value) {
+    address = clamp(address, 0, 319);
+    if (address < 256) {
+      int output = address / 16, channel = address % 16;
+      value = clampKnobValue(value);
+      outputKnobValues[output][channel] = value;
+      if (viewedChannel == channel)
+        params[KNOB + output].setValue(value);
+      else if (viewedChannel < 0 && viewedOutput == output)
+        params[KNOB + channel].setValue(value);
+    } else {
+      int field = (address - 256) / 16, index = address % 16;
+      value =
+          clamp(value, (field % 2) ? -2.f : -10.f, (field % 2) ? 2.f : 10.f);
+      if (field == 0) outputOffsetValues[index] = value;
+      if (field == 1) outputScaleValues[index] = value;
+      if (field == 2) channelOffsetValues[index] = value;
+      if (field == 3) channelScaleValues[index] = value;
+      if ((field < 2 && viewedChannel < 0 && viewedOutput == index) ||
+          (field >= 2 && viewedChannel == index))
+        params[(field % 2) ? GLOBAL_SCALE : GLOBAL_OFFSET].setValue(value);
+    }
+    captureVisibleControls();
+    outputsDirty = true;
+  }
   float focusCvVoltage() {
     return math::clamp(inputs[FOCUS_CV_INPUT].getVoltage(),
                        -volyPectorFocusCvRange, volyPectorFocusCvRange);
@@ -464,7 +583,14 @@ struct ComputerscareVolyPector : ComputerscarePolyModule {
     float outputSelection = params[OUTPUT_SELECTOR].getValue();
     float channelSelection = params[CHANNEL_SELECTOR].getValue();
     restoreViewSelection(outputSelection, channelSelection);
-    if (channelViewActive()) {
+    if (multiView()) {
+      for (int output = 0; output < 16; ++output)
+        for (int channel = 0; channel < 16; ++channel)
+          if (multiDestinationVisible(output, channel) &&
+              (channelViewActive() ? (selectedChannels & (1u << channel))
+                                   : (selectedBands & (1u << output))))
+            outputKnobValues[output][channel] = 0.f;
+    } else if (channelViewActive()) {
       int channel = normalizedChannelView();
       for (int output = 0; output < volyPectorNumOutputs; output++) {
         outputKnobValues[output][channel] = 0.f;
@@ -485,7 +611,15 @@ struct ComputerscareVolyPector : ComputerscarePolyModule {
     float outputSelection = params[OUTPUT_SELECTOR].getValue();
     float channelSelection = params[CHANNEL_SELECTOR].getValue();
     restoreViewSelection(outputSelection, channelSelection);
-    if (channelViewActive()) {
+    if (multiView()) {
+      for (int output = 0; output < 16; ++output)
+        for (int channel = 0; channel < 16; ++channel)
+          if (multiDestinationVisible(output, channel) &&
+              (channelViewActive() ? (selectedChannels & (1u << channel))
+                                   : (selectedBands & (1u << output))))
+            outputKnobValues[output][channel] =
+                randomKnobValue(outputKnobValues[output][channel], mode);
+    } else if (channelViewActive()) {
       int channel = normalizedChannelView();
       for (int output = 0; output < volyPectorNumOutputs; output++) {
         outputKnobValues[output][channel] =
@@ -856,6 +990,13 @@ struct ComputerscareVolyPector : ComputerscarePolyModule {
     storeViewedView();
     storeViewedControls();
     json_t* rootJ = json_object();
+    json_object_set_new(rootJ, "selectedBands", json_integer(selectedBands));
+    json_object_set_new(rootJ, "selectedChannels",
+                        json_integer(selectedChannels));
+    json_object_set_new(rootJ, "explicitInactiveBands",
+                        json_integer(explicitInactiveBands));
+    json_object_set_new(rootJ, "explicitInactiveChannels",
+                        json_integer(explicitInactiveChannels));
     json_object_set_new(rootJ, "bipolarMainKnobs",
                         json_boolean(bipolarMainKnobs));
     json_t* outputKnobValuesJ = json_array();
@@ -968,6 +1109,28 @@ struct ComputerscareVolyPector : ComputerscarePolyModule {
       captureVisibleControls();
       outputsDirty = true;
     }
+    unsigned bands =
+        unsigned(json_integer_value(json_object_get(rootJ, "selectedBands"))) &
+        65535u;
+    unsigned channels = unsigned(json_integer_value(
+                            json_object_get(rootJ, "selectedChannels"))) &
+                        65535u;
+    auto limited = [](unsigned mask, int focus) {
+      unsigned result = 1u << focus;
+      for (int i = 0; i < 16 && __builtin_popcount(result) < 4; ++i)
+        if (mask & (1u << i)) result |= 1u << i;
+      return uint16_t(result);
+    };
+    selectedChannels =
+        channelViewActive() ? limited(channels, normalizedChannelView()) : 0;
+    selectedBands =
+        channelViewActive() ? 0 : limited(bands, normalizedOutputView());
+    explicitInactiveBands = unsigned(json_integer_value(json_object_get(
+                                rootJ, "explicitInactiveBands"))) &
+                            selectedBands;
+    explicitInactiveChannels = unsigned(json_integer_value(json_object_get(
+                                   rootJ, "explicitInactiveChannels"))) &
+                               selectedChannels;
   }
 
   void process(const ProcessArgs& args) override {
@@ -1319,9 +1482,10 @@ struct VolyPectorDisableableSmoothKnob : ComputerscareRoundKnob {
 
       bool candidate =
           pobs &&
-          ((!pobs->channelViewActive() && channel > module->polyChannels - 1) ||
-           (pobs->channelViewActive() &&
-            pobs->selectedChannel() > module->polyChannels - 1));
+          pobs->mainValueInactive(
+              pobs->channelViewActive() ? channel
+                                        : pobs->normalizedOutputView(),
+              pobs->channelViewActive() ? pobs->selectedChannel() : channel);
       if (disabled != candidate) {
         setSvg(candidate ? disabledSvg : enabledSvg);
         event::Change eChange;
@@ -1426,6 +1590,12 @@ struct VolyPectorViewTitle : Widget {
 
   std::string title() {
     if (module) {
+      if (module->multiView()) {
+        unsigned mask = module->channelViewActive() ? module->selectedChannels
+                                                    : module->selectedBands;
+        return std::to_string(__builtin_popcount(mask)) +
+               (module->channelViewActive() ? " Channels" : " Bands");
+      }
       if (module->channelViewActive()) {
         return "Channel " + std::to_string(module->selectedChannel() + 1);
       }
@@ -1450,7 +1620,8 @@ struct VolyPectorViewTitle : Widget {
     nvgScale(args.vg, xScale, yScale);
     nvgFontFaceId(args.vg, font->handle);
     std::string text = title();
-    float currentFontSize = text == "November Band" ? 13.5f : fontSize;
+    float currentFontSize =
+        text == "November Band" ? std::min(13.5f, fontSize) : fontSize;
     nvgFontSize(args.vg, currentFontSize);
     nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
     nvgFillColor(args.vg, nvgRGB(0x10, 0x10, 0x00));
@@ -1506,7 +1677,8 @@ struct VolyPectorLabelButton : ComputerscareBlankButton {
 
   std::string tooltipText() {
     if (outputLabel) {
-      std::string text = volyPectorNatoLabels[outputIndex] + " Band";
+      std::string text = volyPectorNatoLabels[outputIndex] + " Band [" +
+                         char('a' + outputIndex) + "]";
       std::string destinationText = volyPectorOutputDestinationText(
           getAncestorOfType<ModuleWidget>(),
           ComputerscareVolyPector::OUTPUT + outputIndex);
@@ -1516,7 +1688,9 @@ struct VolyPectorLabelButton : ComputerscareBlankButton {
       }
       return text;
     }
-    return "Channel " + std::to_string(channelIndex + 1);
+    char key = computerscare::voly::channelKey(channelIndex);
+    return "Channel " + std::to_string(channelIndex + 1) +
+           (key ? std::string(" [") + key + "]" : "");
   }
 
   void createHoverTooltip() {
@@ -1565,14 +1739,19 @@ struct VolyPectorLabelButton : ComputerscareBlankButton {
   bool selected() {
     if (outputLabel) {
       if (module) {
-        return module->selectedOutput() == outputIndex &&
-               !module->channelViewActive();
+        return !module->channelViewActive() &&
+               (module->focusCvControlsFocus()
+                    ? module->selectedOutput() == outputIndex
+                    : (module->selectedBands & (1u << outputIndex)) != 0);
       }
       return previewMode && !previewChannelView &&
              previewSelectedOutput == outputIndex;
     }
     if (module) {
-      return module->selectedChannel() == channelIndex;
+      return module->channelViewActive() &&
+             (module->focusCvControlsFocus()
+                  ? module->selectedChannel() == channelIndex
+                  : (module->selectedChannels & (1u << channelIndex)) != 0);
     }
     return previewMode && previewChannelView &&
            previewSelectedChannel == channelIndex;
@@ -1642,11 +1821,15 @@ struct VolyPectorLabelButton : ComputerscareBlankButton {
     drawText(args);
   }
 
+  bool additiveClick = false;
   void runAction() {
     if (!module || disabledByFocusCv()) {
       return;
     }
-    if (outputLabel) {
+    if (additiveClick) {
+      module->toggleViewSelection(!outputLabel,
+                                  outputLabel ? outputIndex : channelIndex);
+    } else if (outputLabel) {
       module->selectOutputView(outputIndex);
     } else {
       module->selectChannelView(channelIndex);
@@ -1666,6 +1849,7 @@ struct VolyPectorLabelButton : ComputerscareBlankButton {
     }
 
     if (e.action == GLFW_PRESS) {
+      additiveClick = (e.mods & RACK_MOD_MASK) == RACK_MOD_CTRL;
       setPressedState(true);
       e.consume(this);
       return;
@@ -1811,6 +1995,12 @@ struct VolyPectorActionButton : ComputerscareBlankButton {
     if (!module) {
       return;
     }
+    auto* change = new computerscare::ModuleChange;
+    change->name = initialize ? "initialize Voly Pector values"
+                   : wiggle   ? "wiggle Voly Pector values"
+                              : "randomize Voly Pector values";
+    change->moduleId = module->id;
+    change->oldModuleJ = module->toJson();
     if (initialize) {
       module->initializeAllValues();
     } else if (wiggle) {
@@ -1820,6 +2010,8 @@ struct VolyPectorActionButton : ComputerscareBlankButton {
       module->randomizeAllValues(
           computerscare::volypector::RandomizeMode::REPLACE);
     }
+    change->newModuleJ = module->toJson();
+    APP->history->push(change);
   }
 
   void onButton(const event::Button& e) override {
@@ -2029,6 +2221,8 @@ struct VolyPectorSelectorButton : ComputerscareBlankButton {
   }
 };
 
+#include "VolyPectorMultiView.hpp"
+
 struct ComputerscareVolyPectorWidget : ModuleWidget {
   bool previewMode = false;
   bool previewChannelView = false;
@@ -2037,6 +2231,124 @@ struct ComputerscareVolyPectorWidget : ModuleWidget {
   int previewPolyChannels = 16;
   float previewKnobValues[volyPectorNumKnobs] = {};
 
+  VolyMultiPanel* multiPanel = nullptr;
+  struct OriginalChild {
+    widget::Widget* widget;
+    Vec position;
+    bool visible;
+  };
+  std::vector<OriginalChild> originalChildren;
+  void step() override {
+    if (multiPanel) {
+      if (originalChildren.empty())
+        for (auto* child : children)
+          if (child != multiPanel)
+            originalChildren.push_back({child, child->box.pos, child->visible});
+      multiPanel->layout();
+      bool multi = multiPanel->visible;
+      box.size.x = 120;
+      for (auto& original : originalChildren) {
+        auto* child = original.widget;
+        if (!child) continue;
+        child->box.pos = original.position;
+        auto* param = dynamic_cast<app::ParamWidget*>(child);
+        bool main =
+            dynamic_cast<VolyPectorKnobLabel*>(child) ||
+            dynamic_cast<VolyPectorViewTitle*>(child) ||
+            (param &&
+             ((param->paramId >= 0 && param->paramId < 16) ||
+              param->paramId == ComputerscareVolyPector::GLOBAL_SCALE ||
+              param->paramId == ComputerscareVolyPector::GLOBAL_OFFSET));
+        child->visible = original.visible && !(multi && main);
+      }
+    }
+    ModuleWidget::step();
+  }
+  bool showShortcutKeys = false;
+  void onLeave(const event::Leave& e) override {
+    showShortcutKeys = false;
+    ModuleWidget::onLeave(e);
+  }
+  void drawLayer(const DrawArgs& args, int layer) override {
+    ModuleWidget::drawLayer(args, layer);
+    if (layer != 1 || !showShortcutKeys || !module) return;
+    auto font =
+        APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
+    if (!font) return;
+    nvgFontFaceId(args.vg, font->handle);
+    nvgFontSize(args.vg, 10.f);
+    nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+    for (auto* child : children) {
+      auto* button = dynamic_cast<VolyPectorLabelButton*>(child);
+      if (!button) continue;
+      char key = button->outputLabel
+                     ? char('a' + button->outputIndex)
+                     : computerscare::voly::channelKey(button->channelIndex);
+      if (!key) continue;
+      std::string text = std::string("[") + key + "]";
+      float x = button->box.pos.x + button->box.size.x - 5.f;
+      float y = button->box.pos.y + 2.f;
+      nvgBeginPath(args.vg);
+      nvgRect(args.vg, x - 10, y - 6, 20, 12);
+      nvgFillColor(args.vg, nvgRGBA(15, 25, 23, 230));
+      nvgFill(args.vg);
+      nvgFillColor(args.vg, nvgRGB(52, 220, 178));
+      nvgText(args.vg, x, y, text.c_str(), nullptr);
+    }
+    nvgBeginPath(args.vg);
+    nvgRect(args.vg, 0, 368, box.size.x, 12);
+    nvgFillColor(args.vg, nvgRGBA(15, 25, 23, 250));
+    nvgFill(args.vg);
+    nvgFillColor(args.vg, nvgRGB(52, 220, 178));
+    nvgFontSize(args.vg, 8.f);
+    nvgText(args.vg, box.size.x * .5f, 375, "[z] random / [x, mod+w] wiggle",
+            nullptr);
+  }
+  void onHoverKey(const event::HoverKey& e) override {
+    auto* m = dynamic_cast<ComputerscareVolyPector*>(module);
+    if (m && e.key == GLFW_KEY_GRAVE_ACCENT) {
+      showShortcutKeys = e.action != GLFW_RELEASE;
+      e.consume(this);
+      return;
+    }
+    bool plainAction =
+        (e.key == GLFW_KEY_Z || e.key == GLFW_KEY_X) &&
+        !(e.mods & (GLFW_MOD_CONTROL | GLFW_MOD_ALT | GLFW_MOD_SUPER));
+    bool modifiedWiggle =
+        e.key == GLFW_KEY_W && (e.mods & RACK_MOD_MASK) == RACK_MOD_CTRL;
+    if (m && (plainAction || modifiedWiggle) &&
+        !dynamic_cast<ui::TextField*>(APP->event->getSelectedWidget())) {
+      if (e.action == GLFW_PRESS) {
+        auto* change = new computerscare::ModuleChange;
+        change->name = e.key == GLFW_KEY_Z ? "randomize Voly Pector view"
+                                           : "wiggle Voly Pector view";
+        change->moduleId = m->id;
+        change->oldModuleJ = m->toJson();
+        m->randomizeCurrentView(
+            e.key == GLFW_KEY_Z
+                ? computerscare::volypector::RandomizeMode::REPLACE
+                : computerscare::volypector::RandomizeMode::WIGGLE);
+        change->newModuleJ = m->toJson();
+        APP->history->push(change);
+      }
+      e.consume(this);
+      return;
+    }
+    auto key = computerscare::voly::focusKey(e.key);
+    if (!m || !key.valid() ||
+        (e.mods & (GLFW_MOD_CONTROL | GLFW_MOD_ALT | GLFW_MOD_SUPER)) ||
+        dynamic_cast<ui::TextField*>(APP->event->getSelectedWidget())) {
+      ModuleWidget::onHoverKey(e);
+      return;
+    }
+    if (e.action == GLFW_PRESS && !m->focusCvControlsFocus()) {
+      if (key.band >= 0)
+        m->selectOutputView(key.band);
+      else
+        m->selectChannelView(key.channel);
+    }
+    e.consume(this);
+  }
   ComputerscareVolyPectorWidget(ComputerscareVolyPector* module) {
     setModule(module);
     if (!module) {
@@ -2121,14 +2433,14 @@ struct ComputerscareVolyPectorWidget : ModuleWidget {
     offsetKnob->showBandDestinationInTooltip = true;
     addParam(offsetKnob);
 
-    addInput(createInput<TinyJack>(
+    addInput(createInput<JackSmallPointingUp>(
         Vec(layout.randomizeCvX,
             layout.randomizeProbabilityY + layout.bottomJackYOffset),
         module, ComputerscareVolyPector::RANDOMIZE_PROBABILITY_CV_INPUT));
     addParam(createParam<ScrambleKnob>(
         Vec(layout.randomizeKnobX, layout.randomizeProbabilityY), module,
         ComputerscareVolyPector::RANDOMIZE_PROBABILITY_CONTROL));
-    addInput(createInput<TinyJack>(
+    addInput(createInput<JackSmallPointingUp>(
         Vec(layout.randomizeCvX,
             layout.randomizeRangeY + layout.bottomJackYOffset),
         module, ComputerscareVolyPector::RANDOMIZE_RANGE_CV_INPUT));
@@ -2137,14 +2449,14 @@ struct ComputerscareVolyPectorWidget : ModuleWidget {
             Vec(layout.randomizeKnobX, layout.randomizeRangeY), module,
             ComputerscareVolyPector::RANDOMIZE_RANGE_CONTROL);
     addParam(randomizeRangeKnob);
-    addInput(createInput<TinyJack>(
+    addInput(createInput<JackSmallPointingUp>(
         Vec(layout.wiggleCvX,
             layout.wiggleProbabilityY + layout.bottomJackYOffset),
         module, ComputerscareVolyPector::WIGGLE_PROBABILITY_CV_INPUT));
     addParam(createParam<ScrambleKnob>(
         Vec(layout.wiggleKnobX, layout.wiggleProbabilityY), module,
         ComputerscareVolyPector::WIGGLE_PROBABILITY_CONTROL));
-    addInput(createInput<TinyJack>(
+    addInput(createInput<JackSmallPointingUp>(
         Vec(layout.wiggleCvX, layout.wiggleRangeY + layout.bottomJackYOffset),
         module, ComputerscareVolyPector::WIGGLE_RANGE_CV_INPUT));
     VolyPectorNoRandomSmallKnob* wiggleRangeKnob =
@@ -2180,42 +2492,42 @@ struct ComputerscareVolyPectorWidget : ModuleWidget {
     initializeAllButton->setXScale(layout.bottomRightActionScale);
     addChild(initializeAllButton);
 
-    addInput(createInput<TinyJack>(
+    addInput(createInput<JackSmallPointingUp>(
         Vec(layout.bottomAllJackX,
             layout.bottomRandY + layout.bottomJackYOffset),
         module, ComputerscareVolyPector::RANDOMIZE_ALL_INPUT));
-    addInput(createInput<TinyJack>(
+    addInput(createInput<JackSmallPointingUp>(
         Vec(layout.bottomChannelJackX,
             layout.bottomRandY + layout.bottomJackYOffset),
         module, ComputerscareVolyPector::CHANNEL_RANDOMIZE_INPUT));
-    addInput(createInput<TinyJack>(
+    addInput(createInput<JackSmallPointingUp>(
         Vec(layout.bottomBandJackX,
             layout.bottomRandY + layout.bottomJackYOffset),
         module, ComputerscareVolyPector::OUTPUT_RANDOMIZE_INPUT));
-    addInput(createInput<TinyJack>(Vec(layout.bottomAllJackX, layout.focusCvY),
-                                   module,
-                                   ComputerscareVolyPector::FOCUS_CV_INPUT));
-    addInput(createInput<TinyJack>(
+    addInput(createInput<JackSmallPointingUp>(
+        Vec(layout.bottomAllJackX, layout.focusCvY), module,
+        ComputerscareVolyPector::FOCUS_CV_INPUT));
+    addInput(createInput<JackSmallPointingUp>(
         Vec(layout.bottomAllJackX,
             layout.bottomWiggleY + layout.bottomJackYOffset),
         module, ComputerscareVolyPector::WIGGLE_ALL_INPUT));
-    addInput(createInput<TinyJack>(
+    addInput(createInput<JackSmallPointingUp>(
         Vec(layout.bottomChannelJackX,
             layout.bottomWiggleY + layout.bottomJackYOffset),
         module, ComputerscareVolyPector::CHANNEL_WIGGLE_INPUT));
-    addInput(createInput<TinyJack>(
+    addInput(createInput<JackSmallPointingUp>(
         Vec(layout.bottomBandJackX,
             layout.bottomWiggleY + layout.bottomJackYOffset),
         module, ComputerscareVolyPector::OUTPUT_WIGGLE_INPUT));
-    addInput(createInput<TinyJack>(
+    addInput(createInput<JackSmallPointingUp>(
         Vec(layout.bottomAllJackX,
             layout.bottomInitY + layout.bottomJackYOffset),
         module, ComputerscareVolyPector::INITIALIZE_ALL_INPUT));
-    addInput(createInput<TinyJack>(
+    addInput(createInput<JackSmallPointingUp>(
         Vec(layout.bottomChannelJackX,
             layout.bottomInitY + layout.bottomJackYOffset),
         module, ComputerscareVolyPector::CHANNEL_INITIALIZE_INPUT));
-    addInput(createInput<TinyJack>(
+    addInput(createInput<JackSmallPointingUp>(
         Vec(layout.bottomBandJackX,
             layout.bottomInitY + layout.bottomJackYOffset),
         module, ComputerscareVolyPector::OUTPUT_INITIALIZE_INPUT));
@@ -2251,6 +2563,9 @@ struct ComputerscareVolyPectorWidget : ModuleWidget {
                   layout.outputChannelButtonOffset,
                   layout.outputBandButtonOffset, layout.outputJackOffset);
     }
+    multiPanel = new VolyMultiPanel(module);
+    multiPanel->visible = false;
+    addChild(multiPanel);
   }
 
   void appendContextMenu(Menu* menu) override {
@@ -2360,8 +2675,8 @@ struct ComputerscareVolyPectorWidget : ModuleWidget {
     outputDisplay->value = label;
     addChild(outputDisplay);
 
-    addOutput(
-        createOutput<TinyJack>(Vec(x, y) + outputJackOffset, module, outputId));
+    addOutput(createOutput<JackSmallPointingUp>(Vec(x, y) + outputJackOffset,
+                                                module, outputId));
   }
 };
 

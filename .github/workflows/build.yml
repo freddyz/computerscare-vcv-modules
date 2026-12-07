@@ -1,6 +1,8 @@
 name: Build
 # Runs on every push and pull request.
-# On non-tag pushes: builds all platforms and uploads artifacts with a git sha version stamp.
+# Routine pushes/PRs: validation, Windows, Linux, and Apple Silicon.
+# Master pushes, v* tags, and manual full builds also build Intel and universal Mac.
+# Non-tag builds upload artifacts with a git sha version stamp.
 #
 # TO MAKE A RELEASE:
 #   1. Update "version" in plugin.json (e.g. "2.1.12")
@@ -11,11 +13,16 @@ name: Build
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      full_build:
+        description: Also build Mac Intel and the universal package
+        type: boolean
+        default: false
 
 env:
   # Rack SDK version to build against. Update this when a new SDK is released.
   rack-sdk-version: 2.6.6
-  cppcheck-version: 2.21.0
   rack-plugin-toolchain-dir: /home/build/rack-plugin-toolchain
 
 defaults:
@@ -25,7 +32,8 @@ defaults:
 jobs:
   validate:
     name: Validate
-    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
         with:
@@ -37,28 +45,11 @@ jobs:
           cache: npm
 
       - name: Install validation dependencies
-        run: npm ci
-
-      - name: Cache cppcheck
-        id: cache-cppcheck
-        uses: actions/cache@v4
-        with:
-          path: ${{ runner.temp }}/cppcheck-install
-          key: cppcheck-${{ runner.os }}-${{ env.cppcheck-version }}
-
-      - name: Build cppcheck
-        if: steps.cache-cppcheck.outputs.cache-hit != 'true'
-        timeout-minutes: 10
         run: |
-          git clone --depth 1 --branch "${{ env.cppcheck-version }}" https://github.com/cppcheck-opensource/cppcheck.git "$RUNNER_TEMP/cppcheck-src"
-          cmake -S "$RUNNER_TEMP/cppcheck-src" -B "$RUNNER_TEMP/cppcheck-build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$RUNNER_TEMP/cppcheck-install"
-          cmake --build "$RUNNER_TEMP/cppcheck-build" --parallel "$(nproc)"
-          cmake --install "$RUNNER_TEMP/cppcheck-build"
-
-      - name: Use cppcheck
-        run: |
-          echo "$RUNNER_TEMP/cppcheck-install/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/cppcheck-install/bin/cppcheck" --version
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libjansson-dev pkg-config cppcheck
+          pkg-config --exists jansson
+          npm ci
 
       - name: Get Rack SDK
         run: |
@@ -66,20 +57,21 @@ jobs:
           curl -Lo Rack-SDK.zip https://vcvrack.com/downloads/Rack-SDK-${{ env.rack-sdk-version }}-lin-x64.zip
           unzip Rack-SDK.zip
 
-      - name: VCV Library-style static analysis
-        run: RACK_DIR="$HOME/Rack-SDK" scripts/dev.sh static
+      - name: Static analysis
+        run: scripts/dev.sh cppcheck-vcv-library
 
       - name: Check Prettier formatting
         run: npm run format:check
 
-      - name: Build and test
-        run: RACK_DIR="$HOME/Rack-SDK" scripts/dev.sh test
+      # Platform jobs already build the plugin. Keep all standalone tests here.
+      - name: Run tests
+        run: RACK_DIR="$HOME/Rack-SDK" scripts/dev.sh unit-test
 
   # Win and Linux use the rack-plugin-toolchain container, which cross-compiles against
   # a fixed older glibc (avoiding GLIBC compatibility issues) and a consistent MinGW toolchain.
   build:
     name: ${{ matrix.platform }}
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     container:
       image: ghcr.io/qno/rack-plugin-toolchain-win-linux
       options: --user root
@@ -95,12 +87,9 @@ jobs:
       - name: Mark workspace safe for git
         run: git config --global --add safe.directory $GITHUB_WORKSPACE
 
-      - name: Append git sha to version
-        if: "! startsWith(github.ref, 'refs/tags/v')"
-        run: |
-          gitrev=`git rev-parse --short HEAD`
-          pluginversion=`jq -r '.version' plugin.json`
-          cat <<< `jq --arg VERSION "$pluginversion-$gitrev" '.version=$VERSION' plugin.json` > plugin.json
+      - name: Set build version
+        id: version
+        uses: ./.github/actions/build-version
 
       - name: Build plugin
         run: |
@@ -112,33 +101,33 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: ${{ env.rack-plugin-toolchain-dir }}/plugin-build
-          name: ${{ matrix.platform }}
+          name: ${{ steps.version.outputs.artifact-prefix }}-${{ matrix.platform }}
 
   build-mac:
-    name: ${{ matrix.config.name }}
+    name: mac-${{ matrix.arch }}
     runs-on: macos-latest
     strategy:
       fail-fast: false
       matrix:
-        config:
-          - { name: mac-x64, arch: x64 }
-          - { name: mac-arm64, arch: arm64 }
+        arch: >-
+          ${{ fromJSON(
+            ((github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+             startsWith(github.ref, 'refs/tags/v') ||
+             (github.event_name == 'workflow_dispatch' && inputs.full_build))
+            && '["arm64", "x64"]' || '["arm64"]') }}
     steps:
       - uses: actions/checkout@v6
         with:
           submodules: recursive
 
-      - name: Append git sha to version
-        if: "! startsWith(github.ref, 'refs/tags/v')"
-        run: |
-          gitrev=`git rev-parse --short HEAD`
-          pluginversion=`jq -r '.version' plugin.json`
-          cat <<< `jq --arg VERSION "$pluginversion-$gitrev" '.version=$VERSION' plugin.json` > plugin.json
+      - name: Set build version
+        id: version
+        uses: ./.github/actions/build-version
 
       - name: Get Mac SDK
         run: |
           pushd $HOME
-          curl -Lo Rack-SDK.zip https://vcvrack.com/downloads/Rack-SDK-${{ env.rack-sdk-version }}-mac-${{ matrix.config.arch }}.zip
+          curl -Lo Rack-SDK.zip https://vcvrack.com/downloads/Rack-SDK-${{ env.rack-sdk-version }}-mac-${{ matrix.arch }}.zip
           unzip Rack-SDK.zip
 
       - name: Build plugin
@@ -146,7 +135,7 @@ jobs:
           CROSS_COMPILE_TARGET_x64=x86_64-apple-darwin
           CROSS_COMPILE_TARGET_arm64=arm64-apple-darwin
           export RACK_DIR=$HOME/Rack-SDK
-          export CROSS_COMPILE=$CROSS_COMPILE_TARGET_${{ matrix.config.arch }}
+          export CROSS_COMPILE=$CROSS_COMPILE_TARGET_${{ matrix.arch }}
           make -j dep
           make -j dist
 
@@ -154,25 +143,33 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: dist/*.vcvplugin
-          name: ${{ matrix.config.name }}
+          name: ${{ steps.version.outputs.artifact-prefix }}-mac-${{ matrix.arch }}
 
   mac-universal:
     name: mac-universal
+    if: >-
+      (github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+      startsWith(github.ref, 'refs/tags/v') ||
+      (github.event_name == 'workflow_dispatch' && inputs.full_build)
     needs: build-mac
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v6
 
+      - name: Set build version
+        id: version
+        uses: ./.github/actions/build-version
+
       - name: Download mac-x64
         uses: actions/download-artifact@v8
         with:
-          name: mac-x64
+          name: ${{ steps.version.outputs.artifact-prefix }}-mac-x64
           path: mac-x64
 
       - name: Download mac-arm64
         uses: actions/download-artifact@v8
         with:
-          name: mac-arm64
+          name: ${{ steps.version.outputs.artifact-prefix }}-mac-arm64
           path: mac-arm64
 
       - name: Create universal plugin
@@ -198,12 +195,18 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           path: "*.vcvplugin"
-          name: mac-universal
+          name: ${{ steps.version.outputs.artifact-prefix }}-mac-universal
 
   validate-packaged-assets:
     name: Validate packaged assets
     needs: [build, build-mac, mac-universal]
-    runs-on: ubuntu-latest
+    # An intentionally skipped universal build must not skip asset validation.
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success' &&
+          needs.build-mac.result == 'success' &&
+          (needs.mac-universal.result == 'success' ||
+           needs.mac-universal.result == 'skipped') }}
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
 
@@ -218,11 +221,15 @@ jobs:
   # then creates a GitHub Release with lin, win, and mac-universal .vcvplugin files.
   publish:
     name: Publish
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [build, build-mac, mac-universal, validate-packaged-assets]
-    runs-on: ubuntu-latest
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [validate, build, build-mac, mac-universal, validate-packaged-assets]
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
+
+      - name: Set build version
+        id: version
+        uses: ./.github/actions/build-version
 
       - name: Check plugin version matches tag
         run: |
@@ -234,17 +241,17 @@ jobs:
 
       - uses: actions/download-artifact@v8
         with:
-          name: lin-x64
+          name: ${{ steps.version.outputs.artifact-prefix }}-lin-x64
           path: _artifacts
 
       - uses: actions/download-artifact@v8
         with:
-          name: win-x64
+          name: ${{ steps.version.outputs.artifact-prefix }}-win-x64
           path: _artifacts
 
       - uses: actions/download-artifact@v8
         with:
-          name: mac-universal
+          name: ${{ steps.version.outputs.artifact-prefix }}-mac-universal
           path: _artifacts
 
       - name: Create Release
@@ -255,5 +262,5 @@ jobs:
             ${{ github.event.repository.name }} VCV Rack Plugin ${{ github.ref_name }}
             Built against Rack SDK ${{ env.rack-sdk-version }}
           draft: false
-          prerelease: false
+          prerelease: ${{ contains(github.ref_name, '-') }}
           files: _artifacts/*.vcvplugin

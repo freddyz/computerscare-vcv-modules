@@ -1,0 +1,273 @@
+#pragma once
+template<class Add, class Require>
+void renderBeekGroupedOutputs(const std::string& output,float scale,Add add,Require require) {
+  auto* rack=APP->scene->rack;
+  const char* slugs[]={"VCO","VCF","Delay","LFO","VCA-1","Mixer"};
+  const char* titles[]={"Tin fern","Moss kettle","Bramble spool","Felt orchard","Copper rook"};
+  const int counts[]={1,2,3,4,6};
+  const float widths[]={90,165,240,300,420};
+  for(int example=0;example<5;++example) {
+    rack->clear();APP->history->clear();
+    std::vector<app::ModuleWidget*> sources;
+    for(int i=0;i<counts[example];++i) {
+      auto* model=plugin::getModel("Fundamental",slugs[i]);
+      require(model,"Grouped output examples need Fundamental modules");
+      sources.push_back(add(model,Vec(i*180,0)));
+    }
+    auto* panel=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(1500,0)));
+    rack->deselectAll();for(auto* w:sources)rack->select(w,true);panel->collapse();
+    while(!panel->parameters.empty()){auto p=panel->parameters.back();panel->controls->removeChild(p.knob);delete p.knob;panel->parameters.pop_back();}
+    while(!panel->ports.empty()){auto& p=panel->ports.back();panel->detachInput(p);panel->controls->removeChild(p.face);delete p.face;panel->ports.pop_back();}
+    for(int i=0;i<counts[example];++i) {
+      auto* w=sources[i];
+      for(int id=0;id<std::min(2+i%2,int(w->module->params.size()));++id)panel->exposeParameter(w->module->id,i==0?(id==0?2:5):i==1?id+1:id);
+      auto ins=w->getInputs();auto outs=w->getOutputs();
+      require(!ins.empty()&&!outs.empty(),"Gallery modules must have visible input/output jacks");
+      for(int id=0;id<std::min(1+(i+example)%2,int(ins.size()));++id)panel->expose(w,ins[id]);
+      for(int id=0;id<std::min(1+(i+example)%3,int(outs.size()));++id)panel->expose(w,outs[id]);
+    }
+    auto* state=panel->getModule<beekapoo::Module>();
+    state->setPatchName(titles[example],true);state->panelTheme.store(example%2+1);
+    panel->arrangeByModule=true;panel->groupPortsByModule=true;panel->requestedWidth=widths[example];panel->layoutControls();
+    for(size_t i=0;i<sources.size();++i) {
+      require(panel->memberFrames[i]->visible&&!panel->memberInputFrames[i]->visible&&panel->memberOutputFrames[i]->visible,"Gallery shows module backgrounds and output faces only");
+    }
+    auto* parent=panel->parent;auto pos=panel->box.pos;parent->removeChild(panel);panel->box.pos=Vec();
+    capture(panel,output+"/grouped-outputs-"+std::to_string(counts[example])+".png",scale,false);
+    panel->box.pos=pos;parent->addChild(panel);
+  }
+  rack->clear();APP->history->clear();
+}
+
+template<class Add, class Require>
+void testBeekPanelGroups(const std::string& output,float scale,Add add,Require require,plugin::Model* model) {
+  for(float width:{36.f,60.f,72.f,90.f,150.f,240.f})
+    for(int inputs=0;inputs<=8;++inputs)for(int outputs=0;outputs<=8;++outputs) {
+      auto plan=beekapoo::modulePortLayout(inputs,outputs,width);
+      float area=plan.input.width*plan.input.height+plan.output.width*plan.output.height;
+      require(std::abs(area-width*plan.height)<.1f,"Input/output layout regions tile the full port area");
+      for(auto r:{plan.input,plan.output})
+        require(r.x>=0&&r.y>=0&&r.x+r.width<=width+.01f&&r.y+r.height<=plan.height+.01f,"Port faces remain inside their module region");
+      float overlapX=std::min(plan.input.x+plan.input.width,plan.output.x+plan.output.width)-std::max(plan.input.x,plan.output.x);
+      float overlapY=std::min(plan.input.y+plan.input.height,plan.output.y+plan.output.height)-std::max(plan.input.y,plan.output.y);
+      require(overlapX<=.01f||overlapY<=.01f,"Input/output face allocations do not overlap");
+    }
+  auto* rack=APP->scene->rack;
+  std::vector<app::ModuleWidget*> voices;
+  for(int i=0;i<3;++i)voices.push_back(add(model,Vec(i*100,0)));
+  auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(500,0)));
+  rack->deselectAll();for(auto* voice:voices)rack->select(voice,true);owner->collapse();
+  // Keep this topology explicit, independent of automatic initial exposure.
+  while(!owner->parameters.empty()) {
+    auto p=owner->parameters.back();owner->controls->removeChild(p.knob);delete p.knob;owner->parameters.pop_back();
+  }
+  while(!owner->ports.empty()) {
+    auto& p=owner->ports.back();owner->detachInput(p);owner->controls->removeChild(p.face);delete p.face;owner->ports.pop_back();
+  }
+  for(int i=0;i<3;++i) {
+    owner->exposeParameter(voices[i]->module->id,0);
+    owner->exposeParameter(voices[i]->module->id,i==1?1:2);
+    owner->expose(voices[i],voices[i]->getInput(0));
+    owner->expose(voices[i],voices[i]->getOutput(0));
+  }
+  auto* m=owner->getModule<beekapoo::Module>();m->setPatchName("Rowan kettle",true);
+  std::vector<float> values;
+  for(auto* voice:voices)for(auto& p:voice->module->params)values.push_back(p.getValue());
+  auto unchanged=[&] {
+    int at=0;for(auto* voice:voices)for(auto& p:voice->module->params)
+      require(p.getValue()==values[at++],"Layout/lock changes never alter source parameter values");
+  };
+  auto key=[&](int code,int action=GLFW_PRESS) {
+    widget::EventContext context;widget::Widget::HoverKeyEvent e;
+    e.context=&context;e.key=code;e.action=action;e.mods=0;owner->onHoverKey(e);
+  };
+  auto click=[&](app::ParamWidget* p) {
+    widget::EventContext context;widget::Widget::ButtonEvent e;
+    e.context=&context;e.pos=p->box.getCenter();e.action=GLFW_PRESS;e.button=GLFW_MOUSE_BUTTON_LEFT;e.mods=0;owner->onButton(e);
+    require(e.isConsumed(),"Lock click is consumed before knob/button handling");
+    require(e.getTarget()==nullptr,"Lock clicks must not arm Rack's module dragging");
+  };
+  owner->layoutControls();key(GLFW_KEY_L);key(GLFW_KEY_L,GLFW_REPEAT);
+  require(owner->frontLockMode,"L toggles front locks once, ignoring repeats");
+  auto first=owner->parameters.front();
+  Vec lockedPosition=owner->box.pos;
+  rack->select(owner,true); // Selected modules must not bypass lock handling either.
+  click(first.knob);owner->step();
+  require(owner->box.pos==lockedPosition,"Locking leaves module position unchanged");
+  require(owner->randomLocked(first.id,first.paramId),"Front click locks original parameter");unchanged();
+  click(first.knob);require(!owner->randomLocked(first.id,first.paramId),"Front click unlocks original parameter");
+  owner->toggleRandomLock(first.id,-1);click(first.knob);
+  require(!owner->randomLocked(first.id,first.paramId)&&owner->randomLocked(first.id,23),"Front unlock splits module lock without unlocking other parameters");
+  auto momentary=owner->parameters[3];click(momentary.knob);unchanged();
+  key(GLFW_KEY_ESCAPE);require(!owner->frontLockMode,"Escape leaves front lock mode");
+  rack->deselectAll();
+  for(int mode=1;mode<=2;++mode)for(float width:{60.f,90.f,150.f,240.f,360.f}) {
+    owner->arrangeByModule=true;owner->groupPortsByModule=mode==2;owner->requestedWidth=width;
+    owner->layoutControls();unchanged();
+    int shown=0;for(auto* b:owner->memberFrames)shown+=b->visible;
+    require(shown==3,"Every represented module gets a separate block");
+    auto drawIndex=[&](widget::Widget* w){return std::distance(owner->children.begin(),std::find(owner->children.begin(),owner->children.end(),w));};
+    for(auto* b:owner->memberFrames)if(b->visible) {
+      require(drawIndex(b)<drawIndex(owner->inputFrame)&&drawIndex(b)<drawIndex(owner->outputFrame),"Shared input/output perspective faces draw after module parameter backgrounds");
+      require(drawIndex(b)<drawIndex(owner->controls),"Controls draw above their module backgrounds");
+    }
+    require(!owner->frame->visible,"Grouped blocks must have no backing frame");
+    float right=0;for(auto* b:owner->memberFrames)if(b->visible)right=std::max(right,b->box.getRight());
+    require(std::abs(right-owner->box.size.x)<.01f,"Grouped blocks reach the panel right edge without a second content inset");
+    std::vector<Rect> occupied;
+    for(auto& p:owner->parameters) {
+      require(p.knob->visible,"Every grouped parameter remains visible");
+      bool inside=false;for(auto* b:owner->memberFrames)if(b->visible)
+        inside|=b->box.contains(p.knob->box.pos)&&b->box.contains(p.knob->box.getBottomRight());
+      require(inside,"Grouped parameters stay within module blocks");occupied.push_back(p.knob->box);
+    }
+    for(auto& p:owner->ports) {
+      require(p.face->visible,"Every grouped jack remains visible");occupied.push_back(p.face->box);
+      if(mode==2) {
+        size_t index=0;while(index<owner->groupedSections[0].size()&&owner->groupedSections[0][index].memberId!=p.id)++index;
+        require(index<owner->groupedSections[0].size(),"Grouped port has a member region");
+        auto* b=(p.input?owner->memberInputFrames:owner->memberOutputFrames)[index];
+        require(b->visible==!p.input&&b->box.contains(p.face->box.pos)&&b->box.contains(p.face->box.getBottomRight()),"Each grouped jack stays inside its layout region; only outputs have a face");
+      }
+    }
+    for(int theme:{1,2}) {
+      m->panelTheme.store(theme);owner->applyTheme();
+      for(size_t i=0;i<owner->memberFrames.size();++i) {
+        auto* in=owner->memberInputFrames[i];auto* out=owner->memberOutputFrames[i];
+        require(!in->visible&&out->visible==(mode==2),"Only outputs draw a separate face in all-by-module");
+        if(mode==2) {
+          require(in->faceColor.r==owner->inputFrame->faceColor.r&&out->faceColor.r==owner->outputFrame->faceColor.r,("Grouped jack backgrounds match the normal input/output theme: mode="+std::to_string(mode)+" width="+std::to_string(width)+" theme="+std::to_string(theme)+" input="+std::to_string(in->faceColor.r)+" expected="+std::to_string(owner->inputFrame->faceColor.r)+" output="+std::to_string(out->faceColor.r)+" expected="+std::to_string(owner->outputFrame->faceColor.r)).c_str());
+          auto body=owner->memberFrames[i]->box;
+          auto contained=[&](Rect r){return r.pos.x>=body.pos.x-.01f&&r.pos.y>=body.pos.y-.01f&&r.getRight()<=body.getRight()+.01f&&r.getBottom()<=body.getBottom()+.01f;};
+          require(contained(in->box)&&contained(out->box),"Module background extends behind both input and output regions");
+          auto base=std::find(owner->children.begin(),owner->children.end(),owner->memberFrames[i]);
+          auto face=std::find(owner->children.begin(),owner->children.end(),out);
+          require(std::distance(owner->children.begin(),base)<std::distance(owner->children.begin(),face),"Output face draws above the module background");
+        }
+      }
+    }
+    for(size_t i=0;i<occupied.size();++i)for(size_t j=i+1;j<occupied.size();++j)
+      require(!occupied[i].intersects(occupied[j]),"Grouped controls never overlap");
+    if(width==150||width==240) {
+      m->panelTheme.store((mode==1)==(width==240)?1:2);owner->applyTheme();
+      owner->setFrontLockMode(mode==2);owner->saveGroup();
+      auto* parent=owner->parent;auto pos=owner->box.pos;parent->removeChild(owner);owner->box.pos=Vec();
+      capture(owner,output+"/module-groups-"+std::to_string(mode)+"-"+std::to_string(int(width))+".png",scale,false);
+      owner->box.pos=pos;parent->addChild(owner);
+    }
+  }
+  owner->setFrontLockMode(false);
+  int64_t portOnlyId = voices.back()->module->id;
+  for (auto it = owner->parameters.begin(); it != owner->parameters.end();) {
+    if (it->id != portOnlyId) {
+      ++it;
+      continue;
+    }
+    owner->controls->removeChild(it->knob);
+    delete it->knob;
+    it = owner->parameters.erase(it);
+  }
+  owner->requestedWidth = 150;
+  owner->layoutControls();
+  const Rect block = owner->groupedSections[0].back().block;
+  require(block.pos.y > owner->memberFrames.front()->box.pos.y,
+          "The port-only module must occupy the second row");
+  auto checkAction = [&](int kind, Vec point) {
+    owner->updateSectionAddButtons(Vec(-1, -1));
+    owner->updateSectionAddButtons(point);
+    auto* button = owner->sectionAddButtons[kind];
+    require(button->visible && button->box.pos.y < block.pos.y &&
+                button->box.getBottom() > block.pos.y &&
+                button->box.getRight() <= block.getRight(),
+            "Section actions must align to the hovered module's top edge");
+  };
+  for (auto& port : owner->ports)
+    if (port.id == portOnlyId) {
+      int kind = 0;
+      checkAction(kind, port.face->box.getCenter());
+      owner->updateSectionAddButtons(Vec(block.getRight() - 8.f, block.pos.y + 5.f));
+      auto* add = owner->sectionAddButtons[kind];
+      require(add->visible, "Moving along the block edge must keep the jack's actions open");
+      owner->updateSectionAddButtons(add->box.getCenter());
+      require(add->visible, "The jack's Expose Another button must remain reachable");
+    }
+  checkAction(0, block.pos + Vec(6, 5));
+  auto* parent = owner->parent;
+  auto pos = owner->box.pos;
+  parent->removeChild(owner);
+  owner->box.pos = Vec();
+  capture(owner, output + "/module-groups-port-only.png", scale, false);
+  owner->box.pos = pos;
+  parent->addChild(owner);
+
+  // Every menu captures the hovered member before the pointer leaves its block.
+  auto otherExposures = [&] {
+    std::set<std::tuple<int64_t,int,int>> result;
+    for (const auto& p : owner->parameters) if (p.id != portOnlyId) result.insert({p.id,0,p.paramId});
+    for (const auto& p : owner->ports) if (p.id != portOnlyId) result.insert({p.id,p.input?1:2,p.portId});
+    return result;
+  };
+  auto count = [&](int kind) {
+    int n=0;
+    if (kind==0) { for(const auto& p:owner->parameters) n += p.id==portOnlyId; }
+    else { for(const auto& p:owner->ports) n += p.id==portOnlyId && p.input==(kind==1); }
+    return n;
+  };
+  auto others=otherExposures();
+  for (int operation : {0,1,2}) for (int kind=0;kind<3;++kind) {
+    owner->updateSectionAddButtons(Vec(-1,-1));
+    for(const auto& section:owner->groupedSections[0]) if(section.memberId==portOnlyId)
+      owner->updateSectionAddButtons(section.hit.getCenter());
+    auto* button=operation==0?owner->sectionAddButtons[0]:operation==1?owner->sectionRerollButtons[0]:owner->sectionRemoveButtons[0];
+    int before=count(kind);
+    button->action();
+    auto* overlay=dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
+    require(overlay,"Module block actions open a choice menu");
+    auto* menu=dynamic_cast<ui::Menu*>(overlay->children.front());
+    require(menu && menu->children.size()==3,"Each block action offers Parameter, Input, Output");
+    auto it=menu->children.begin();std::advance(it,kind);
+    auto* item=dynamic_cast<ui::MenuItem*>(*it);
+    require(item && item->text==(kind==0?"Parameter":kind==1?"Input":"Output"),"Module menu labels match control kinds");
+    if(operation==0 && kind==0) {
+      menu->step();auto menuPos=menu->box.pos;overlay->removeChild(menu);menu->box.pos=Vec();
+      capture(menu,output+"/module-block-add-menu.png",scale,false);
+      menu->box.pos=menuPos;overlay->addChild(menu);
+    }
+    // Moving elsewhere while the menu is open must not retarget its action.
+    owner->updateSectionAddButtons(owner->groupedSections[0].front().hit.getCenter());
+    widget::Widget::ActionEvent e;item->onAction(e);
+    overlay->parent->removeChild(overlay);delete overlay;
+    require(count(kind)==before+(operation==0?1:operation==2?-1:0),"Scoped action changes only the chosen kind's count");
+    require(otherExposures()==others,"Module actions never alter another member's exposures");
+    unchanged();
+  }
+  owner->exposeParameter(portOnlyId, 0);
+  owner->exposeParameter(portOnlyId, 2);
+  owner->saveGroup();auto* data=m->dataToJson();
+  m->dataFromJson(data);json_decref(data);owner->step();
+  require(owner->arrangeByModule&&owner->groupPortsByModule,"Reload retains all-controls-by-module arrangement");
+  require(owner->randomLocked(first.id,23),"Reload retains locks made from the front");
+  auto savedLocks=owner->randomLocks;
+  Vec unlockPosition=owner->box.pos;
+  owner->growButton->action();
+  auto* overlay=dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
+  require(overlay,"Main functions menu opens");
+  auto* menu=dynamic_cast<ui::Menu*>(overlay->children.front());
+  ui::MenuItem* unlock=nullptr;
+  for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child))if(item->text=="Unlock all params")unlock=item;
+  require(unlock&&!unlock->disabled,"Main menu exposes Unlock all when locks exist");
+  widget::Widget::ActionEvent action;unlock->onAction(action);
+  require(owner->randomLocks.empty()&&owner->box.pos==unlockPosition,"Unlock all clears both parameter and module locks without moving the panel");
+  overlay->parent->removeChild(overlay);delete overlay;
+  APP->history->undo();owner->step();require(owner->randomLocks==savedLocks,"Unlock all is undoable");
+  owner->toggleParameterLock(first.id,first.paramId);
+  APP->history->undo();owner->step();
+  require(owner->randomLocks==savedLocks,"Undo restores front-panel locks");
+  APP->history->redo();owner->step();
+  require(owner->randomLocked(first.id,first.paramId),"Redo restores front-panel lock changes");
+  owner->arrangeByModule=false;owner->layoutControls();
+  for(auto* frames:{&owner->memberFrames,&owner->memberInputFrames,&owner->memberOutputFrames})
+    for(auto* b:*frames)require(!b->visible,"Switching back hides all module faces");
+  rack->clear();APP->history->clear();
+  std::puts("Beek front locks and module blocks: native clicks, module-lock exceptions, source-state preservation, dense sizing, reload passed");
+}

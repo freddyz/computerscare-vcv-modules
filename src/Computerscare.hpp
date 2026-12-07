@@ -6,6 +6,9 @@ using namespace rack;
 
 // Forward-declare the Plugin, defined in Template.cpp
 extern Plugin* pluginInstance;
+// UI-thread installation; also called by browser previews before any instance
+// exists.
+void installBeekapooRackHooks();
 
 /*
         Toly Poolkit
@@ -32,6 +35,7 @@ extern Model* modelComputerscareGolyPenerator;
 extern Model* modelComputerscareMolyPatrix;
 extern Model* modelComputerscareMelyPorge;
 extern Model* modelComputerscareSlolyPit;
+extern Model* modelComputerscareBlunch;
 
 extern Model* modelComputerscareHorseADoodleDoo;
 extern Model* modelComputerscareDrolyPaw;
@@ -66,6 +70,7 @@ struct ComputerscareSvgPort : PortWidget {
   widget::SvgWidget* sw;
   CircularShadow* shadow;
   float svgScale = 1.f;
+  bool tinyRail = false;
 
   ComputerscareSvgPort();
   void draw(const DrawArgs& args) override;
@@ -371,38 +376,52 @@ struct ComputerscareSmallLight : BASE {
   ComputerscareSmallLight() { this->box.size = mm2px(Vec(3, 3)); }
 };
 
-struct OutPort : ComputerscareSvgPort {
-  OutPort() {
+// Appearance only: choose independently of input/output signal direction.
+// Outline variants add a second outer pentagon; regular variants use one
+// border.
+struct JackSmallPointingDown : ComputerscareSvgPort {
+  JackSmallPointingDown() {
     setSvg(APP->window->loadSvg(asset::plugin(
-        pluginInstance,
-        "res/components/computerscare-pentagon-jack-1-outline-flipped.svg")));
-    // background->wrap();
+        pluginInstance, "res/components/jack-small-pointing-down.svg")));
   }
 };
-
-struct TinyJack : ComputerscareSvgPort {
-  TinyJack() {
+struct JackLargeOutlinePointingDown : ComputerscareSvgPort {
+  JackLargeOutlinePointingDown() {
     setSvg(APP->window->loadSvg(
-        asset::plugin(pluginInstance, "res/components/tiny-jack.svg")));
+        asset::plugin(pluginInstance,
+                      "res/components/jack-large-outline-pointing-down.svg")));
+  }
+};
+
+struct JackLargeOutlinePointingUp : ComputerscareSvgPort {
+  JackLargeOutlinePointingUp() {
+    setSvg(APP->window->loadSvg(asset::plugin(
+        pluginInstance, "res/components/jack-large-outline-pointing-up.svg")));
     // background->wrap();
   }
 };
 
-struct PointingUpPentagonPort : ComputerscareSvgPort {
-  PointingUpPentagonPort() {
+struct JackSmallPointingUp : ComputerscareSvgPort {
+  JackSmallPointingUp() {
     setSvg(APP->window->loadSvg(asset::plugin(
-        pluginInstance,
-        "res/components/computerscare-pentagon-jack-pointing-up.svg")));
+        pluginInstance, "res/components/jack-small-pointing-up.svg")));
+    // background->wrap();
+  }
+};
+
+struct JackLargePointingUp : ComputerscareSvgPort {
+  JackLargePointingUp() {
+    setSvg(APP->window->loadSvg(asset::plugin(
+        pluginInstance, "res/components/jack-large-pointing-up.svg")));
     // background->wrap();
     // box.size = background->box.size;
   }
 };
 
-struct InPort : ComputerscareSvgPort {
-  InPort() {
+struct JackLargePointingDown : ComputerscareSvgPort {
+  JackLargePointingDown() {
     setSvg(APP->window->loadSvg(asset::plugin(
-        pluginInstance,
-        "res/components/computerscare-pentagon-jack-1-outline.svg")));
+        pluginInstance, "res/components/jack-large-pointing-down.svg")));
     // background->wrap();
     // box.size = background->box.size;
   }
@@ -509,6 +528,39 @@ struct SmallKnob : ComputerscareRoundKnob {
   SmallKnob() {
     setSvg(APP->window->loadSvg(asset::plugin(
         pluginInstance, "res/components/computerscare-small-knob-effed.svg")));
+  }
+};
+
+struct SmallDotSnapKnob : ComputerscareRoundKnob {
+  SmallDotSnapKnob() {
+    snap = true;
+    shadow->opacity = 0.f;
+    setSvg(APP->window->loadSvg(asset::plugin(
+        pluginInstance,
+        "res/components/computerscare-small-knob-dot-indicator.svg")));
+  }
+  void draw(const DrawArgs& args) override {
+    auto* q = getParamQuantity();
+    if (q && q->isBounded() && q->getRange() >= 1) {
+      // Keep dense integer ranges legible: small selectors get a tick for
+      // every state, larger ranges get evenly spaced major divisions.
+      int ticks = int(std::min(16.f, q->getRange())) + 1;
+      nvgBeginPath(args.vg);
+      Vec center = box.size * .5f;
+      for (int i = 0; i < ticks; ++i) {
+        float step = std::round(i * (q->getRange() / (ticks - 1)));
+        float angle = minAngle + (maxAngle - minAngle) * step / q->getRange();
+        Vec direction(std::sin(angle), -std::cos(angle));
+        Vec inner = center + direction * (box.size.x * .5f + .7f);
+        Vec outer = inner + direction * 1.7f;
+        nvgMoveTo(args.vg, inner.x, inner.y);
+        nvgLineTo(args.vg, outer.x, outer.y);
+      }
+      nvgStrokeWidth(args.vg, .7f);
+      nvgStrokeColor(args.vg, nvgRGB(42, 67, 60));
+      nvgStroke(args.vg);
+    }
+    ComputerscareRoundKnob::draw(args);
   }
 };
 
@@ -735,3 +787,7 @@ struct SmallLetterDisplay : Widget {
 #include "MenuParams.hpp"
 #include "drawFunctions.hpp"
 #include "pointFunctions.hpp"
+
+extern Model* modelComputerscarePhlooper;
+
+extern Model* modelComputerscareBeekapoo;
