@@ -3651,6 +3651,7 @@ struct Beekapoo : app::ModuleWidget {
     loadSequence(json_object_get(root, "sequence"));
     repairSeparatedRows();
     pack();
+    layoutControls();
     if (json_is_true(json_object_get(root, "expanded"))) revealMembers(false);
     saveGroup();
     status = expanded ? "Modules expanded — abstraction retained"
