@@ -35,24 +35,23 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
     frames.box.size=Vec(500,164);capture(&frames,output+"/section-perspective.png",scale,false);
   }
   {
-    bool sawEjectOnly=false;
+    bool sawSave=false;
     for(int count:{1,10,100,1000})for(int width=45;width<=900;width+=15) {
       auto h=beekapoo::Beekapoo::headerLayout(width,count,12);
       require(std::abs(h.logo.getRight()-(width-8))<.01f,"Header logo stays on the right");
-      if(h.buttons[3].pos.y<h.logo.getBottom())require(h.buttons[3].getRight()<h.logo.pos.x,"Inline menu stays inside the logo");
-      require(!h.buttons[3].intersects(h.logo),"Menu must not overlap the right-aligned logo");
-      require(h.visible[0]&&h.visible[3],"Edit and menu always remain in header");
-      require(!h.visible[2]||h.visible[1],"Save hides before Eject");
-      if(h.visible[1]&&!h.visible[2])sawEjectOnly=true;
-      for(int i=0;i<4;++i)if(h.visible[i]) {
+      if(h.buttons[2].pos.y<h.logo.getBottom())require(h.buttons[2].getRight()<h.logo.pos.x,"Inline menu stays inside the logo");
+      require(!h.buttons[2].intersects(h.logo),"Menu must not overlap the right-aligned logo");
+      require(h.visible[0]&&h.visible[2],"Edit and menu always remain in header");
+      sawSave |= h.visible[1];
+      for(int i=0;i<3;++i)if(h.visible[i]) {
         require(h.buttons[i].pos.y==h.buttons[0].pos.y,"Header buttons never wrap");
         require(h.buttons[i].pos.x>=5&&h.buttons[i].getRight()<=width-5,"Header buttons stay within bounds");
         for(int j=0;j<i;++j)if(h.visible[j])require(!h.buttons[i].intersects(h.buttons[j]),"Header buttons do not overlap");
       }
     }
-    require(sawEjectOnly,"Intermediate header sizes retain Eject after hiding Save");
+    require(sawSave,"Wider headers show Save");
     auto minimum=beekapoo::Beekapoo::headerLayout(45,10);
-    require(!minimum.visible[1]&&!minimum.visible[2],"Smallest header shows only Edit and menu");
+    require(!minimum.visible[1]&&minimum.visible[2],"Smallest header shows only Edit and menu");
   }
   {
     using beekapoo::Module;
@@ -216,19 +215,22 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
       require(overlay,"Functions button must open a native menu");
       auto* menu=dynamic_cast<ui::Menu*>(overlay->children.front());
       require(menu && menu->children.size() >= 2,"Functions menu must include patch functions");
-      auto it=menu->children.begin();
-      require(dynamic_cast<ui::MenuItem*>(*it++)->text=="Grow"&&dynamic_cast<ui::MenuItem*>(*it)->text=="Simplify exposed ports","Grow must be the first function");
+      auto* first = dynamic_cast<ui::MenuItem*>(menu->children.front());
+      require(first && first->text == "Simplify exposed ports",
+              "Simplify exposed ports opens the three-dot menu");
       bool save=false,saveAs=false,eject=false,unlock=false,clearLabels=false;
       for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child)) {
+        require(item->text != "Grow", "Grow belongs on the panel");
         unlock|=item->text=="Unlock all params";
         clearLabels|=item->text=="Clear all custom labels";
-        save|=item->text=="Quick Save Subpatch";saveAs|=item->text=="Save Subpatch...";eject|=item->text=="Eject";
+        save|=item->text=="Quick Save Subpatch";saveAs|=item->text=="Save Subpatch...";
+        eject|=item->text=="Eject Subpatch";
       }
-      require(save&&saveAs&&eject&&unlock&&clearLabels,"Hidden header actions stay accessible from the menu");
+      require(save&&saveAs&&eject&&unlock&&clearLabels,"The three-dot menu offers both save commands and Eject Subpatch");
       auto bottom=menu->children.rbegin();
-      require(dynamic_cast<ui::MenuItem*>(*bottom++)->text=="Eject" &&
+      require(dynamic_cast<ui::MenuItem*>(*bottom++)->text=="Eject Subpatch" &&
               dynamic_cast<ui::MenuItem*>(*bottom++)->text=="Clear all sequence steps" &&
-              dynamic_cast<ui::MenuSeparator*>(*bottom),"Clear all sequence steps and Eject form the final separated menu group");
+              dynamic_cast<ui::MenuSeparator*>(*bottom),"Clear sequence and eject form the final menu group");
       require(owner->ports.size()==count,"Opening the menu must not edit the patch");
       menu->step();overlay->removeChild(menu);menu->box.pos=Vec();
       capture(menu,output+"/functions-menu.png",scale,false);
@@ -283,7 +285,7 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
       owner->requestedWidth=width;owner->layoutControls();
       require(owner->managementButtons[0]->box.pos.y==owner->growButton->box.pos.y,"Reference layout keeps Edit and menu beside each other");
       if(width==60) {
-        require(!owner->managementButtons[1]->visible&&!owner->managementButtons[2]->visible,"Reference narrow header hides Save then Eject");
+        require(!owner->managementButtons[1]->visible,"Reference narrow header hides Save");
         require(owner->inputFrame->box.size.y<85,"Three inputs do not consume excess height");
         require(owner->frame->box.size.y>owner->inputFrame->box.size.y,"Parameters get more space than inputs");
       }

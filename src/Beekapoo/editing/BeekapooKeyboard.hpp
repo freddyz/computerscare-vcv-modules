@@ -102,10 +102,8 @@ ActionButton* shortcutButton(KeyAction action) {
       return regenerateButton;
     case KeyAction::Edit:
       return managementButtons[0];
-    case KeyAction::Eject:
-      return managementButtons[1];
     case KeyAction::Save:
-      return managementButtons[2];
+      return managementButtons[1];
     default:
       return nullptr;
   }
@@ -167,8 +165,6 @@ bool handleKeyboard(const HoverKeyEvent& e) {
     } else if (binding.action == KeyAction::Edit && editSession)
       editSession->onHoverKey(e);
     else if (auto* b = shortcutButton(binding.action)) {
-      // A callback may remove the module (Eject); do not access members after
-      // it.
       auto action = b->action;
       if (action) action();
     }

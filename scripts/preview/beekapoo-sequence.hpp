@@ -222,7 +222,7 @@ void testBeekSequence(const std::string& output,float scale,Add add,Require requ
     for(size_t i=0;i<occupied.size();++i)for(size_t j=0;j<i;++j)require(!occupied[i]->box.intersects(occupied[j]->box),"Controls do not overlap");
   }
   owner->requestedWidth=330;m->panelTheme=1;owner->layoutControls();owner->step();
-  auto* quickSave = owner->managementButtons[2];
+  auto* quickSave = owner->managementButtons[1];
   require(quickSave->visible && quickSave->iconAndText &&
               quickSave->label() == "Save" &&
               quickSave->help().find("Quick Save Subpatch") == 0,

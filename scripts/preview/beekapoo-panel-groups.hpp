@@ -295,6 +295,38 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   }
   owner->requestedWidth = 420;
   owner->layoutControls();
+  require(owner->managementButtons.size() == 2 &&
+              owner->managementButtons[1]->text == "Save",
+          "There is no Eject button in the header");
+  owner->growButton->action();
+  auto* functionsOverlay = APP->scene->children.back();
+  auto* functions = dynamic_cast<ui::Menu*>(functionsOverlay->children.front());
+  bool hasEject = false;
+  for (auto* child : functions->children)
+    if (auto* item = dynamic_cast<ui::MenuItem*>(child))
+      hasEject |= item->text == "Eject Subpatch";
+  require(hasEject, "The three-dot menu offers Eject Subpatch");
+  APP->scene->removeChild(functionsOverlay);
+  delete functionsOverlay;
+  require(!owner->stepSelector->visible, "One step needs no header selector");
+  owner->appendSequenceStep();
+  require(owner->stepSelector->visible, "The header selector appears with a sequence");
+  owner->deleteSequenceStep();
+  require(!owner->stepSelector->visible, "Returning to one step hides the header selector");
+  Vec section = owner->groupedSections[0].front().hit.getCenter();
+  owner->updateSectionAddButtons(section);
+  require(owner->sectionAddButtons[0]->visible, "An unlocked section shows its hover controls");
+  ui::Menu exposureMenu;
+  owner->appendExposureLock(&exposureMenu);
+  auto* lockItem = dynamic_cast<ui::MenuItem*>(exposureMenu.children.front());
+  require(lockItem && lockItem->text == "Lock exposure", "Exposure lock is a menu toggle");
+  widget::Widget::ActionEvent lockEvent;
+  lockItem->onAction(lockEvent);
+  owner->updateSectionAddButtons(section);
+  require(owner->exposureLocked() && !owner->sectionAddButtons[0]->visible &&
+              !owner->sectionRerollButtons[0]->visible &&
+              !owner->sectionRemoveButtons[0]->visible,
+          "Locked exposure hides all section hover controls");
   auto* actions = owner->getInput(beekapoo::Module::ACTIONS_INPUT);
   std::vector<widget::Widget*> strip;
   for (int channel = 0; channel < 4; ++channel)
@@ -320,6 +352,10 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   capture(owner, output + "/controls-single-row.png", scale, false);
   owner->box.pos = pos;
   parent->addChild(owner);
+  auto narrowHeader = beekapoo::Beekapoo::headerLayout(45, 10, 1, true);
+  require(narrowHeader.actions.getRight() < narrowHeader.buttons[0].pos.x &&
+              narrowHeader.buttons[0].getRight() <= 39.f,
+          "The smallest header fits Actions CV to the left of Edit");
   m->hideControls.store(true);
   for (float width : {60.f, 240.f, 420.f}) {
     owner->requestedWidth = width;
@@ -328,10 +364,10 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
                 !owner->regenerateButton->visible,
             "Hiding controls removes the strip and step selector");
     Rect cv = owner->getInput(beekapoo::Module::ACTIONS_INPUT)->box;
-    Rect dots = owner->growButton->box;
-    require(cv.getRight() <= dots.pos.x &&
-                cv.getCenter().y == dots.getCenter().y,
-            "Actions CV remains visible immediately to the left of the menu");
+    Rect edit = owner->managementButtons[0]->box;
+    require(cv.getRight() < edit.pos.x &&
+                cv.getCenter().y == edit.getCenter().y,
+            "Actions CV remains visible immediately to the left of Edit");
     for (auto* button : owner->managementButtons)
       require(!button->visible || !cv.intersects(button->box),
               "The header CV jack must clear all other header controls");
@@ -355,8 +391,9 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   m->dataFromJson(data);
   json_decref(data);
   owner->step();
-  require(owner->controlsHidden && owner->controlLabel(heading, "") == "Main Voice",
-          "Controls visibility and module names survive a patch reload");
+  require(owner->controlsHidden && owner->exposureLocked() &&
+              owner->controlLabel(heading, "") == "Main Voice",
+          "Controls visibility, exposure lock and module names survive a patch reload");
   auto* external = add(model, Vec(1500, 0));
   auto* cable = new engine::Cable;
   cable->outputModule = voices[0]->module;
@@ -384,6 +421,11 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
     for(auto* b:*frames)require(!b->visible,"Switching back hides all module faces");
   rack->deselectAll();
   owner->editSubpatch();
+  auto* param = owner->find(first.id)->getParam(first.paramId);
+  bool exposedBefore = owner->exposed(param);
+  owner->toggleParameter(param);
+  require(owner->exposureLocked() && owner->exposed(param) != exposedBefore,
+          "Edit Mode can still toggle exposure while the panel is locked");
   rack->select(owner->find(first.id), true);
   ui::Menu selection;
   rack->appendSelectionContextMenu(&selection);

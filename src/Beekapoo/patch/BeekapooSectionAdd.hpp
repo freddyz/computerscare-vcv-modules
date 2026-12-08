@@ -14,7 +14,7 @@ void Beekapoo::updateSectionAddButtons(Vec mouse) {
     return grouped && (kind == 0 || groupPortsByModule);
   };
   int active = -1;
-  if (!resizing && !onHandle && !frontLockMode) {
+  if (!resizing && !onHandle && !frontLockMode && !exposureLocked()) {
     if (hoveredSection >= 0) {
       auto* first = sectionRemoveButtons[hoveredSection];
       auto* last = sectionAddButtons[hoveredSection];
@@ -213,23 +213,25 @@ bool Beekapoo::canClearExposure(const Port& p) {
 }
 void Beekapoo::appendClearExposureMenu(ui::Menu* menu) {
   WeakPtr<Beekapoo> live = this;
-  menu->addChild(createSubmenuItem("Clear exposed", "", [live](ui::Menu* sub) {
-    if (!live) return;
-    bool hasParams = !live->parameters.empty();
-    bool hasInputs = false, hasOutputs = false;
-    for (const auto& p : live->ports)
-      if (live->canClearExposure(p)) (p.input ? hasInputs : hasOutputs) = true;
-    const char* labels[] = {"Params", "Inputs", "Outputs", "Everything"};
-    const bool available[] = {hasParams, hasInputs, hasOutputs,
-                              hasParams || hasInputs || hasOutputs};
-    for (int kind = 0; kind < 4; ++kind)
-      sub->addChild(createMenuItem(
-          labels[kind], "",
-          [live, kind] {
-            if (live) live->clearExposure(kind);
-          },
-          !available[kind]));
-  }));
+  menu->addChild(
+      createSubmenuItem("Clear exposed...", "", [live](ui::Menu* sub) {
+        if (!live) return;
+        bool hasParams = !live->parameters.empty();
+        bool hasInputs = false, hasOutputs = false;
+        for (const auto& p : live->ports)
+          if (live->canClearExposure(p))
+            (p.input ? hasInputs : hasOutputs) = true;
+        const char* labels[] = {"Params", "Inputs", "Outputs", "Everything"};
+        const bool available[] = {hasParams, hasInputs, hasOutputs,
+                                  hasParams || hasInputs || hasOutputs};
+        for (int kind = 0; kind < 4; ++kind)
+          sub->addChild(createMenuItem(
+              labels[kind], "",
+              [live, kind] {
+                if (live) live->clearExposure(kind);
+              },
+              !available[kind]));
+      }));
 }
 void Beekapoo::clearExposure(int kind) {
   if (!module) return;
@@ -454,6 +456,7 @@ void Beekapoo::compactSubpatch() {
 
 void Beekapoo::sectionControlAction(int kind, int operation) {
   auto act = [this, operation](int targetKind, int64_t memberId) {
+    if (exposureLocked()) return;
     if (operation == 0)
       addExposedControl(targetKind, memberId);
     else if (operation == 1)

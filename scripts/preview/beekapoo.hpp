@@ -435,7 +435,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
       auto* plus=target->addSelectionButton;auto face=target->frameContent(target->titleFrame);
       require(face.contains(plus->box.pos) && face.contains(plus->box.getBottomRight()),"Selection changes must position Add inside the header face");
       for(auto* control:target->managementButtons)
-        require(!plus->box.intersects(control->box),"Add must not overlap Edit or Eject after selection changes");
+        require(!plus->box.intersects(control->box),"Add must not overlap Edit or Save after selection changes");
       auto* amount=target->getParam(beekapoo::Module::WIGGLE_AMOUNT);
       require(!amount->visible || !plus->box.intersects(amount->box),"Add must not overlap Amount after selection changes");
     }
@@ -1455,7 +1455,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   tinyParent->removeChild(group);group->box.pos=Vec();capture(group,output+"/21-panel-patching.png",scale,false);group->box.pos=tinyPosition;tinyParent->addChild(group);
   APP->event->setDraggedWidget(nullptr,GLFW_MOUSE_BUTTON_LEFT);
   group->requestedWidth=540;group->layoutControls();
-  require(group->managementButtons[0]->icon==3 && group->managementButtons[1]->icon==7 && group->editShowsText==(group->box.size.x>=210),"Header management controls must retain icons and add text when there is room");
+  require(group->managementButtons[0]->icon==3 && group->managementButtons[1]->icon==12 && group->editShowsText==(group->box.size.x>=210),"Header management controls must retain icons and add text when there is room");
   {
     auto* parent=group->parent;auto position=group->box.pos;parent->removeChild(group);group->box.pos=Vec();
     capture(group,output+"/25-edit-eject-panel.png",scale,false);
@@ -1965,7 +1965,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   joint->layoutToolbar(520);
   require(joint->toolbarHeight>52,"Larger edit controls must wrap in narrow windows");
   joint->layoutToolbar(APP->scene->rackScroll->box.size.x);
-  require(jointHost->managementButtons.size()==3 && jointHost->managementButtons[1]->text=="Eject","Panel must have Edit, Eject and Save management buttons");
+  require(jointHost->managementButtons.size()==2 && jointHost->managementButtons[1]->text=="Save","Panel only has Edit and Save management buttons");
   joint->toggleNewModulesInside();require(!jointHost->captureNewModules,"New module destination toggle must select Outside");
   auto* stayOutside=add(gainModel,Vec(1200,4*RACK_GRID_HEIGHT));joint->step();
   require(!jointHost->contains(stayOutside->module),"Modules added in Outside mode must remain in the main patch");
@@ -2039,10 +2039,16 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   }
   size_t beforeEject=APP->engine->getModuleIds().size();
   WeakPtr<beekapoo::Beekapoo> ejected=jointHost;
-  widget::EventContext ejectContext;widget::Widget::ButtonEvent ejectClick;
-  ejectClick.context=&ejectContext;ejectClick.action=GLFW_PRESS;ejectClick.button=GLFW_MOUSE_BUTTON_LEFT;
-  jointHost->managementButtons[1]->onButton(ejectClick);
-  require(!ejected && !rack->getModule(jointHostId) && APP->engine->getModuleIds().size()==beforeEject-1,"Eject button must delete only Beekapoo without a dangling button event");
+  ui::Menu ejectMenu;
+  jointHost->appendContextMenu(&ejectMenu);
+  ui::MenuItem* ejectItem = nullptr;
+  for (auto* child : ejectMenu.children)
+    if (auto* item = dynamic_cast<ui::MenuItem*>(child))
+      if (item->text == "Eject Subpatch") ejectItem = item;
+  require(ejectItem, "The context menu offers Eject Subpatch");
+  widget::Widget::ActionEvent ejectEvent;
+  ejectItem->onAction(ejectEvent);
+  require(!ejected && !rack->getModule(jointHostId) && APP->engine->getModuleIds().size()==beforeEject-1,"Eject command must delete only Beekapoo");
   require(jointA->visible && jointB->visible && jointC->visible && cableIds()==jointCables,"Eject must release all modules and preserve their wiring");
   for(int repeat=0;repeat<2;++repeat){
     APP->history->undo();jointHost=dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(jointHostId));jointHost->step();
@@ -2055,7 +2061,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   jointHost->ejectAction();APP->history->undo();jointHost=dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(jointHostId));jointHost->step();
   require(jointHost && jointHost->members.size()==3 && !jointHost->expanded && cableIds()==jointCables,"Collapsed Eject Undo must restore the collapsed group");
   rack->clear();
-  std::puts("Unified Edit, Inside/Outside adoption, Near/Far placement, saved layout, Eject button and atomic Undo/Redo passed");
+  std::puts("Unified Edit, Inside/Outside adoption, Near/Far placement, saved layout, Eject and atomic Undo/Redo passed");
 
   for(int variant=0;variant<6;++variant) {
     auto* first=add(gainModel,Vec(0,0));auto* second=add(gainModel,Vec(90,variant==5?RACK_GRID_HEIGHT:0));
