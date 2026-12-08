@@ -81,6 +81,12 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
     widget::EventContext context;widget::Widget::HoverKeyEvent e;
     e.context=&context;e.key=code;e.action=action;e.mods=0;owner->onHoverKey(e);
   };
+  auto& prefs = beekapoo::preferences();
+  bool savedShortcuts = prefs.disablePanelShortcuts;
+  prefs.disablePanelShortcuts = true;
+  key(GLFW_KEY_L);
+  require(!owner->frontLockMode, "Disabled normal-panel shortcuts do not act");
+  prefs.disablePanelShortcuts = false;
   auto click=[&](app::ParamWidget* p) {
     widget::EventContext context;widget::Widget::ButtonEvent e;
     e.context=&context;e.pos=p->box.getCenter();e.action=GLFW_PRESS;e.button=GLFW_MOUSE_BUTTON_LEFT;e.mods=0;owner->onButton(e);
@@ -157,6 +163,7 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
     }
   }
   owner->setFrontLockMode(false);
+  prefs.disablePanelShortcuts = savedShortcuts;
   int64_t portOnlyId = voices.back()->module->id;
   for (auto it = owner->parameters.begin(); it != owner->parameters.end();) {
     if (it->id != portOnlyId) {
@@ -265,9 +272,144 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   require(owner->randomLocks==savedLocks,"Undo restores front-panel locks");
   APP->history->redo();owner->step();
   require(owner->randomLocked(first.id,first.paramId),"Redo restores front-panel lock changes");
+  auto hasRenameModule = [&](bool grouped) {
+    owner->arrangeByModule = grouped;
+    ui::Menu context;
+    owner->appendLabelMenu(&context, {first.id, 0, first.paramId}, true);
+    for (auto* child : context.children)
+      if (auto* item = dynamic_cast<ui::MenuItem*>(child))
+        if (item->text == "Rename module") return true;
+    return false;
+  };
+  require(!hasRenameModule(false) && hasRenameModule(true),
+          "Module rename is available only in grouped views");
+  const beekapoo::LabelKey heading{first.id, beekapoo::moduleHeadingLabel, 0};
+  owner->setControlLabels({heading}, "Main Voice");
+  {
+    ui::Menu context;
+    owner->appendContextMenu(&context);
+    for (auto* child : context.children)
+      if (auto* item = dynamic_cast<ui::MenuItem*>(child))
+        require(item->text != "Expose port" && item->text != "Expose parameter",
+                "Manual exposure belongs in Edit Mode");
+  }
+  owner->requestedWidth = 420;
+  owner->layoutControls();
+  auto* actions = owner->getInput(beekapoo::Module::ACTIONS_INPUT);
+  std::vector<widget::Widget*> strip;
+  for (int channel = 0; channel < 4; ++channel)
+    strip.push_back(owner->actionButtons[beekapoo::Module::polyAction(channel)]);
+  for (int id : {beekapoo::Module::WIGGLE_RANGE, beekapoo::Module::WIGGLE_PROBABILITY,
+                 beekapoo::Module::RANDOM_RANGE, beekapoo::Module::RANDOM_PROBABILITY})
+    strip.push_back(owner->getParam(id));
+  strip.push_back(owner->regenerateButton);
+  strip.push_back(owner->growPatchButton);
+  for (auto* step : owner->sequenceButtons) strip.push_back(step);
+  strip.push_back(actions);
+  float right = 0;
+  for (auto* control : strip) {
+    require(control->visible && control->box.pos.x >= right &&
+                std::abs(control->box.getCenter().y - actions->box.getCenter().y) < 2.f,
+            "Wide Controls strip fits in one row in its display order");
+    right = control->box.getRight();
+  }
+  parent = owner->parent;
+  pos = owner->box.pos;
+  parent->removeChild(owner);
+  owner->box.pos = Vec();
+  capture(owner, output + "/controls-single-row.png", scale, false);
+  owner->box.pos = pos;
+  parent->addChild(owner);
+  m->hideControls.store(true);
+  for (float width : {60.f, 240.f, 420.f}) {
+    owner->requestedWidth = width;
+    owner->layoutControls();
+    require(!owner->ownFrame->visible && !owner->stepSelector->visible &&
+                !owner->regenerateButton->visible,
+            "Hiding controls removes the strip and step selector");
+    Rect cv = owner->getInput(beekapoo::Module::ACTIONS_INPUT)->box;
+    Rect dots = owner->growButton->box;
+    require(cv.getRight() <= dots.pos.x &&
+                cv.getCenter().y == dots.getCenter().y,
+            "Actions CV remains visible immediately to the left of the menu");
+    for (auto* button : owner->managementButtons)
+      require(!button->visible || !cv.intersects(button->box),
+              "The header CV jack must clear all other header controls");
+    require(std::any_of(owner->controlLabels.begin(), owner->controlLabels.end(),
+                        [](const beekapoo::Beekapoo::ControlLabel& label) {
+                          return label.text == "Main Voice" && label.preserveCase;
+                        }),
+            "Grouped headings render the exact custom module name");
+    if (width <= 240) {
+      auto* parent = owner->parent;
+      auto pos = owner->box.pos;
+      parent->removeChild(owner);
+      owner->box.pos = Vec();
+      capture(owner, output + "/controls-hidden-" + std::to_string(int(width)) +
+                         ".png", scale, false);
+      owner->box.pos = pos;
+      parent->addChild(owner);
+    }
+  }
+  data = m->dataToJson();
+  m->dataFromJson(data);
+  json_decref(data);
+  owner->step();
+  require(owner->controlsHidden && owner->controlLabel(heading, "") == "Main Voice",
+          "Controls visibility and module names survive a patch reload");
+  auto* external = add(model, Vec(1500, 0));
+  auto* cable = new engine::Cable;
+  cable->outputModule = voices[0]->module;
+  cable->outputId = 0;
+  cable->inputModule = external->module;
+  cable->inputId = 0;
+  APP->engine->addCable(cable);
+  auto cableId = cable->id;
+  auto* wire = new app::CableWidget;
+  wire->setCable(cable);
+  rack->addCable(wire);
+  owner->step();
+  size_t beforeClear = owner->ports.size();
+  owner->clearExposure(3);
+  require(owner->parameters.empty() && owner->ports.size() == 1 &&
+              !owner->ports[0].input && rack->getCable(cableId),
+          "Clear everything keeps the patched jack and its original cable");
+  APP->history->undo();
+  owner->step();
+  require(!owner->parameters.empty() && owner->ports.size() == beforeClear &&
+              rack->getCable(cableId),
+          "One Undo restores the cleared controls and preserves the cable");
   owner->arrangeByModule=false;owner->layoutControls();
   for(auto* frames:{&owner->memberFrames,&owner->memberInputFrames,&owner->memberOutputFrames})
     for(auto* b:*frames)require(!b->visible,"Switching back hides all module faces");
+  rack->deselectAll();
+  owner->editSubpatch();
+  rack->select(owner->find(first.id), true);
+  ui::Menu selection;
+  rack->appendSelectionContextMenu(&selection);
+  for (auto* child : APP->scene->children)
+    if (auto* hooks = dynamic_cast<beekapoo::BeekapooRackHooks*>(child))
+      hooks->wrapMenus(&selection);
+  bool hasRemove = false;
+  ui::MenuLabel* previousHeading = nullptr;
+  for (auto* child : selection.children) {
+    if (auto* item = dynamic_cast<beekapoo::RemoveBeekapooMembersMenuItem*>(child))
+      hasRemove |= item->owner.get() == owner && previousHeading &&
+                   previousHeading->text == "Beekapoo";
+    previousHeading = dynamic_cast<ui::MenuLabel*>(child);
+  }
+  require(hasRemove, "The native selection menu puts removal under Beekapoo");
+  static_cast<beekapoo::RackEditSession*>(owner->editSession.get())->finish(true);
+  auto* empty = static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview, Vec(1800, 0)));
+  auto* placement = new history::ModuleAdd;
+  placement->setModule(empty);
+  APP->history->push(placement);
+  bool savedStartEmpty = prefs.startEmpty;
+  prefs.startEmpty = true;
+  empty->generateOnBrowserAdd();
+  prefs.startEmpty = savedStartEmpty;
+  require(empty->members.empty() && !empty->getModule<beekapoo::Module>()->freshDefault,
+          "Plugin-wide empty default skips generation for a fresh browser placement");
   rack->clear();APP->history->clear();
   std::puts("Beek front locks and module blocks: native clicks, module-lock exceptions, source-state preservation, dense sizing, reload passed");
 }

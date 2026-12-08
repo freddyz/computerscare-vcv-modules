@@ -2,6 +2,7 @@
 // Display-only names owned by the Beek. Never change source quantities or
 // ports.
 std::string Beekapoo::sourceLabel(LabelKey key) {
+  if (key.kind == moduleHeadingLabel) return memberName(key.module);
   auto* child = find(key.module);
   if (!child || !child->module) return "";
   if (key.kind == 0) {
@@ -52,15 +53,14 @@ void Beekapoo::appendLabelMenu(ui::Menu* menu, LabelKey key, bool grouped) {
   menu->addChild(new ui::MenuSeparator);
   menu->addChild(createMenuLabel("Beekapoo"));
   if (key.kind == 0) appendParameterLockItem(menu, key.module, key.index);
-  bool shared = grouped && labelTargets(key, true).size() > 1;
-  menu->addChild(createMenuItem(shared ? "Rename group" : "Rename", "",
-                                [live, key, shared] {
-                                  if (live) live->editControlLabel(key, shared);
-                                }));
-  if (shared)
-    menu->addChild(createMenuItem("Rename this", "", [live, key] {
-      if (live) live->editControlLabel(key, false);
+  menu->addChild(createMenuItem("Rename control", "", [live, key] {
+    if (live) live->editControlLabel(key, false);
+  }));
+  if (grouped && labelTargets(key, true).size() > 1)
+    menu->addChild(createMenuItem("Rename control group", "", [live, key] {
+      if (live) live->editControlLabel(key, true);
     }));
+  appendModuleRename(menu, key.module);
   menu->addChild(createMenuItem(
       "Clear custom name", "",
       [live, key] {
@@ -68,14 +68,23 @@ void Beekapoo::appendLabelMenu(ui::Menu* menu, LabelKey key, bool grouped) {
       },
       !customLabels.count(key)));
 }
+void Beekapoo::appendModuleRename(ui::Menu* menu, int64_t id) {
+  if (!arrangeByModule) return;
+  WeakPtr<Beekapoo> live = this;
+  menu->addChild(createMenuItem("Rename module", "", [live, id] {
+    if (live) live->editControlLabel({id, moduleHeadingLabel, 0}, false);
+  }));
+}
 void Beekapoo::editControlLabel(LabelKey key, bool grouped) {
-  if (!module) return;
+  if (!module || !find(key.module)) return;
   if (nameEditor) {
     nameEditor->hide();
     nameEditor->requestDelete();
   }
   auto* editor = new BeekNameEditor(this);
-  editor->heading = memberName(key.module) + ": " + sourceLabel(key);
+  editor->heading = key.kind == moduleHeadingLabel
+                        ? "Module name: " + memberName(key.module)
+                        : memberName(key.module) + ": " + sourceLabel(key);
   editor->field->setText(controlLabel(key, sourceLabel(key)));
   editor->field->placeholder = sourceLabel(key);
   editor->field->selectAll();

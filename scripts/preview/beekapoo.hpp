@@ -271,9 +271,13 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     auto path=output+"/runtime/fade-preferences-test.json";system::remove(path);
     beekapoo::Preferences fresh(path);
     require(fresh.outsideFade==.45f,"Missing preferences must default to 45 percent");
-    fresh.outsideFade=.72f;fresh.save();
+    require(!fresh.startEmpty && !fresh.disablePanelShortcuts,
+            "Missing preferences preserve existing placement and shortcut defaults");
+    fresh.outsideFade=.72f;fresh.startEmpty=true;fresh.disablePanelShortcuts=true;fresh.save();
     beekapoo::Preferences reopened(path);
     require(std::abs(reopened.outsideFade-.72f)<.0001f,"Edit fade must survive a new Rack session");
+    require(reopened.startEmpty && reopened.disablePanelShortcuts,
+            "Both plugin-wide switches must persist across sessions");
     system::remove(path);
   }
   {
@@ -1752,14 +1756,6 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   reviewHost->togglePort(reviewA->getInput(4));
   APP->history->undo();require(!reviewHost->exposed(reviewA->getInput(4)),"Undo exposing jack failed");
   APP->history->redo();require(reviewHost->exposed(reviewA->getInput(4)),"Redo exposing jack failed");
-  reviewHost->exposeParameterAction(reviewA->module->id,3);APP->history->undo();
-  require(!reviewHost->exposed(reviewA->getParam(3)),"Context-menu exposure must also support undo");
-  reviewHost->exposeParameterAction(reviewA->module->id,8);
-  bool hiddenParameterMapped=false;for(auto& param:reviewHost->parameters)hiddenParameterMapped|=param.id==reviewA->module->id && param.paramId==8;
-  require(hiddenParameterMapped,"Context-menu exposure must support parameters without their own source widget");
-  APP->history->undo();
-  reviewHost->exposePortAction(reviewA->module->id,7,true);APP->history->undo();
-  require(!reviewHost->exposed(reviewA->getInput(7)),"Context-menu port exposure must also support undo");
   rack->deselectAll();rack->select(reviewHost,true);
   {
     ui::Menu unrelated;

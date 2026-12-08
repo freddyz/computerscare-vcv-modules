@@ -60,9 +60,10 @@ void layoutGroupedControls(
   CompactPanelLayout portPlan;
   auto fits = [&](float width) {
     float ownBottom =
-        headerLayout(width, module ? members.size() : browserMemberCount)
+        headerLayout(width, module ? members.size() : browserMemberCount, 1,
+                     controlsHidden)
             .height +
-        4 + tinyOwnHeight(width);
+        4 + tinyOwnHeight(width, controlsHidden);
     groupTop = ownBottom + 8;
     groupBottom = 374;
     if (!groupPortsByModule) {
@@ -154,9 +155,11 @@ void layoutGroupedControls(
     inner.size.y = std::max(0.f, inner.size.y - portHeight);
     float titleHeight = std::min(12.f, inner.size.y * .13f);
     if (g.params.empty()) titleHeight = inner.size.y;
-    controlLabels.push_back({Vec(inner.getCenter().x, inner.pos.y),
-                             inner.size.x, memberName(g.id), false,
-                             NVG_ALIGN_CENTER, 10, titleHeight, true});
+    LabelKey title{g.id, moduleHeadingLabel, 0};
+    controlLabels.push_back(
+        {Vec(inner.getCenter().x, inner.pos.y), inner.size.x,
+         controlLabel(title, memberName(g.id)), false, NVG_ALIGN_CENTER, 10,
+         titleHeight, true, bool(customLabels.count(title))});
     controlLabels.back().abbreviation = memberName(g.id, true);
     inner.pos.y += titleHeight + 2;
     inner.size.y = std::max(0.f, inner.size.y - titleHeight - 2);

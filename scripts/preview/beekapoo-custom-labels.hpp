@@ -56,7 +56,7 @@ void testBeekCustomLabels(const std::string& output, float scale, Add add, Requi
   owner->parameters.front().knob->appendContextMenu(menu);
   ui::MenuItem *rename=nullptr, *lock=nullptr;
   for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child)){
-    if(item->text=="Rename group")rename=item;
+    if(item->text=="Rename control group")rename=item;
     if(item->text=="Lock parameter")lock=item;
   }
   require(rename&&lock,"Front parameter menu must offer rename and lock");
@@ -146,7 +146,7 @@ void testBeekCustomLabels(const std::string& output, float scale, Add add, Requi
         for(auto* item:m->children){
           hasValueField|=dynamic_cast<ui::TextField*>(item)!=nullptr;
           if(auto* row=dynamic_cast<ui::MenuItem*>(item)){
-            hasRename|=row->text=="Rename"||row->text=="Rename group"||row->text=="Rename this"||row->text=="Clear custom name";
+            hasRename|=row->text=="Rename control"||row->text=="Rename control group"||row->text=="Clear custom name";
             if(row->text==(locked?"Unlock parameter":"Lock parameter"))toggle=row;
           }
         }

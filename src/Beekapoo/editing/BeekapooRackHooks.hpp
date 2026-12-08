@@ -53,6 +53,15 @@ struct CreateBeekapooMenuItem : ui::MenuItem {
     if (!disabled) createSelectedGroup();
   }
 };
+struct RemoveBeekapooMembersMenuItem : ui::MenuItem {
+  WeakPtr<Beekapoo> owner;
+  explicit RemoveBeekapooMembersMenuItem(Beekapoo* group) : owner(group) {
+    text = "Remove selected members";
+  }
+  void onAction(const ActionEvent&) override {
+    if (owner) owner->removeSelection();
+  }
+};
 void duplicateBeekapooSelection(bool cables) {
   ScopedGroupCopyPolicy scope(cables);
   APP->scene->rack->cloneSelectionAction(cables);
@@ -176,6 +185,28 @@ struct BeekapooRackHooks : widget::Widget {
       if (dynamic_cast<Beekapoo*>(w)) return true;
     return false;
   }
+  Beekapoo* selectedMembersOwner() const {
+    auto* rack = APP->scene->rack;
+    auto selected = rack->getSelected();
+    if (selected.empty()) return nullptr;
+    for (auto* w : rack->getModules()) {
+      auto* group = dynamic_cast<Beekapoo*>(w);
+      if (!group || !group->editSession) continue;
+      for (auto* member : selected)
+        if (group->contains(member->module)) return group;
+    }
+    return nullptr;
+  }
+  void appendGroupSelectionItem(ui::Menu* menu) {
+    if (auto* group = selectedMembersOwner()) {
+      menu->addChild(new ui::MenuSeparator);
+      menu->addChild(createMenuLabel("Beekapoo"));
+      menu->addChild(new RemoveBeekapooMembersMenuItem(group));
+    } else if (APP->scene->rack->getSelected().size() >= 2) {
+      menu->addChild(new ui::MenuSeparator);
+      menu->addChild(new CreateBeekapooMenuItem);
+    }
+  }
   WeakPtr<ui::Menu> inspectedMenu;
   size_t inspectedChildren = 0;
   void wrapMenus(widget::Widget* root) {
@@ -191,6 +222,7 @@ struct BeekapooRackHooks : widget::Widget {
     // when visiting the original menu after inspecting a submenu.
     for (auto* child : menu->children)
       if (dynamic_cast<CreateBeekapooMenuItem*>(child) ||
+          dynamic_cast<RemoveBeekapooMembersMenuItem*>(child) ||
           dynamic_cast<GroupDeleteMenuItem*>(child))
         return;
     ui::Menu native;
@@ -234,10 +266,7 @@ struct BeekapooRackHooks : widget::Widget {
     }
     if (!foundSection) return;
     if (!hasSelectedGroup()) {
-      if (APP->scene->rack->getSelected().size() >= 2) {
-        menu->addChild(new ui::MenuSeparator);
-        menu->addChild(new CreateBeekapooMenuItem);
-      }
+      appendGroupSelectionItem(menu);
       return;
     }
     // Native Copy and Save selection need a portable package. Locate them
@@ -284,16 +313,12 @@ struct BeekapooRackHooks : widget::Widget {
       menu->removeChild(item);
       ++command;
     }
-    if (APP->scene->rack->getSelected().size() >= 2) {
-      menu->addChild(new ui::MenuSeparator);
-      menu->addChild(new CreateBeekapooMenuItem);
-    }
+    appendGroupSelectionItem(menu);
   }
   void step() override {
     deleteSubpatches();
     box.size = APP->scene->box.size;
-    if (!hasSelectedGroup() && APP->scene->rack->getSelected().size() < 2)
-      return;
+    if (APP->scene->rack->getSelected().empty()) return;
     for (auto* child : APP->scene->children)
       if (auto* overlay = dynamic_cast<ui::MenuOverlay*>(child))
         for (auto* menu : overlay->children) wrapMenus(menu);

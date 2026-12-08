@@ -3,6 +3,9 @@ std::shared_ptr<std::function<void(const DrawArgs&)>> shortcutPaint;
 std::map<int, WeakPtr<app::ParamWidget>> heldButtonKeys;
 int buttonKeyBank = 0;
 
+bool panelShortcutsDisabled() const {
+  return !editSession && preferences().disablePanelShortcuts;
+}
 bool keyboardBlocked() const {
   if (!APP || !APP->scene || APP->scene->browser->visible) return true;
   for (auto* w = APP->event->getSelectedWidget(); w; w = w->parent)
@@ -113,8 +116,9 @@ void configureKeyboardHints() {
     if (!b) continue;
     auto previous = b->help;
     std::string key = binding.badge;
-    b->help = [previous, key] {
-      return (previous ? previous() : std::string()) + " [" + key + "]";
+    b->help = [this, previous, key] {
+      auto text = previous ? previous() : std::string();
+      return panelShortcutsDisabled() ? text : text + " [" + key + "]";
     };
   }
 }
@@ -123,7 +127,7 @@ bool handleKeyboard(const HoverKeyEvent& e) {
     releaseButtonKey(e.key);
     return true;
   }
-  if (!module || keyboardBlocked()) return false;
+  if (!module || keyboardBlocked() || panelShortcutsDisabled()) return false;
   if (editSession) {
     editSession->onHoverKey(e);
     if (e.isConsumed()) return true;
@@ -176,7 +180,8 @@ void stepKeyboard() {
   if (module && parent && !shortcutPaint) {
     shortcutPaint = std::make_shared<std::function<void(const DrawArgs&)>>(
         [this](const DrawArgs& args) {
-          if (args.fb || !module || !APP->window->win ||
+          if (args.fb || !module || panelShortcutsDisabled() ||
+              !APP->window->win ||
               glfwGetKey(APP->window->win, GLFW_KEY_GRAVE_ACCENT) !=
                   GLFW_PRESS ||
               keyboardBlocked())
@@ -196,7 +201,7 @@ void stepKeyboard() {
     homeRack->addChild(overlay);
   }
   if (!heldButtonKeys.empty() && APP->window->win) {
-    bool releaseAll = keyboardBlocked() ||
+    bool releaseAll = keyboardBlocked() || panelShortcutsDisabled() ||
                       !glfwGetWindowAttrib(APP->window->win, GLFW_FOCUSED);
     std::vector<int> released;
     for (const auto& entry : heldButtonKeys)
