@@ -231,9 +231,7 @@ struct RackEditSession : widget::Widget {
   }
   bool canAdopt(app::ModuleWidget* w) const {
     return owner && w && w->module && w != owner.get() &&
-           !dynamic_cast<Beekapoo*>(w) && !owner->ownedElsewhere(w->module) &&
-           !w->module->leftExpander.producerMessage &&
-           !w->module->rightExpander.producerMessage;
+           !dynamic_cast<Beekapoo*>(w) && !owner->ownedElsewhere(w->module);
   }
   bool pendingInside(app::ModuleWidget* w) const {
     return owner && owner->captureNewModules && w && w->module &&
@@ -859,7 +857,6 @@ void Beekapoo::editSubpatch() {
         static_cast<RackEditSession*>(group->editSession.get())->finish(true);
   closeView();
   auto* session = new RackEditSession(this);
-  repairSeparatedRows();
   revealMembers(false);
   // Restore originals as direct Rack children. Native movement, hotkeys,
   // module menus, selection and browser placement now use their real widgets.

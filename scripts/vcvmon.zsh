@@ -8,6 +8,7 @@
 # Optional overrides:
 #   VCVMON_REPO=/path/to/plugin/repo
 #   VCVMON_RACK=/path/to/VCV-Rack/Rack
+#   VCVMON_DEV_LOG=/path/to/vcvmon.log (default: vcvmon.log in the Rack checkout)
 #   VCVMON_PAUSE=/tmp/vcvmon.pause
 #   VCVMON_SDK=/path/to/Rack-SDK
 #   VCVMON_APP="/Applications/VCV Rack 2 Pro.app"
@@ -139,6 +140,17 @@ vcvmon () {
 		print -u2 "vcvmon: another watcher already owns $VCVMON_PAUSE"
 		return 1
 	fi
+	local dev_log
+	if [[ "$mode" == dev ]]; then
+		dev_log=${VCVMON_DEV_LOG:-$VCVMON_RACK/vcvmon.log}
+		dev_log=${dev_log:a}
+		if ! : >> "$dev_log"; then
+			print -u2 "vcvmon: cannot append to development log $dev_log"
+			exec {watcher_lock_fd}>&-
+			return 1
+		fi
+		print -r -- "vcvmon: development Rack log $dev_log"
+	fi
 	local quitting=0
 	trap 'quitting=1' INT TERM HUP
 	rm -f "$VCVMON_PAUSE" "$VCVMON_PAUSE.command"
@@ -183,13 +195,14 @@ vcvmon () {
 			runner_pid=$!
 			return
 		fi
+		printf '\n--- Rack development launch %s ---\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" >> "$dev_log" || return 1
 		(
 			cd "$VCVMON_RACK" || exit 1
 			# Release plugins link to /tmp/Rack2/libRack.dylib, but Rack -d
 			# skips that temporary link. Resolve against this checkout instead.
 			VCVMON_CONTROL="$VCVMON_PAUSE" \
 				DYLD_LIBRARY_PATH="$VCVMON_RACK${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
-				exec ./Rack -d
+				exec ./Rack -d 2> >(tee -a -- "$dev_log" >&2)
 		) &!
 		runner_pid=$!
 	}

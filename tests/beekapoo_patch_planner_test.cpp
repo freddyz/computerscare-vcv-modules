@@ -271,22 +271,24 @@ int main() {
     }
   }
 
-  for (int count=1;count<=64;++count) {
-    std::vector<float> widths;
-    for(int i=0;i<count;++i)widths.push_back(15.f*(3+(i*7)%18));
-    auto cells=beekapoo::compactMemberCells(widths);
-    assert(cells.size()==widths.size());
-    int row=0;float right=0;
-    for(int i=0;i<count;++i) {
-      if(cells[i].row!=row){assert(cells[i].row==row+1);++row;right=0;}
-      assert(cells[i].x==right);right+=widths[i];
-    }
-    auto again=beekapoo::compactMemberCells(widths);
-    for(int i=0;i<count;++i)assert(cells[i].x==again[i].x&&cells[i].row==again[i].row);
-  }
   {
-    auto cells=beekapoo::compactMemberCells(std::vector<float>(24,100));
-    assert(cells.back().row==1&&cells[12].x==0&&cells.back().x==1100);
+    // Shuffled members, two rows, different widths, and an intentional gap.
+    std::vector<beekapoo::MemberCell> cells{
+        {7, 30, 8}, {10, 1, 5}, {4, 1, 6}, {20, 1, 2}, {2, 30, 5}};
+    assert((beekapoo::hiddenMemberColumns(cells) == std::vector<int>{6, 1, 0, 3, 5}));
+    auto next = beekapoo::nextMemberCell(cells);
+    assert(next.x == 16 && next.row == 30);
+    for (auto& cell : cells) {
+      cell.x += 100;
+      cell.row -= 140;
+    }
+    assert((beekapoo::hiddenMemberColumns(cells) == std::vector<int>{6, 1, 0, 3, 5}));
+    next = beekapoo::nextMemberCell(cells);
+    assert(next.x == 116 && next.row == -110);
+    // Removing a middle panel leaves a gap instead of joining the survivors.
+    cells.erase(cells.begin() + 1);
+    assert((beekapoo::hiddenMemberColumns(cells) == std::vector<int>{5, 0, 2, 4}));
+    assert(beekapoo::hiddenMemberColumns({}).empty());
   }
 
   {

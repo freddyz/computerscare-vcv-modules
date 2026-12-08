@@ -555,7 +555,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     rack->deselectAll();rack->select(a,true);rack->select(b,true);beekapoo::createSelectedGroup();
     beekapoo::Beekapoo* result=nullptr;for(auto* w:rack->getSelected())if(auto* group=dynamic_cast<beekapoo::Beekapoo*>(w))result=group;
     require(result&&result->members.size()==9,"Combined generated patch must retain all nine members");
-    result->requestedWidth=240;result->layoutControls();result->compactMembers();result->saveGroup();
+    result->requestedWidth=240;result->layoutControls();result->saveGroup();
     renderGeneratedBeekRow(result,output+"/joined-subpatch.png",std::min(scale,1.5f),true);
     result->step();result->updateSectionAddButtons(result->frame->box.getCenter());
     auto* parent=result->parent;auto position=result->box.pos;parent->removeChild(result);result->box.pos=Vec();capture(result,output+"/section-plus-generated.png",scale,false);result->box.pos=position;parent->addChild(result);

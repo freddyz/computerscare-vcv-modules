@@ -214,10 +214,33 @@ void Beekapoo::saveBeek(const std::string& path) {
     origin.x = std::min(origin.x, member.position.x);
     origin.y = std::min(origin.y, member.position.y);
   }
+  std::vector<MemberCell> cells;
+  cells.reserve(members.size());
   for (const auto& member : members) {
+    if (!find(member.id)) throw Exception("A contained module is missing");
+    cells.push_back(memberCell(member));
+  }
+  const auto columns = hiddenMemberColumns(cells);
+  std::map<int, int64_t> idsByColumn;
+  for (size_t i = 0; i < columns.size(); ++i)
+    idsByColumn.emplace(columns[i], members[i].id);
+  // The wrapper sits in its own row. Child links describe the exported
+  // layout, even if Rack's live geometry temporarily differs.
+  json_object_del(owner, "leftModuleId");
+  json_object_del(owner, "rightModuleId");
+  for (size_t i = 0; i < members.size(); ++i) {
+    const auto& member = members[i];
     auto* w = find(member.id);
-    if (!w) throw Exception("A contained module is missing");
     auto* node = w->toJson();
+    auto setNeighbor = [&](const char* key, int column) {
+      auto neighbor = idsByColumn.find(column);
+      if (neighbor == idsByColumn.end())
+        json_object_del(node, key);
+      else
+        json_object_set_new(node, key, json_integer(neighbor->second));
+    };
+    setNeighbor("leftModuleId", columns[i] - 1);
+    setNeighbor("rightModuleId", columns[i] + 1);
     Vec position = (member.position - origin) / RACK_GRID_SIZE + Vec(0, 1);
     json_object_set_new(
         node, "pos",
@@ -246,9 +269,6 @@ void Beekapoo::saveBeek(const std::string& path) {
     }
   for (size_t i = 0; i < json_array_size(list); ++i) {
     auto* node = json_array_get(list, i);
-    for (const char* key : {"leftModuleId", "rightModuleId"})
-      if (!included.count(json_integer_value(json_object_get(node, key))))
-        json_object_del(node, key);
     auto* m =
         APP->engine->getModule(json_integer_value(json_object_get(node, "id")));
     auto storage = m->getPatchStorageDirectory();

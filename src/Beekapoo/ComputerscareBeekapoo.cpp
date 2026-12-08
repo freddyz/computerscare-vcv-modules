@@ -623,12 +623,22 @@ struct RenameHistory : history::Action {
   void undo() override { apply(before, wasCustom); }
   void redo() override { apply(after, isCustom); }
 };
-// Registered as the original engine module, but with no rack footprint while
+// Registered as the original engine module, with a small hidden footprint while
 // collapsed. The real widget keeps its dimensions, ownership, and UI stepping.
 // On expansion the holder remains as a transparent full-size parent. Keeping
 // its identity also makes Rack's selection/delete snapshots safe to finish.
+static bool showHiddenHolderOutlines = false;
+
 struct Holder : app::ModuleWidget {
   app::ModuleWidget* original;
+  Vec hiddenPosition = Vec(-INFINITY, -INFINITY);
+  int64_t expectedLeft = -1;
+  int64_t expectedRight = -1;
+  bool reportedExpanderMismatch = false;
+  bool expanderNeighborsMatch() const {
+    return module->leftExpander.moduleId == expectedLeft &&
+           module->rightExpander.moduleId == expectedRight;
+  }
   explicit Holder(app::ModuleWidget* w) : original(w) {
     module = w->module;
     model = w->model;
@@ -2321,84 +2331,29 @@ struct Beekapoo : app::ModuleWidget {
       return holder->original;
     return registered;
   }
-  void compactMembers() {
-    std::vector<Member*> ordered;
-    for (auto& member : members)
-      if (find(member.id)) ordered.push_back(&member);
-    if (ordered.empty()) return;
-    std::stable_sort(ordered.begin(), ordered.end(), [](Member* a, Member* b) {
-      return a->position.y == b->position.y ? a->position.x < b->position.x
-                                            : a->position.y < b->position.y;
-    });
-    Vec origin(INFINITY, INFINITY);
-    std::vector<float> widths;
-    for (auto* member : ordered) {
-      origin.x = std::min(origin.x, member->position.x);
-      origin.y = std::min(origin.y, member->position.y);
-      widths.push_back(member->widget->box.size.x);
-    }
-    auto cells = compactMemberCells(widths);
-    for (size_t i = 0; i < ordered.size(); ++i) {
-      ordered[i]->position =
-          origin + Vec(cells[i].x, cells[i].row * RACK_GRID_HEIGHT);
-      if (expanded) {
-        auto* registered = homeRack->getModule(ordered[i]->id);
-        if (registered) registered->box.pos = ordered[i]->position;
-      }
-    }
-    // Reuse the existing placement/collision handling when editing in Rack.
-    if (editSession) {
-      auto* scroll = APP->scene->rackScroll;
-      Vec previous = scroll->getGridOffset();
-      moveEditedMembers(false, false, true);
-      scroll->setGridOffset(previous);
-    }
+  MemberCell memberCell(const Member& member) const {
+    auto grid = ((member.position - RACK_OFFSET) / RACK_GRID_SIZE).round();
+    float width = member.widget->box.size.x / RACK_GRID_WIDTH;
+    return {int(grid.x), int(grid.y), int(std::round(width))};
   }
-  bool repairSeparatedRows() {
-    // Older Grow added a member at y=0 even when the stored arrangement was
-    // in absolute Rack coordinates. That leaves ~100 empty rows between
-    // members, so both Edit and Eject center on empty rack. Recover only
-    // very large *empty* row gaps; ordinary multi-row arrangements survive.
-    std::vector<Member*> live;
-    for (auto& member : members)
-      if (find(member.id)) live.push_back(&member);
-    if (live.size() < 2) return false;
-    std::vector<std::pair<float, float>> rows;
-    for (auto* member : live)
-      rows.emplace_back(member->position.y,
-                        member->position.y + member->widget->box.size.y);
-    std::sort(rows.begin(), rows.end());
-    float bottom = rows.front().second;
-    bool separated = false;
-    for (const auto& row : rows) {
-      separated |= row.first - bottom > 8 * RACK_GRID_HEIGHT;
-      bottom = std::max(bottom, row.second);
-    }
-    if (!separated) return false;
-    float anchor = rows[rows.size() / 2].first;
-    std::vector<Rect> placed;
-    for (auto* member : live)
-      if (std::abs(member->position.y - anchor) <= 8 * RACK_GRID_HEIGHT)
-        placed.emplace_back(member->position, member->widget->box.size);
-    for (auto* member : live) {
-      if (std::abs(member->position.y - anchor) <= 8 * RACK_GRID_HEIGHT)
-        continue;
-      auto size = member->widget->box.size;
-      member->position.y = anchor;
-      bool collision;
-      do {
-        collision = false;
-        for (auto rect : placed)
-          if (Rect(member->position, size).intersects(rect)) {
-            member->position.x = rect.getRight();
-            collision = true;
-            break;
-          }
-      } while (collision);
-      placed.emplace_back(member->position, size);
-    }
-    hasEditPlacement = false;
-    return true;
+  Vec nextMemberPosition(size_t existingCount) const {
+    std::vector<MemberCell> cells;
+    for (size_t i = 0; i < existingCount; ++i)
+      if (members[i].widget) cells.push_back(memberCell(members[i]));
+    if (cells.empty()) return box.pos + Vec(0, RACK_GRID_HEIGHT);
+    auto next = nextMemberCell(cells);
+    return RACK_OFFSET + Vec(next.x, next.row) * RACK_GRID_SIZE;
+  }
+  void placeAddedMembers(size_t first) {
+    if (first >= members.size()) return;
+    // A closed subpatch may have been imported with a different rack origin.
+    // Append the selected modules as a block, retaining their arrangement.
+    Vec origin(INFINITY, INFINITY);
+    for (size_t i = first; i < members.size(); ++i)
+      origin = origin.min(members[i].position);
+    const Vec offset = nextMemberPosition(first) - origin;
+    for (size_t i = first; i < members.size(); ++i)
+      members[i].position += offset;
   }
   void saveGroup() {
     auto* m = getModule<Module>();
@@ -2509,13 +2464,89 @@ struct Beekapoo : app::ModuleWidget {
     m->saveGroup(root);
   }
   Vec parkingPosition() {
-    // A point on the visible patch's bottom edge adds no occupied area or
-    // scroll extent. On load, real-sized widgets can briefly occupy the row
-    // below that edge without Rack shoving any visible modules sideways.
+    // Stage full-size widgets just below the visible rack while importing or
+    // growing a subpatch. positionHiddenMembers() places the final holders.
     float bottom = box.pos.y + box.size.y;
     for (auto* w : homeRack->getModules())
       if (w->visible) bottom = std::max(bottom, w->box.getBottom());
     return Vec(box.pos.x, bottom);
+  }
+  void positionHiddenMembers(bool membershipChanged = false) {
+    if (expanded || members.empty()) return;
+    auto widgets = homeRack->getModules();
+    float top = box.pos.y;
+    for (auto* w : widgets)
+      if (w->visible) top = std::min(top, w->box.pos.y);
+    const float topRow = std::floor((top - RACK_OFFSET.y) / RACK_GRID_HEIGHT);
+    // Keep the hidden row immediately above the visible patch to limit
+    // Zoom to Fit's extent.
+    const float row = RACK_OFFSET.y + (topRow - 1) * RACK_GRID_HEIGHT;
+    bool dirty = membershipChanged;
+    for (const auto& member : members)
+      if (auto* holder = member.holder.get()) {
+        const bool displaced = holder->box.pos != holder->hiddenPosition;
+        dirty |= holder->hiddenPosition.y != row || displaced;
+        if (membershipChanged || !holder->hiddenPosition.isFinite()) continue;
+        const bool mismatch = !holder->expanderNeighborsMatch();
+        if (mismatch && !holder->reportedExpanderMismatch) {
+          WARN(
+              "Beekapoo %lld: hidden expander link disrupted for module %lld "
+              "(left %lld, expected %lld; right %lld, expected %lld)",
+              (long long)module->id, (long long)member.id,
+              (long long)holder->module->leftExpander.moduleId,
+              (long long)holder->expectedLeft,
+              (long long)holder->module->rightExpander.moduleId,
+              (long long)holder->expectedRight);
+          holder->reportedExpanderMismatch = true;
+        } else if (displaced && !holder->reportedExpanderMismatch) {
+          INFO("Beekapoo %lld: hidden holder displaced for module %lld",
+               (long long)module->id, (long long)member.id);
+        }
+        dirty |= holder->reportedExpanderMismatch;
+      }
+    if (!dirty) return;
+    float x = RACK_OFFSET.x +
+              std::round((box.pos.x - RACK_OFFSET.x) / RACK_GRID_WIDTH) *
+                  RACK_GRID_WIDTH;
+    for (auto* w : widgets)
+      if (w->box.pos.y == row && !contains(w->module))
+        x = std::max(x, w->box.getRight() + RACK_GRID_WIDTH);
+    std::vector<MemberCell> cells;
+    std::vector<Holder*> holders;
+    for (const auto& member : members)
+      if (member.widget && member.holder) {
+        cells.push_back(memberCell(member));
+        holders.push_back(member.holder.get());
+      }
+    auto columns = hiddenMemberColumns(cells);
+    std::map<int, int64_t> idsByColumn;
+    for (size_t i = 0; i < holders.size(); ++i)
+      idsByColumn.emplace(columns[i], holders[i]->module->id);
+    auto neighborAt = [&](int column) {
+      auto neighbor = idsByColumn.find(column);
+      return neighbor == idsByColumn.end() ? int64_t(-1) : neighbor->second;
+    };
+    for (size_t i = 0; i < holders.size(); ++i) {
+      auto* holder = holders[i];
+      holder->expectedLeft = neighborAt(columns[i] - 1);
+      holder->expectedRight = neighborAt(columns[i] + 1);
+      holder->hiddenPosition = Vec(x + columns[i] * RACK_GRID_WIDTH, row);
+      holder->box.pos = holder->hiddenPosition;
+      holder->box.size = Vec(RACK_GRID_WIDTH, 0);
+    }
+    // Rack owns expander links. Refresh after every holder is in place.
+    if (!holders.empty())
+      homeRack->requestModulePos(holders.front(), holders.front()->box.pos);
+    for (auto* holder : holders)
+      if (holder->reportedExpanderMismatch &&
+          holder->expanderNeighborsMatch()) {
+        INFO(
+            "Beekapoo %lld: hidden expander links restored for module %lld "
+            "(left %lld, right %lld)",
+            (long long)module->id, (long long)holder->module->id,
+            (long long)holder->expectedLeft, (long long)holder->expectedRight);
+        holder->reportedExpanderMismatch = false;
+      }
   }
   void pack() {
     expanded = false;
@@ -2544,11 +2575,10 @@ struct Beekapoo : app::ModuleWidget {
         member.holder = holder;
       }
       rack->select(holder, false);
-      holder->box.pos = parkingPosition();
-      holder->box.size = Vec();
       holder->visible = false;
       w->visible = false;
     }
+    positionHiddenMembers(true);
   }
   static Rect frameContent(const phlooper::WarpedBlock* block) {
     return Rect(
@@ -3649,7 +3679,6 @@ struct Beekapoo : app::ModuleWidget {
         restoreParam(json_array_get(savedParams, n));
     }
     loadSequence(json_object_get(root, "sequence"));
-    repairSeparatedRows();
     pack();
     layoutControls();
     if (json_is_true(json_object_get(root, "expanded"))) revealMembers(false);
@@ -3696,7 +3725,6 @@ struct Beekapoo : app::ModuleWidget {
   void revealMembers(bool together, bool selectMembers = false) {
     if (members.empty()) return;
     closeView();
-    if (together) compactMembers();
     auto* rack = homeRack;
     for (const auto& p : ports)
       if (auto* source = originalPort(p)) source->box.pos = p.originalPosition;
@@ -4013,9 +4041,7 @@ struct Beekapoo : app::ModuleWidget {
   }
   bool canAbsorb(app::ModuleWidget* w) const {
     return module && w && w->module && w != this && w->visible &&
-           !contains(w->module) && !ownedElsewhere(w->module) &&
-           !w->module->leftExpander.producerMessage &&
-           !w->module->rightExpander.producerMessage;
+           !contains(w->module) && !ownedElsewhere(w->module);
   }
   bool canAddSelection() const {
     for (auto* w : homeRack->getSelected())
@@ -4061,6 +4087,7 @@ struct Beekapoo : app::ModuleWidget {
     }
     if (!editSession) closeView();
     bool wasExpanded = expanded;
+    size_t firstAdded = members.size();
     std::set<int64_t> addedIds;
     for (auto* registered : added) {
       auto* holder = dynamic_cast<Holder*>(registered);
@@ -4069,6 +4096,7 @@ struct Beekapoo : app::ModuleWidget {
       addedIds.insert(w->module->id);
       members.push_back({w->module->id, registered->box.pos, w, holder});
     }
+    if (!wasExpanded) placeAddedMembers(firstAdded);
     // An incoming source that has just joined is now an internal wire.
     // Keep remaining outside sources on the shared input, summed by Rack.
     std::set<std::pair<int64_t, int>> internalizedInputs;
@@ -4120,12 +4148,8 @@ struct Beekapoo : app::ModuleWidget {
         ++it;
     }
     syncBoundaryPorts();
-    if (!editSession) {
-      compactMembers();
-      pack();
-    }
+    if (!editSession && !wasExpanded) pack();
     layoutControls();
-    if (wasExpanded && !editSession) revealMembers(true);
     saveGroup();
     finishAction(action, parent);
   }
@@ -4207,7 +4231,6 @@ struct Beekapoo : app::ModuleWidget {
         next = Vec(w->box.getRight() + RACK_GRID_WIDTH, w->box.pos.y);
       }
     }
-    if (!editing) compactMembers();
     mutation.finish();
     syncBoundaryPorts();
     layoutControls();
@@ -4406,10 +4429,8 @@ struct Beekapoo : app::ModuleWidget {
     std::vector<app::ModuleWidget*> selected;
     for (auto* w : rack->getSelected()) {
       if (w == this || !w->module || !w->visible) continue;
-      if (dynamic_cast<Beekapoo*>(w) || ownedElsewhere(w->module) ||
-          w->module->leftExpander.producerMessage ||
-          w->module->rightExpander.producerMessage) {
-        status = "Expanders and nested groups are not supported";
+      if (dynamic_cast<Beekapoo*>(w) || ownedElsewhere(w->module)) {
+        status = "Nested groups are not supported";
         return;
       }
       selected.push_back(w);
@@ -4437,7 +4458,6 @@ struct Beekapoo : app::ModuleWidget {
       if (!duplicate) boundary.push_back({w, source});
     }
     for (auto item : boundary) expose(item.first, item.second);
-    compactMembers();
     pack();
     saveGroup();
     status =
@@ -4547,12 +4567,9 @@ struct Beekapoo : app::ModuleWidget {
       return;
     }
     syncInputCables(false);
-    const Vec parking = parkingPosition();
+    positionHiddenMembers();
     for (const auto& member : members)
-      if (member.holder) {
-        member.holder->box.pos = parking;
-        homeRack->select(member.holder.get(), false);
-      }
+      if (member.holder) homeRack->select(member.holder.get(), false);
     for (const auto& p : ports) {
       p.face->source = findPort(p);
       if (auto* source = findPort(p)) {
@@ -4865,6 +4882,10 @@ struct Beekapoo : app::ModuleWidget {
       addPreference("Start new Beekapoos empty", &Preferences::startEmpty);
       addPreference("Disable keyboard shortcuts",
                     &Preferences::disablePanelShortcuts);
+      sub->addChild(createCheckMenuItem(
+          "Show hidden module outlines", "",
+          [] { return showHiddenHolderOutlines; },
+          [] { showHiddenHolderOutlines = !showHiddenHolderOutlines; }));
     }));
   }
   void appendControlsVisibility(ui::Menu* menu) {
@@ -4979,7 +5000,6 @@ void Beekapoo::ejectAction(history::ComplexAction* parentAction,
   auto* change = beginAction("eject Subpatch");
   ejecting = true;
   closeView();
-  repairSeparatedRows();
   std::vector<int64_t> released;
   for (auto& member : members) released.push_back(member.id);
   Vec minimum(INFINITY, INFINITY), maximum(-INFINITY, -INFINITY);

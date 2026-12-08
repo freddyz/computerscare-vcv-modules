@@ -8,7 +8,7 @@ source ~/dev/computerscare-vcv-modules/scripts/vcvmon.zsh
 
 Run from the plugin repository, or set `VCVMON_REPO`.
 
-- `vcvmon` or `vcvmon dev`: builds plugins and Rack in the source checkout, then runs Rack.
+- `vcvmon` or `vcvmon dev`: builds plugins and Rack in the source checkout, then runs Rack. Rack's development messages appear in the terminal and append to `vcvmon.log` in the Rack checkout, with a timestamped separator on each launch. Set `VCVMON_DEV_LOG` to use a different file.
 - `vcvmon dist`: builds only this plugin against the Rack SDK, packages it, quits the installed Rack app, copies the package into its user plugin folder, then launches the installed app. This replaces computerscare without a backup and retains other installed plugins.
 
 Space pauses/resumes automatic rebuilds, R rebuilds without changing the pause state, and Q quits the watcher and its Rack session. A failed build leaves the current Rack session running. If Rack cannot quit because a dialog is open, dismiss it and press R to retry. Edits made during a build are picked up on the next scan.

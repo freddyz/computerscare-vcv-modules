@@ -982,7 +982,7 @@ void ModuleSetEditor::Panel::draw(const DrawArgs& args) {
     ModuleSetEditor::text(
         vg, 32, 282, "Newly installed modules are included automatically.", 15);
     ModuleSetEditor::text(vg, 32, 326,
-                          "Hidden modules, Beekapoo, expanders and modules "
+                          "Hidden modules, Beekapoo and modules "
                           "without usable outputs are skipped.",
                           14);
     ModuleSetEditor::text(

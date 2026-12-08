@@ -510,7 +510,6 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
         defaults.minimumOutputs =
             std::max(defaults.minimumOutputs, boundary.output.ordinal + 1);
       }
-      compactMembers();
       exposeSelectionDefaults(defaults);
     } else if (json_is_true(json_object_get(remapped, "exposeUnpatched"))) {
       auto* subset = json_object_get(root, "exposeUnpatchedModules");
@@ -610,11 +609,7 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
       if (replacement && editSession) moveEditedMembers(false, false, true);
       if (replacement)
         restoreRegenerationView(panelPosition, viewOffset, viewZoom);
-      // Rack includes invisible children in its scrollbar bounds. Repark the
-      // holders now that the former modules have been removed, not next frame.
-      const Vec parking = parkingPosition();
-      for (const auto& member : members)
-        if (member.holder) member.holder->box.pos = parking;
+      positionHiddenMembers();
       if (!boundaries.empty() || (replacement && editSession)) {
         saveGroup();
         auto* updated = module->toJson();

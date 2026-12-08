@@ -324,11 +324,9 @@ bool Beekapoo::foldSelfPatchedInput(history::ComplexAction* parent,
   // Reuse shared-input fan-out; detachInput reconnects the first destination.
   released.position = parkingPosition();
   for (auto* w : released.install(this, batch, false)) {
-    Vec pos = members.front().position;
-    for (const auto& member : members)
-      if (auto* child = find(member.id))
-        if (member.position.x + child->box.size.x > pos.x)
-          pos = member.position + Vec(child->box.size.x, 0);
+    Vec pos = nextMemberPosition(members.size());
+    if (expanded)
+      while (!homeRack->requestModulePos(w, pos)) pos.y += RACK_GRID_HEIGHT;
     members.push_back({w->module->id, pos, w, nullptr});
   }
   originalPort(p)->box.pos = p.originalPosition;
@@ -341,7 +339,6 @@ bool Beekapoo::foldSelfPatchedInput(history::ComplexAction* parent,
     routedCableIds.erase(id);
     internalCableIds.insert(id);
   }
-  if (!released.routes.empty()) compactMembers();
   if (!expanded) pack();
   layoutControls();
   mutation.finish();

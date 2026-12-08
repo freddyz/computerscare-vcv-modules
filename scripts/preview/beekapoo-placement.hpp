@@ -201,7 +201,7 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
   session()->step();
   require(owner->box.pos == movedPanel,
           "A panel moved by Rack must stay put after mouse release");
-  owner->compactMembers();
+  owner->moveEditedMembers(false, false, true);
   session()->step();
   require(owner->box.pos == movedPanel,
           "Rearranging members must preserve the independently moved panel");
@@ -247,30 +247,41 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
     for(const auto& member:owner->members)
       require(member.holder&&member.holder->parent==container&&rack->getModule(member.id)==member.holder.get(),"Hidden members must stay registered directly in Rack");
   }
-  // Regeneration above varies the member count. Large patches legitimately
-  // need multiple compact rows; the regression is the 103-row gap, not height.
-  auto compactHeight = [&] {
-    float total = 0, rowWidth = 1200.f;
-    for (const auto& member : owner->members) {
-      float width = member.widget->box.size.x;
-      total += width;
-      rowWidth = std::max(rowWidth, width);
-    }
-    return std::ceil(total / rowWidth) * RACK_GRID_HEIGHT;
+  // The user may intentionally leave a large gap between rows.
+  for (auto& member : owner->members)
+    member.position += RACK_OFFSET + Vec(0, 103 * RACK_GRID_HEIGHT);
+  owner->members.back().position.y -= 103 * RACK_GRID_HEIGHT;
+  owner->hasEditPlacement = true;
+  auto positions = [&] {
+    std::map<int64_t, Vec> result;
+    for (const auto& member : owner->members) result.emplace(member.id, member.position);
+    return result;
   };
-  // Most members have absolute positions, a newly grown one is 103 rows away.
-  // Save/reload must repair once without further movement.
-  for(auto& m:owner->members)m.position+=RACK_OFFSET+Vec(0,103*RACK_GRID_HEIGHT);
-  owner->members.back().position.y-=103*RACK_GRID_HEIGHT;owner->hasEditPlacement=true;
-  owner->saveGroup();auto* saved=owner->module->dataToJson();owner->module->dataFromJson(saved);json_decref(saved);owner->step();
-  require(bounds(owner,false).size.y==compactHeight(),"Saved separated rows must be compacted on restore");
-  for(bool editing:{false,true}) {
-    if(editing)owner->editSubpatch();
-    float editHeight=bounds(owner,editing).size.y;
-    size_t count=owner->members.size();bool added=false;
-    for(int attempt=0;attempt<80&&!added;++attempt){require(owner->growPatch(),"Growth must be possible");added=owner->members.size()>count;}
-    require(added&&bounds(owner,editing).size.y==(editing?editHeight:compactHeight()),"Grow must compact closed patches and preserve existing edit rows");
-    if(editing){require(bool(owner->editSession),"Grow must not close Edit");owner->focusEditedMembers();centered(owner);static_cast<beekapoo::RackEditSession*>(owner->editSession.get())->finish(true);}
+  const auto separated = positions();
+  owner->saveGroup();
+  auto* saved = owner->module->dataToJson();
+  owner->module->dataFromJson(saved);
+  json_decref(saved);
+  owner->step();
+  require(positions() == separated, "Reload must preserve intentional empty rows");
+  for (bool editing : {false, true}) {
+    if (editing) owner->editSubpatch();
+    const auto before = positions();
+    size_t count = owner->members.size();
+    bool added = false;
+    for (int attempt = 0; attempt < 80 && !added; ++attempt) {
+      require(owner->growPatch(), "Growth must be possible");
+      added = owner->members.size() > count;
+    }
+    require(added, "Grow must be able to add a new module");
+    auto after = positions();
+    for (const auto& entry : before)
+      require(after.at(entry.first) == entry.second,
+              "Grow must preserve all existing positions and gaps");
+    if (editing) {
+      require(bool(owner->editSession), "Grow must keep Edit open");
+      static_cast<beekapoo::RackEditSession*>(owner->editSession.get())->finish(true);
+    }
   }
   auto previous=bounds(owner,false);owner->saveGroup();saved=owner->module->dataToJson();
   auto* savedMembers = json_object_get(json_object_get(saved, "group"), "members");
@@ -279,9 +290,13 @@ void testBeekPlacement(const std::string& output,float scale,Add add,Require req
   owner->module->dataFromJson(saved);json_decref(saved);owner->step();
   require(owner->members.size() == expectedMembers, "Reload must recover saved duplicate Grow entries");
   require(bounds(owner,false).pos==previous.pos&&bounds(owner,false).size==previous.size,"Good placement must stay stable on reload");
-  owner->editSubpatch();centered(owner);static_cast<beekapoo::RackEditSession*>(owner->editSession.get())->finish(true);
-  Vec position=owner->box.pos;auto first=owner->members.front().id;owner->ejectAction();
-  require(rack->getModule(first)->box.pos==position,"Eject must start at the owner when space is available");
+  const auto beforeEject = positions();
+  owner->ejectAction();
+  auto first = *beforeEject.begin();
+  const Vec translation = rack->getModule(first.first)->box.pos - first.second;
+  for (const auto& entry : beforeEject)
+    require(rack->getModule(entry.first)->box.pos == entry.second + translation,
+            "Eject must translate the complete subpatch without moving individual members");
   rack->clear();APP->history->clear();
-  std::puts("Saved far-row recovery, absolute-coordinate Grow/Edit, viewport centering, reload stability and close Eject passed");
+  std::puts("Intentional gaps, Grow/Edit, viewport centering, reload stability and intact Eject passed");
 }

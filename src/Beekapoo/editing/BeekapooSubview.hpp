@@ -848,9 +848,7 @@ void SubpatchView::finishBrowser() {
   std::vector<app::ModuleWidget*> added;
   for (auto* w : rack->getModules())
     if (w->module && !browserExisting.count(w->module->id) &&
-        !dynamic_cast<Beekapoo*>(w) &&
-        !w->module->leftExpander.producerMessage &&
-        !w->module->rightExpander.producerMessage)
+        !dynamic_cast<Beekapoo*>(w))
       added.push_back(w);
   if (added.empty()) return;
   // Browser placement uses the main Rack. End its placement drag before the

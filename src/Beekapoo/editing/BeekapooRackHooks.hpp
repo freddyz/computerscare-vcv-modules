@@ -141,6 +141,37 @@ inline bool attachContainedRemoval(history::Action* action, int64_t owner,
 }
 struct BeekapooRackHooks : widget::Widget {
   std::vector<std::pair<int64_t, std::vector<int64_t>>> pendingRemovals;
+  void draw(const DrawArgs& args) override {
+    if (!showHiddenHolderOutlines) return;
+    auto* scene = APP->scene;
+    auto* rack = scene->rack;
+    auto* scroll = scene->rackScroll;
+    const auto viewport = scroll->getRelativeOffset(Vec(), scene) - box.pos;
+    const float zoom = scroll->getZoom();
+    nvgSave(args.vg);
+    nvgIntersectScissor(args.vg, viewport.x, viewport.y, scroll->box.size.x,
+                        scroll->box.size.y);
+    nvgStrokeWidth(args.vg, 1.5f);
+    for (auto* w : rack->getModules())
+      if (auto* group = dynamic_cast<Beekapoo*>(w)) {
+        if (group->expanded) continue;
+        const float hue = (group->module->id % 19) / 19.f;
+        nvgStrokeColor(args.vg, nvgHSL(hue, .8f, .7f));
+        nvgFillColor(args.vg, nvgHSLA(hue, .8f, .7f, 32));
+        for (const auto& member : group->members)
+          if (auto* holder = member.holder.get()) {
+            if (holder->visible) continue;
+            const auto position =
+                rack->getRelativeOffset(holder->box.pos, scene) - box.pos;
+            nvgBeginPath(args.vg);
+            nvgRect(args.vg, position.x, position.y, holder->box.size.x * zoom,
+                    RACK_GRID_HEIGHT * zoom);
+            nvgFill(args.vg);
+            nvgStroke(args.vg);
+          }
+      }
+    nvgRestore(args.vg);
+  }
   void deleteSubpatches() {
     auto pending = std::move(pendingRemovals);
     pendingRemovals.clear();
@@ -463,7 +494,7 @@ void Beekapoo::pruneMissingMembers() {
                                  return missing.count(member.id);
                                }),
                 members.end());
-  compactMembers();
+  positionHiddenMembers(true);
   layoutControls();
   saveGroup();
   refreshGeneratedName();
