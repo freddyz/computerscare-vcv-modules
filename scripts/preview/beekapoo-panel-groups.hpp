@@ -2,11 +2,11 @@
 template<class Add, class Require>
 void renderBeekGroupedOutputs(const std::string& output,float scale,Add add,Require require) {
   auto* rack=APP->scene->rack;
-  const char* slugs[]={"VCO","VCF","Delay","LFO","VCA-1","Mixer"};
-  const char* titles[]={"Tin fern","Moss kettle","Bramble spool","Felt orchard","Copper rook"};
-  const int counts[]={1,2,3,4,6};
-  const float widths[]={90,165,240,300,420};
-  for(int example=0;example<5;++example) {
+  const char* slugs[]={"VCO","VCF","Delay","LFO","VCA-1","Mixer","Merge"};
+  const char* titles[]={"Tin fern","Moss kettle","Bramble spool","Felt orchard","Copper rook","Brass orchard","Brass orchard"};
+  const int counts[]={1,2,3,4,6,7,7};
+  const float widths[]={90,165,240,300,420,240,360};
+  for(int example=0;example<7;++example) {
     rack->clear();APP->history->clear();
     std::vector<app::ModuleWidget*> sources;
     for(int i=0;i<counts[example];++i) {
@@ -23,17 +23,22 @@ void renderBeekGroupedOutputs(const std::string& output,float scale,Add add,Requ
       for(int id=0;id<std::min(2+i%2,int(w->module->params.size()));++id)panel->exposeParameter(w->module->id,i==0?(id==0?2:5):i==1?id+1:id);
       auto ins=w->getInputs();auto outs=w->getOutputs();
       require(!ins.empty()&&!outs.empty(),"Gallery modules must have visible input/output jacks");
-      for(int id=0;id<std::min(1+(i+example)%2,int(ins.size()));++id)panel->expose(w,ins[id]);
-      for(int id=0;id<std::min(1+(i+example)%3,int(outs.size()));++id)panel->expose(w,outs[id]);
+      for(int id=0;i!=6&&id<std::min(1+(i+example)%2,int(ins.size()));++id)panel->expose(w,ins[id]);
+      for(int id=0;id<std::min(i==6?1:1+(i+example)%3,int(outs.size()));++id)panel->expose(w,outs[id]);
     }
     auto* state=panel->getModule<beekapoo::Module>();
     state->setPatchName(titles[example],true);state->panelTheme.store(example%2+1);
+    if(example>=5)state->hideControls.store(true);
     panel->arrangeByModule=true;panel->groupPortsByModule=true;panel->requestedWidth=widths[example];panel->layoutControls();
     for(size_t i=0;i<sources.size();++i) {
-      require(panel->memberFrames[i]->visible&&!panel->memberInputFrames[i]->visible&&panel->memberOutputFrames[i]->visible,"Gallery shows module backgrounds and output faces only");
+      require(panel->memberFrames[i]->visible&&panel->memberFrames[i]->paintedOutput&&!panel->memberInputFrames[i]->visible&&!panel->memberOutputFrames[i]->visible,"Gallery paints outputs on one module solid");
     }
+    if(!panel->ports.empty())for(const auto& p:panel->ports)
+      require(p.face->box.size==panel->ports.front().face->box.size &&
+                  p.face->compact==panel->ports.front().face->compact,
+              "Dense and sparse module tiles share one exposed jack size");
     auto* parent=panel->parent;auto pos=panel->box.pos;parent->removeChild(panel);panel->box.pos=Vec();
-    capture(panel,output+"/grouped-outputs-"+std::to_string(counts[example])+".png",scale,false);
+    capture(panel,output+"/grouped-outputs-"+std::to_string(counts[example])+(example>=5?"-"+std::to_string(int(widths[example])):"")+".png",scale,false);
     panel->box.pos=pos;parent->addChild(panel);
   }
   rack->clear();APP->history->clear();
@@ -52,6 +57,25 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
       float overlapY=std::min(plan.input.y+plan.input.height,plan.output.y+plan.output.height)-std::max(plan.input.y,plan.output.y);
       require(overlapX<=.01f||overlapY<=.01f,"Input/output face allocations do not overlap");
     }
+  // A mixed seven-module patch must not become seven full-height columns.
+  std::vector<beekapoo::ModuleGroupCount> mixed;
+  for(auto values:std::vector<std::array<int,3>>{{{3,1,0}},{{2,0,1}},{{2,1,2}},{{1,1,2}},{{1,1,1}},{{1,0,0}},{{0,0,1}}}) {
+    beekapoo::ModuleGroupCount g;g.params=values[0];g.inputs=values[1];g.outputs=values[2];mixed.push_back(g);
+  }
+  for(float width:{240.f,360.f}) {
+    auto tiles=beekapoo::moduleGroupLayout(mixed,width,310);
+    require(tiles.size()==mixed.size(),"Mixed module groups fit both panel widths");
+    require(tiles.back().width*tiles.back().height<tiles.front().width*tiles.front().height*.75f,"A single output gets substantially less space than a full control group");
+    require(std::any_of(tiles.begin(),tiles.end(),[](beekapoo::ModuleGroupRect r){return r.y>0;}),"Mixed groups pack into multiple rows");
+    for(size_t i=0;i<tiles.size();++i) {
+      auto a=tiles[i];
+      require(a.x>=0&&a.y>=0&&a.x+a.width<=width+.01f&&a.y+a.height<=310.01f,"Packed tiles remain within the panel");
+      for(size_t j=0;j<i;++j) {
+        auto b=tiles[j];
+        require(!Rect(Vec(a.x,a.y),Vec(a.width,a.height)).intersects(Rect(Vec(b.x,b.y),Vec(b.width,b.height))),"Packed module tiles never overlap");
+      }
+    }
+  }
   auto* rack=APP->scene->rack;
   std::vector<app::ModuleWidget*> voices;
   for(int i=0;i<3;++i)voices.push_back(add(model,Vec(i*100,0)));
@@ -128,27 +152,30 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
       require(inside,"Grouped parameters stay within module blocks");occupied.push_back(p.knob->box);
     }
     for(auto& p:owner->ports) {
+      require(p.face->box.size==owner->ports.front().face->box.size &&
+                  p.face->compact==owner->ports.front().face->compact,
+              "Input and output jacks share a size across every module block");
       require(p.face->visible,"Every grouped jack remains visible");occupied.push_back(p.face->box);
       if(mode==2) {
         size_t index=0;while(index<owner->groupedSections[0].size()&&owner->groupedSections[0][index].memberId!=p.id)++index;
         require(index<owner->groupedSections[0].size(),"Grouped port has a member region");
         auto* b=(p.input?owner->memberInputFrames:owner->memberOutputFrames)[index];
-        require(b->visible==!p.input&&b->box.contains(p.face->box.pos)&&b->box.contains(p.face->box.getBottomRight()),"Each grouped jack stays inside its layout region; only outputs have a face");
+        require(!b->visible&&b->box.contains(p.face->box.pos)&&b->box.contains(p.face->box.getBottomRight()),"Grouped jacks stay inside invisible layout regions");
       }
     }
     for(int theme:{1,2}) {
       m->panelTheme.store(theme);owner->applyTheme();
       for(size_t i=0;i<owner->memberFrames.size();++i) {
         auto* in=owner->memberInputFrames[i];auto* out=owner->memberOutputFrames[i];
-        require(!in->visible&&out->visible==(mode==2),"Only outputs draw a separate face in all-by-module");
+        require(!in->visible&&!out->visible&&owner->memberFrames[i]->paintedOutput==(mode==2),"All-by-module paints outputs without a second frame");
         if(mode==2) {
           require(in->faceColor.r==owner->inputFrame->faceColor.r&&out->faceColor.r==owner->outputFrame->faceColor.r,("Grouped jack backgrounds match the normal input/output theme: mode="+std::to_string(mode)+" width="+std::to_string(width)+" theme="+std::to_string(theme)+" input="+std::to_string(in->faceColor.r)+" expected="+std::to_string(owner->inputFrame->faceColor.r)+" output="+std::to_string(out->faceColor.r)+" expected="+std::to_string(owner->outputFrame->faceColor.r)).c_str());
           auto body=owner->memberFrames[i]->box;
           auto contained=[&](Rect r){return r.pos.x>=body.pos.x-.01f&&r.pos.y>=body.pos.y-.01f&&r.getRight()<=body.getRight()+.01f&&r.getBottom()<=body.getBottom()+.01f;};
           require(contained(in->box)&&contained(out->box),"Module background extends behind both input and output regions");
-          auto base=std::find(owner->children.begin(),owner->children.end(),owner->memberFrames[i]);
-          auto face=std::find(owner->children.begin(),owner->children.end(),out);
-          require(std::distance(owner->children.begin(),base)<std::distance(owner->children.begin(),face),"Output face draws above the module background");
+          require(owner->memberFrames[i]->outputStart==out->box.pos-body.pos &&
+                      owner->memberFrames[i]->outputColor.r==owner->outputFrame->faceColor.r,
+                  "Output paint follows its layout boundary and current theme");
         }
       }
     }

@@ -329,6 +329,46 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     host->step();
     require(rack->getModule(aId)->box.pos == hidden,
             "Adding below the visible layout must leave the holders in place");
+    auto* browser = APP->scene->browser;
+    auto* scroll = APP->scene->rackScroll;
+    const auto oldOffset = scroll->getGridOffset();
+    auto checkLinks = [&] {
+      APP->engine->stepBlock(2);
+      require(a->module->rightExpander.module == b->module &&
+                  b->module->leftExpander.module == a->module &&
+                  !a->module->leftExpander.module && !b->module->rightExpander.module &&
+                  !c->module->leftExpander.module && !c->module->rightExpander.module,
+              "Browser parking must preserve expander links before the engine processes");
+    };
+    // Exercise a viewport above the patch: parking must clear both regions.
+    scroll->setGridOffset(Vec(oldOffset.x, -20));
+    browser->show();host->step();
+    const auto parked = rack->getModule(aId)->box.pos;
+    require(parked.y <= RACK_OFFSET.y - 30 * RACK_GRID_HEIGHT &&
+                parked.y < hidden.y && std::isfinite(host->browserParkingRow),
+            "Opening the browser parks holders clear of the patch and viewport");
+    checkLinks();
+    // Rack inserts at the mouse before it hides the browser. The old hidden
+    // row must already be clear, without relying on a later Beek repair.
+    rack->setModulePosForce(outside, hidden);
+    checkLinks();
+    APP->event->setDraggedWidget(outside, GLFW_MOUSE_BUTTON_LEFT);
+    browser->hide();host->step();
+    require(rack->getModule(aId)->box.pos == parked,
+            "Closing the browser for placement must retain parking throughout the drag");
+    checkLinks();
+    rack->setModulePosNearest(outside, RACK_OFFSET + Vec(0, RACK_GRID_HEIGHT));
+    host->step();
+    require(rack->getModule(aId)->box.pos == parked,
+            "Moving the dropped module must not move the parked expander group");
+    APP->event->setDraggedWidget(nullptr, GLFW_MOUSE_BUTTON_LEFT);host->step();
+    require(rack->getModule(aId)->box.pos == hidden && !std::isfinite(host->browserParkingRow),
+            "Releasing the module restores the normal compact hidden row");
+    checkLinks();
+    browser->show();host->step();browser->hide();host->step();
+    require(rack->getModule(aId)->box.pos == hidden && !std::isfinite(host->browserParkingRow),
+            "Cancelling the browser restores the normal hidden row without a drag");
+    checkLinks();scroll->setGridOffset(oldOffset);
     rack->setModulePosForce(outside, hidden);
     require(a->module->leftExpander.moduleId == outside->module->id,
             "Forcing a visible module onto the hidden row must reproduce the wrong neighbor");
@@ -377,7 +417,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
                 rack->getModule(cId)->getGridPosition().x - rack->getModule(bId)->getGridPosition().x ==
                     originalSpacing,
             "Stock Rack should keep the original panel widths and spacing");
-    std::puts("Hidden expander geometry and stock Rack export checks passed");
+    std::puts("Browser parking, drag/release/cancel, hidden expander geometry and stock Rack export checks passed");
     return;
   }
   if(std::getenv("BEEKAPOO_AUDIBLE_RULES")){testBeekAudibleDefinitions(add,require);return;}
@@ -1065,7 +1105,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   auto* registeredA=rack->getModule(aId);auto* registeredB=rack->getModule(bId);
   require(registeredA->visible && registeredB->visible && a->visible && b->visible && rack->getCable(internalId)->visible,"Expand failed");
   require(!registeredA->box.intersects(sink->box) && !registeredB->box.intersects(sink->box),"Expansion overlaps a module occupying freed space");
-  require(registeredA->box.pos.y==registeredB->box.pos.y && registeredA->box.getRight()==registeredB->box.pos.x,"Expanded members must form one continuous block");
+  require(registeredB->box.pos-registeredA->box.pos==Vec(180,0),"Expanded members must preserve their original spacing and avoid creating an expander connection");
   require(rack->isSelected(registeredA) && rack->isSelected(registeredB),"Expanded members must remain selected");
   rack->deselectAll();rack->select(rack->getModule(guardId),true);Vec outsidePosition=rack->getModule(guardId)->box.pos;
   host->addSelection();require(host->expanded && host->members.size()==3,"Add selected outside module failed");

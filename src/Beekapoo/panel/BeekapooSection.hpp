@@ -147,7 +147,73 @@ struct SectionGeometry {
     }
     nvgClosePath(vg);
   }
-  void draw(NVGcontext* vg, NVGcolor color) const {
+  struct Paint {
+    Vec origin, slope;
+    bool fullWidth = false;
+    float distance(Vec p, int axis) const {
+      Vec offset = p - origin;
+      return axis ? offset.y - slope.y * offset.x
+                  : (fullWidth ? 1.f : offset.x - slope.x * offset.y);
+    }
+  };
+  // Paint a lower-right region on the same solid. Wall vertices retain their
+  // front-face coordinates so the color boundary follows the extrusion.
+  template <class Points, class Coordinates>
+  static void paintRegion(NVGcontext* vg, const Points& points,
+                          const Coordinates& coordinates, const Paint& paint,
+                          NVGcolor color) {
+    struct Vertex {
+      Vec position, face;
+    };
+    std::vector<Vertex> polygon;
+    for (size_t i = 0; i < points.size(); ++i)
+      polygon.push_back({points[i], coordinates[i]});
+    for (int axis = 0; axis < 2 && !polygon.empty(); ++axis) {
+      auto distance = [&](const Vertex& v) {
+        return paint.distance(v.face, axis);
+      };
+      std::vector<Vertex> clipped;
+      Vertex previous = polygon.back();
+      for (const auto& current : polygon) {
+        float a = distance(previous), b = distance(current);
+        if ((a >= 0) != (b >= 0)) {
+          float t = a / (a - b);
+          clipped.push_back(
+              {previous.position + (current.position - previous.position) * t,
+               previous.face + (current.face - previous.face) * t});
+        }
+        if (b >= 0) clipped.push_back(current);
+        previous = current;
+      }
+      polygon = std::move(clipped);
+    }
+    if (polygon.size() < 3) return;
+    std::vector<Vec> contour;
+    for (const auto& v : polygon) contour.push_back(v.position);
+    path(vg, contour);
+    nvgFillColor(vg, color);
+    nvgFill(vg);
+    // Outline only the new color boundaries. The solid already owns its
+    // perimeter; stroking every clipped wall would expose tessellation seams.
+    nvgSave(vg);
+    nvgShapeAntiAlias(vg, 1);
+    nvgBeginPath(vg);
+    for (size_t i = 0; i < polygon.size(); ++i) {
+      const auto& a = polygon[i];
+      const auto& b = polygon[(i + 1) % polygon.size()];
+      if ((std::abs(paint.distance(a.face, 0)) < .001f &&
+           std::abs(paint.distance(b.face, 0)) < .001f) ||
+          (std::abs(paint.distance(a.face, 1)) < .001f &&
+           std::abs(paint.distance(b.face, 1)) < .001f)) {
+        nvgMoveTo(vg, a.position.x, a.position.y);
+        nvgLineTo(vg, b.position.x, b.position.y);
+      }
+    }
+    nvgStroke(vg);
+    nvgRestore(vg);
+  }
+  void draw(NVGcontext* vg, NVGcolor color, const Paint* paint = nullptr,
+            NVGcolor paintColor = nvgRGB(116, 116, 116)) const {
     if (front.empty()) return;
     auto shade = [&](float factor) {
       return nvgRGBAf(color.r * factor, color.g * factor, color.b * factor,
@@ -167,6 +233,14 @@ struct SectionGeometry {
       path(vg, side.points);
       nvgFillColor(vg, shade(side.shade));
       nvgFill(vg);
+      if (paint) {
+        std::array<Vec, 4> coordinates{
+            {side.points[0], side.points[1], side.points[1], side.points[0]}};
+        paintRegion(
+            vg, side.points, coordinates, *paint,
+            nvgRGBAf(paintColor.r * side.shade, paintColor.g * side.shade,
+                     paintColor.b * side.shade, paintColor.a));
+      }
     }
     nvgShapeAntiAlias(vg, 1);
     path(vg, silhouette);
@@ -180,6 +254,12 @@ struct SectionGeometry {
     path(vg, front);
     nvgFillColor(vg, color);
     nvgFill(vg);
+    if (paint) {
+      nvgShapeAntiAlias(vg, 0);
+      paintRegion(vg, front, front, *paint, paintColor);
+      nvgShapeAntiAlias(vg, 1);
+      path(vg, front);
+    }
     nvgStroke(vg);
     nvgRestore(vg);
   }

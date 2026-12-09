@@ -56,6 +56,9 @@ namespace beekapoo {
 // independently warped corners rather than a rectangular panel backdrop.
 struct PackedPanelBlock : phlooper::WarpedBlock {
   SectionSkin skin;
+  bool paintedOutput = false;
+  Vec outputStart;
+  NVGcolor outputColor = nvgRGB(116, 116, 116);
   std::array<Vec, 4> cachedCorners{};
   uint64_t cachedSkin = ~uint64_t(0);
   unsigned cachedProfile = ~0u;
@@ -120,8 +123,22 @@ struct PackedPanelBlock : phlooper::WarpedBlock {
       cachedSkin = skin.seed;
       cachedProfile = skin.profile;
     }
+    // The color cut uses the same seed as the solid, with small independent
+    // slopes. Keep the deformation inside the jack/caption padding.
+    SectionGeometry::Paint paint;
+    paint.fullWidth = outputStart.x <= 0;
+    paint.origin =
+        minimum + (outputStart - first) * (maximum - minimum) / (last - first);
+    auto slant = [&](unsigned shift) {
+      unsigned bits = unsigned(skin.seed >> shift);
+      float magnitude = .9f + float((bits >> 1) & 31u) / 31.f * 1.8f;
+      return bits & 1u ? magnitude : -magnitude;
+    };
+    paint.slope = Vec(slant(7) / std::max(10.f, maximum.y - paint.origin.y),
+                      slant(19) / std::max(10.f, maximum.x - paint.origin.x));
     for (const auto& section : sectionGeometry)
-      section.draw(args.vg, faceColor);
+      section.draw(args.vg, faceColor, paintedOutput ? &paint : nullptr,
+                   outputColor);
     nvgRestore(args.vg);
   }
 };
@@ -627,14 +644,11 @@ struct RenameHistory : history::Action {
 // collapsed. The real widget keeps its dimensions, ownership, and UI stepping.
 // On expansion the holder remains as a transparent full-size parent. Keeping
 // its identity also makes Rack's selection/delete snapshots safe to finish.
-static bool showHiddenHolderOutlines = false;
-
 struct Holder : app::ModuleWidget {
   app::ModuleWidget* original;
   Vec hiddenPosition = Vec(-INFINITY, -INFINITY);
   int64_t expectedLeft = -1;
   int64_t expectedRight = -1;
-  bool reportedExpanderMismatch = false;
   bool expanderNeighborsMatch() const {
     return module->leftExpander.moduleId == expectedLeft &&
            module->rightExpander.moduleId == expectedRight;
@@ -1588,6 +1602,7 @@ struct Beekapoo : app::ModuleWidget {
   std::vector<Member> members;
   std::map<int64_t, Vec> subpatchPositions;
   bool expanded = false;
+  float browserParkingRow = NAN;
   bool ejecting = false;
   bool lastBypass = false;
   bool captureNewModules = true, hasEditPlacement = false;
@@ -1684,6 +1699,8 @@ struct Beekapoo : app::ModuleWidget {
     for (auto* block : memberFrames) block->faceColor = frame->faceColor;
     inputFrame->faceColor = dark ? nvgRGB(55, 55, 55) : nvgRGB(204, 204, 204);
     outputFrame->faceColor = dark ? nvgRGB(25, 25, 25) : nvgRGB(116, 116, 116);
+    for (auto* block : memberFrames)
+      block->outputColor = outputFrame->faceColor;
     for (auto* block : memberInputFrames)
       block->faceColor = inputFrame->faceColor;
     for (auto* block : memberOutputFrames)
@@ -2478,31 +2495,33 @@ struct Beekapoo : app::ModuleWidget {
     for (auto* w : widgets)
       if (w->visible) top = std::min(top, w->box.pos.y);
     const float topRow = std::floor((top - RACK_OFFSET.y) / RACK_GRID_HEIGHT);
-    // Keep the hidden row immediately above the visible patch to limit
-    // Zoom to Fit's extent.
-    const float row = RACK_OFFSET.y + (topRow - 1) * RACK_GRID_HEIGHT;
+    const bool browserOpen = APP->scene->browser->isVisible();
+    const bool parking = std::isfinite(browserParkingRow);
+    const bool draggingModule = dynamic_cast<app::ModuleWidget*>(
+                                    APP->event->getDraggedWidget()) != nullptr;
+    // Park the whole group clear of browser drops. A temporary neighbor change
+    // can interrupt expander audio or reset state before placement is repaired.
+    // Rack hides the browser on selection, before the new module is dropped.
+    if (browserOpen && !parking) {
+      const float viewportTop =
+          std::floor(APP->scene->rackScroll->getGridOffset().y);
+      browserParkingRow = RACK_OFFSET.y + (std::min(topRow, viewportTop) - 10) *
+                                              RACK_GRID_HEIGHT;
+    } else if (!browserOpen && !draggingModule) {
+      browserParkingRow = NAN;
+    }
+
+    // Keep the normal hidden row nearby to limit Zoom to Fit's extent.
+    const float row = std::isfinite(browserParkingRow)
+                          ? browserParkingRow
+                          : RACK_OFFSET.y + (topRow - 1) * RACK_GRID_HEIGHT;
     bool dirty = membershipChanged;
     for (const auto& member : members)
       if (auto* holder = member.holder.get()) {
         const bool displaced = holder->box.pos != holder->hiddenPosition;
         dirty |= holder->hiddenPosition.y != row || displaced;
         if (membershipChanged || !holder->hiddenPosition.isFinite()) continue;
-        const bool mismatch = !holder->expanderNeighborsMatch();
-        if (mismatch && !holder->reportedExpanderMismatch) {
-          WARN(
-              "Beekapoo %lld: hidden expander link disrupted for module %lld "
-              "(left %lld, expected %lld; right %lld, expected %lld)",
-              (long long)module->id, (long long)member.id,
-              (long long)holder->module->leftExpander.moduleId,
-              (long long)holder->expectedLeft,
-              (long long)holder->module->rightExpander.moduleId,
-              (long long)holder->expectedRight);
-          holder->reportedExpanderMismatch = true;
-        } else if (displaced && !holder->reportedExpanderMismatch) {
-          INFO("Beekapoo %lld: hidden holder displaced for module %lld",
-               (long long)module->id, (long long)member.id);
-        }
-        dirty |= holder->reportedExpanderMismatch;
+        dirty |= !holder->expanderNeighborsMatch();
       }
     if (!dirty) return;
     float x = RACK_OFFSET.x +
@@ -2537,16 +2556,6 @@ struct Beekapoo : app::ModuleWidget {
     // Rack owns expander links. Refresh after every holder is in place.
     if (!holders.empty())
       homeRack->requestModulePos(holders.front(), holders.front()->box.pos);
-    for (auto* holder : holders)
-      if (holder->reportedExpanderMismatch &&
-          holder->expanderNeighborsMatch()) {
-        INFO(
-            "Beekapoo %lld: hidden expander links restored for module %lld "
-            "(left %lld, right %lld)",
-            (long long)module->id, (long long)holder->module->id,
-            (long long)holder->expectedLeft, (long long)holder->expectedRight);
-        holder->reportedExpanderMismatch = false;
-      }
   }
   void pack() {
     expanded = false;
@@ -3218,7 +3227,8 @@ struct Beekapoo : app::ModuleWidget {
       const std::vector<widget::Widget*>& items, phlooper::WarpedBlock* block,
       int columns, bool output,
       const std::map<widget::Widget*, std::pair<std::string, std::string>>&
-          names) {
+          names,
+      bool allowLarge) {
     if (items.empty()) return;
     // The frames expand into the gaps in finishFrames(). Center the full
     // jack/caption group within that final face, not the old grid.
@@ -3229,7 +3239,7 @@ struct Beekapoo : app::ModuleWidget {
     float cellH = region.size.y / rows;
     for (size_t i = 0; i < items.size(); ++i) {
       auto* face = static_cast<PortFace*>(items[i]);
-      auto cell = planPortCell(cellW, cellH, !output);
+      auto cell = planPortCell(cellW, cellH, !output, allowLarge);
       int rowCount =
           std::min(columns, int(items.size()) - int(i / columns) * columns);
       Vec origin = region.pos + Vec((columns - rowCount) * cellW * .5f +
@@ -3247,6 +3257,32 @@ struct Beekapoo : app::ModuleWidget {
              NVG_ALIGN_CENTER, cell.fontSize, cell.label.h, true,
              hasCustomPortLabel(face)});
     }
+  }
+  struct PortBlockLayout {
+    std::vector<widget::Widget*> items;
+    phlooper::WarpedBlock* block;
+    int columns;
+    bool output;
+  };
+  void layoutPanelPorts(
+      const std::vector<PortBlockLayout>& blocks,
+      const std::map<widget::Widget*, std::pair<std::string, std::string>>&
+          names) {
+    // Choose once for the entire panel, including separate module tiles.
+    bool allowLarge = true;
+    for (const auto& b : blocks) {
+      if (b.items.empty()) continue;
+      auto region = frameContent(b.block);
+      int columns = std::max(1, b.columns);
+      allowLarge &=
+          planPortCell(region.size.x / columns,
+                       region.size.y / layoutRows(b.items.size(), columns),
+                       !b.output)
+              .large;
+    }
+    for (const auto& b : blocks)
+      layoutPortControls(b.items, b.block, b.columns, b.output, names,
+                         allowLarge);
   }
   void layoutOnlyJacks(
       std::vector<widget::Widget*> inputs, std::vector<widget::Widget*> outputs,
@@ -3293,8 +3329,9 @@ struct Beekapoo : app::ModuleWidget {
     outputFrame->visible = !outputs.empty() && (!expanded || editPreview);
     layoutMappedParameters(knobs, names, parameterTop, parameterBottom);
     finishFrames();
-    layoutPortControls(inputs, inputFrame, inputCols, false, names);
-    layoutPortControls(outputs, outputFrame, outputCols, true, names);
+    layoutPanelPorts({{inputs, inputFrame, inputCols, false},
+                      {outputs, outputFrame, outputCols, true}},
+                     names);
     if (changed && !resizingPanel && !ejecting && !editSession &&
         parent == homeRack->getModuleContainer())
       homeRack->setModulePosForce(this, box.pos);
@@ -3446,10 +3483,9 @@ struct Beekapoo : app::ModuleWidget {
     outputFrame->visible = !items[2].empty() && (!expanded || editPreview);
     layoutMappedParameters(items[0], names, responsive.paramTop, portY - 8);
     finishFrames();
-    layoutPortControls(items[1], inputFrame, responsive.inputColumns, false,
-                       names);
-    layoutPortControls(items[2], outputFrame, responsive.outputColumns, true,
-                       names);
+    layoutPanelPorts({{items[1], inputFrame, responsive.inputColumns, false},
+                      {items[2], outputFrame, responsive.outputColumns, true}},
+                     names);
     if (changed && !resizingPanel && !ejecting && !editSession &&
         parent == homeRack->getModuleContainer())
       homeRack->setModulePosForce(this, box.pos);
@@ -4882,10 +4918,6 @@ struct Beekapoo : app::ModuleWidget {
       addPreference("Start new Beekapoos empty", &Preferences::startEmpty);
       addPreference("Disable keyboard shortcuts",
                     &Preferences::disablePanelShortcuts);
-      sub->addChild(createCheckMenuItem(
-          "Show hidden module outlines", "",
-          [] { return showHiddenHolderOutlines; },
-          [] { showHiddenHolderOutlines = !showHiddenHolderOutlines; }));
     }));
   }
   void appendControlsVisibility(ui::Menu* menu) {

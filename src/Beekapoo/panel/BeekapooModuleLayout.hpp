@@ -1,6 +1,7 @@
 #pragma once
 #include <algorithm>
 #include <cmath>
+#include <functional>
 #include <vector>
 
 namespace beekapoo {
@@ -53,65 +54,117 @@ inline ModulePortLayout modulePortLayout(int inputs, int outputs, float width,
   }
   return p;
 }
-// Ordered shelves of module blocks. Try larger controls first, then add columns
-// as width permits. Short final rows share the available width.
+// Partition the panel into content-weighted tiles. Each split can run across
+// or down the panel; sparse modules are not stretched to a whole row/column.
 inline std::vector<ModuleGroupRect> moduleGroupLayout(
     const std::vector<ModuleGroupCount>& groups, float width, float height) {
   if (groups.empty() || width < 24 || height < 24) return {};
   const float gap = 2;
-  for (int unitPixels = 60; unitPixels >= 16; unitPixels -= 2) {
-    const float unit = unitPixels;
-    int bestColumns = 0;
-    float bestRequired = INFINITY;
-    std::vector<float> bestRows;
-    for (int columns = 1;
-         columns <=
-         std::min(int(groups.size()), int((width + gap) / (unit + 12 + gap)));
-         ++columns) {
-      std::vector<float> rows;
-      bool fits = true;
-      for (int first = 0; first < int(groups.size()); first += columns) {
-        int count = std::min(columns, int(groups.size()) - first);
-        float innerWidth = (width - gap * (count - 1)) / count - 12;
-        if (innerWidth < std::max(16.f, unit)) {
-          fits = false;
-          break;
-        }
-        int pcols = std::max(1, int(innerWidth / (unit + 2)));
-        float row = 0;
-        for (int i = first; i < first + count; ++i) {
-          auto g = groups[i];
-          int pr = (g.params + pcols - 1) / pcols;
-          auto ports = modulePortLayout(g.inputs, g.outputs, innerWidth + 12,
-                                        unit >= 24 ? 40.f : 24.f);
-          row = std::max(
-              row, 24.f + pr * (unit + (unit >= 24 ? 14 : 2)) + ports.height);
-        }
-        rows.push_back(row);
+  struct Plan {
+    std::vector<ModuleGroupRect> cells;
+    float cost = 0;
+    bool fits = true;
+  };
+  float bestScore = INFINITY;
+  std::vector<ModuleGroupRect> bestCells;
+  for (int unit = 60; unit >= 16; unit -= 2) {
+    const float caption = unit >= 24 ? 14.f : 2.f;
+    const float portRow = unit >= 24 ? 40.f : 24.f;
+    std::vector<float> weights;
+    for (const auto& g : groups)
+      weights.push_back(30.f * std::max(36, unit + 12) +
+                        g.params * (unit + 2) * (unit + caption) +
+                        (g.inputs + g.outputs) * 36.f * (portRow + 10));
+    std::function<Plan(int, int, ModuleGroupRect, int)> pack;
+    pack = [&](int begin, int end, ModuleGroupRect area, int depth) -> Plan {
+      if (end - begin == 1) {
+        const auto& g = groups[begin];
+        float inner = area.width - 12;
+        int cols = std::max(1, int(inner / (unit + 2)));
+        auto ports = modulePortLayout(g.inputs, g.outputs, area.width, portRow);
+        float neededHeight = 30 +
+                             ((g.params + cols - 1) / cols) * (unit + caption) +
+                             ports.height;
+        float neededWidth = g.params ? unit + 12.f : 36.f;
+        float shortage =
+            std::max(0.f, neededWidth / std::max(1.f, area.width) - 1) +
+            std::max(0.f, neededHeight / std::max(1.f, area.height) - 1);
+        float aspect =
+            std::log(std::max(1.f, area.width) / std::max(1.f, area.height));
+        Plan leaf;
+        leaf.cells.push_back(area);
+        leaf.cost = shortage * 10000.f +
+                    aspect * aspect * aspect * aspect * (g.params ? 1.f : 3.f);
+        leaf.fits = area.width >= neededWidth && area.height >= neededHeight;
+        return leaf;
       }
-      if (!fits) continue;
-      float required = gap * (rows.size() - 1);
-      for (float row : rows) required += row;
-      if (required <= height && required < bestRequired) {
-        bestRequired = required;
-        bestColumns = columns;
-        bestRows = rows;
+      float total = 0;
+      for (int i = begin; i < end; ++i) total += weights[i];
+      int split = begin + 1;
+      float before = weights[begin],
+            difference = std::abs(before - total * .5f);
+      float sum = before;
+      for (int i = begin + 1; i < end - 1; ++i) {
+        sum += weights[i];
+        if (std::abs(sum - total * .5f) < difference) {
+          split = i + 1;
+          before = sum;
+          difference = std::abs(sum - total * .5f);
+        }
+      }
+      Plan best;
+      best.cost = INFINITY;
+      // Bound work for unusually large collections. The first four levels
+      // explore both directions; deeper splits follow the longer dimension.
+      int radius = depth < 2 && end - begin <= 12 ? 1 : 0;
+      for (int division = std::max(begin + 1, split - radius);
+           division <= std::min(end - 1, split + radius); ++division) {
+        float share = 0;
+        for (int i = begin; i < division; ++i) share += weights[i];
+        for (int axis = 0; axis < 2; ++axis) {
+          if (depth >= 4 && axis != (area.height > area.width ? 1 : 0))
+            continue;
+          ModuleGroupRect a = area, b = area;
+          float length = (axis ? area.height : area.width) - gap;
+          if (length <= 0) continue;
+          float cut = length * share / total;
+          if (axis) {
+            a.height = cut;
+            b.y += cut + gap;
+            b.height = length - cut;
+          } else {
+            a.width = cut;
+            b.x += cut + gap;
+            b.width = length - cut;
+          }
+          auto left = pack(begin, division, a, depth + 1);
+          auto right = pack(division, end, b, depth + 1);
+          bool fits = left.fits && right.fits;
+          float cost = left.cost + right.cost;
+          if (best.cells.empty() || (fits && !best.fits) ||
+              (fits == best.fits && cost < best.cost)) {
+            best = std::move(left);
+            best.cells.insert(best.cells.end(), right.cells.begin(),
+                              right.cells.end());
+            best.fits = fits;
+            best.cost = cost;
+          }
+        }
+      }
+      if (best.cells.empty()) best.fits = false;
+      return best;
+    };
+    auto plan = pack(0, int(groups.size()), {0, 0, width, height}, 0);
+    if (plan.fits) {
+      // A slightly smaller control is preferable to an almost empty tower.
+      float score = plan.cost / groups.size() + 2.f * std::log(60.f / unit) +
+                    (unit < 24 ? 3.f : 0.f);
+      if (score < bestScore) {
+        bestScore = score;
+        bestCells = std::move(plan.cells);
       }
     }
-    if (!bestColumns) continue;
-    std::vector<ModuleGroupRect> result;
-    float y = 0;
-    float extra = (height - bestRequired) / bestRows.size();
-    for (int first = 0, row = 0; first < int(groups.size());
-         first += bestColumns, ++row) {
-      int count = std::min(bestColumns, int(groups.size()) - first);
-      float w = (width - gap * (count - 1)) / count, h = bestRows[row] + extra;
-      for (int col = 0; col < count; ++col)
-        result.push_back({col * (w + gap), y, w, h});
-      y += h + gap;
-    }
-    return result;
   }
-  return {};
+  return bestCells;
 }
 }  // namespace beekapoo

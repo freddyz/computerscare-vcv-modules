@@ -54,6 +54,12 @@ void testBeekCombine(Add add, Require require, plugin::Model* gainModel) {
     for(const auto& m:first->members)expected.insert(m.id);
     if(second)for(const auto& m:second->members)expected.insert(m.id);
     if(variant!=1)expected.insert(ordinaryId);
+    std::set<std::pair<int64_t,int64_t>> expectedNeighbors;
+    for(auto* owner:{first,second})if(owner)
+      for(const auto& a:owner->members)for(const auto& b:owner->members)
+        if(a.id!=b.id && a.position.y==b.position.y &&
+            a.position.x+a.widget->box.size.x==b.position.x)
+          expectedNeighbors.insert({a.id,b.id});
     auto before=graph();
     if(variant==2)first->editSubpatch();
     rack->deselectAll();rack->select(first,true);
@@ -71,9 +77,13 @@ void testBeekCombine(Add add, Require require, plugin::Model* gainModel) {
     auto combinedId=combined->module->id;
     for(int repeat=0;repeat<3;++repeat) {
       std::set<int64_t> actual;for(const auto& m:combined->members)actual.insert(m.id);
-      float left=INFINITY,right=-INFINITY,width=0,y=combined->members.front().position.y;
-      for(const auto& m:combined->members){left=std::min(left,m.position.x);right=std::max(right,m.position.x+m.widget->box.size.x);width+=m.widget->box.size.x;require(m.position.y==y,"Small combined subpatches must occupy one row");}
-      require(std::abs(right-left-width)<.01f,"Combining distant groups must close gaps into a solid rectangular row");
+      std::set<std::pair<int64_t,int64_t>> actualNeighbors;
+      for(const auto& a:combined->members)for(const auto& b:combined->members)if(a.id!=b.id) {
+        require(!Rect(a.position,a.widget->box.size).intersects(Rect(b.position,b.widget->box.size)),"Combined members must not overlap");
+        if(a.position.y==b.position.y && a.position.x+a.widget->box.size.x==b.position.x)
+          actualNeighbors.insert({a.id,b.id});
+      }
+      require(actualNeighbors==expectedNeighbors,"Combining groups must preserve existing expander adjacency without creating new neighbors");
       require(combined->randomLocks==expectedLocks,"Merges preserve sequence locks through Undo/Redo");
       require(actual==expected&&graph()==before,"Combine must preserve module IDs, stacked cables, cross-Beek cables, loopbacks and exterior wires");
       require(rack->getModule(outsideId)&&!combined->contains(outside->module),"Unselected modules must remain outside");
