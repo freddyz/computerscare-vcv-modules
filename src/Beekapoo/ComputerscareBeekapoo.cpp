@@ -1580,6 +1580,8 @@ struct Beekapoo : app::ModuleWidget {
           face(face) {}
   };
   void ensureInputEndpoints(int slot);
+  void restoreSelectionCables(json_t* contents,
+                              const std::map<int64_t, int64_t>& ids);
   void attachInput(Port& p, int preferred, int64_t bridge);
   void detachInput(Port& p);
   void pruneSharedInputs(const std::set<int64_t>& removed);
@@ -2260,6 +2262,14 @@ struct Beekapoo : app::ModuleWidget {
         auto* route = json_object_get(json_array_get(saved, i), "route");
         if (json_is_integer(route))
           ensureInputEndpoints(json_integer_value(route));
+      }
+    }
+    if (m) {
+      auto* entries = json_object_get(m->pendingContents, "selectionPorts");
+      for (size_t i = 0; i < json_array_size(entries); ++i) {
+        auto* slot = json_object_get(json_array_get(entries, i), "slot");
+        if (json_is_integer(slot))
+          ensureInputEndpoints(json_integer_value(slot));
       }
     }
     createSequenceControls();
@@ -5124,6 +5134,7 @@ void TopologyHistory::resetName() {
 #include "Beekapoo/editing/BeekapooNameEditor.hpp"
 #include "Beekapoo/editing/BeekapooLabelEditor.hpp"
 #include "Beekapoo/patch/BeekapooPatchFile.hpp"
+#include "Beekapoo/patch/BeekapooSelectionPorts.hpp"
 #include "Beekapoo/patch/BeekapooPortable.hpp"
 #include "Beekapoo/editing/BeekapooRackEdit.hpp"
 #include "Beekapoo/editing/BeekapooRackHooks.hpp"

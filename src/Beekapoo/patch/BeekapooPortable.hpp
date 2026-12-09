@@ -126,6 +126,7 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
                               int64_t sourceOwner,
                               history::ModuleChange* replacement,
                               const ExposureDefaults* importDefaults) {
+  CableMutation mutation;
   const Vec panelPosition = box.pos;
   auto* scroll = APP->scene->rackScroll;
   const Vec viewOffset = scroll->getGridOffset();
@@ -499,6 +500,7 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
       }
     committing = true;
     restore(remapped);
+    restoreSelectionCables(contents, ids);
     if (importDefaults) {
       ExposureDefaults defaults = *importDefaults;
       defaults.excludedModules.clear();

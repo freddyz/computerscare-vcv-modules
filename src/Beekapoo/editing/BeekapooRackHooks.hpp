@@ -116,8 +116,12 @@ struct GroupPortableMenuItem : ui::MenuItem {
     disabled = item->disabled;
   }
   void onAction(const ActionEvent& e) override {
-    PortableSelectionScope scope;
-    original->onAction(e);
+    try {
+      PortableSelectionScope scope;
+      original->onAction(e);
+    } catch (const std::exception& error) {
+      osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, error.what());
+    }
   }
 };
 // Insert the contained removals in the same native delete action. Restoring
