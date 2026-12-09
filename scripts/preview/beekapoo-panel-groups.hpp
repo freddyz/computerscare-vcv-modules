@@ -95,6 +95,56 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
     owner->expose(voices[i],voices[i]->getOutput(0));
   }
   auto* m=owner->getModule<beekapoo::Module>();m->setPatchName("Rowan kettle",true);
+  // Measure the same sequence-aware header that is actually drawn, including
+  // widths at which the step selector changes the preferred header row.
+  owner->appendSequenceStep();
+  for (int steps : {1, 2, 12}) {
+    owner->sequence.steps.resize(steps);
+    for (int width = 60; width <= 480; width += 15) for (int mode : {1, 2}) {
+      owner->arrangeByModule = true; owner->groupPortsByModule = mode == 2;
+      owner->requestedWidth = width; owner->layoutControls();
+      const auto header = beekapoo::Beekapoo::headerLayout(owner->box.size.x, owner->members.size(), steps);
+      require(owner->ownFrame->box.pos.y >= header.height,
+              "Grouped action strip starts below the actual sequence-aware header");
+      for (auto* block : owner->memberFrames) if (block->visible)
+        require(block->box.pos.y >= owner->ownFrame->box.getBottom(),
+                "Grouped module blocks clear both action-control rows at every width");
+      float firstBlock = INFINITY;
+      for (auto* block : owner->memberFrames) if (block->visible)
+        firstBlock = std::min(firstBlock, block->box.pos.y);
+      auto fitsStrip = [&](widget::Widget* control) {
+        if (control->visible)
+          require(control->box.getBottom() < firstBlock,
+                  "Every action button and range/probability knob clears the module headings");
+      };
+      for (auto* button : owner->actionButtons) fitsStrip(button);
+      for (auto* button : owner->sequenceButtons) fitsStrip(button);
+      fitsStrip(owner->regenerateButton); fitsStrip(owner->growPatchButton);
+      fitsStrip(owner->getInput(beekapoo::Module::ACTIONS_INPUT));
+      for (int id : {beekapoo::Module::WIGGLE_RANGE, beekapoo::Module::WIGGLE_PROBABILITY,
+                     beekapoo::Module::RANDOM_RANGE, beekapoo::Module::RANDOM_PROBABILITY})
+        fitsStrip(owner->getParam(id));
+    }
+  }
+  owner->sequence.steps.resize(2);
+  for (float width : {150.f, 240.f, 300.f, 420.f}) {
+    owner->arrangeByModule = owner->groupPortsByModule = true;
+    owner->requestedWidth = width; owner->rename("Beekapoo");
+    m->panelTheme.store(width == 150 || width == 420 ? 2 : 1);
+    owner->layoutControls();
+    auto header = beekapoo::Beekapoo::headerLayout(width, 7, 2);
+    if (width == 240 || width == 300)
+      require(!header.text && header.buttons[0].pos.y < header.logo.getBottom() && header.height < 50,
+              "Medium widths condense header controls onto the title row");
+    if (width == 150)
+      require(header.buttons[0].pos.y > header.logo.getBottom(),
+              "Narrow headers keep a separate button row");
+    auto* parent = owner->parent; auto pos = owner->box.pos;
+    parent->removeChild(owner); owner->box.pos = Vec();
+    capture(owner, output + string::f("/grouped-header-%.0f.png", width), scale, false);
+    owner->box.pos = pos; parent->addChild(owner);
+  }
+  owner->clearSequenceSteps();
   std::vector<float> values;
   for(auto* voice:voices)for(auto& p:voice->module->params)values.push_back(p.getValue());
   auto unchanged=[&] {

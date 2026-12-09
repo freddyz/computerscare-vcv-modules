@@ -60,8 +60,8 @@ void layoutGroupedControls(
   CompactPanelLayout portPlan;
   auto fits = [&](float width) {
     float ownBottom =
-        headerLayout(width, module ? members.size() : browserMemberCount, 1,
-                     controlsHidden)
+        headerLayout(width, module ? members.size() : browserMemberCount,
+                     int(sequence.steps.size()), controlsHidden)
             .height +
         4 + tinyOwnHeight(width, controlsHidden);
     groupTop = ownBottom + 8;

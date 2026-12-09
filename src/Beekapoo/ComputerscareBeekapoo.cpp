@@ -2695,29 +2695,37 @@ struct Beekapoo : app::ModuleWidget {
   static HeaderLayout headerLayout(float width, int members, int steps = 1,
                                    bool hideControls = false) {
     HeaderLayout result;
-    result.text = width >= 210;
     const float gap = width < 75 ? 2.f : 3.f;
     const float available = width - 12;
     const float menuWidth = width < 75 ? 14.f : 18.f;
     const float cvWidth = hideControls ? 16.f + gap : 0.f;
     const float digits = std::to_string(members).size();
-    float editWidth =
-        (result.text ? 46.f : 18.f) + (result.text ? 5.f : 8.f) * digits;
-    editWidth = std::min(editWidth, available - menuWidth - gap);
-    editWidth = std::min(editWidth, available - cvWidth);
     const float selectorWidth =
         std::max(34.f, 22.f + 10.f * std::to_string(std::max(1, steps)).size());
-    const float saveWidth = result.text ? 40.f : 18.f;
-    float buttonWidth = editWidth + saveWidth + menuWidth + cvWidth + 2 * gap;
-    if (buttonWidth > available) {
-      result.visible[1] = false;
-      buttonWidth -= saveWidth + gap;
-    }
+    float editWidth = 0, saveWidth = 0, buttonWidth = 0;
+    auto measureButtons = [&](bool text) {
+      result.text = text;
+      result.visible[1] = true;
+      editWidth = (text ? 46.f : 18.f) + (text ? 5.f : 8.f) * digits;
+      editWidth = std::min(editWidth, available - menuWidth - gap);
+      editWidth = std::min(editWidth, available - cvWidth);
+      saveWidth = text ? 40.f : 18.f;
+      buttonWidth = editWidth + saveWidth + menuWidth + cvWidth + 2 * gap;
+      if (buttonWidth > available) {
+        result.visible[1] = false;
+        buttonWidth -= saveWidth + gap;
+      }
+      result.showSelector = !hideControls && steps > 1 &&
+                            buttonWidth + selectorWidth + gap <= available;
+      if (result.showSelector) buttonWidth += selectorWidth + gap;
+    };
+    measureButtons(width >= 210);
+    // Condense the button captions before giving up the title's row. The
+    // compact row still reserves room for a readable title and the logo.
+    if (result.text && width < buttonWidth + 150) measureButtons(false);
     bool wrapMenu = buttonWidth > available;
-    result.showSelector = !hideControls && steps > 1 &&
-                          buttonWidth + selectorWidth + gap <= available;
-    if (result.showSelector) buttonWidth += selectorWidth + gap;
-    bool beside = width >= buttonWidth + 150;
+    bool beside =
+        width >= 210 && width >= buttonWidth + (result.text ? 150.f : 118.f);
     float titleHeight = width <= 90 ? 40.f : 34.f;
     float logoWidth = std::min(38.f, available * .42f);
     result.logo =
