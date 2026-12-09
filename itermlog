@@ -1,0 +1,222 @@
+[60.087 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[60.090 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[64.337 info src/app/Browser.cpp:93 chooseModel] Creating module computerscare Foly Pace
+[64.337 info src/app/Browser.cpp:97 chooseModel] Creating module widget computerscare Foly Pace
+[66.504 info src/Beekapoo/ComputerscareBeekapoo.cpp:2503 positionHiddenMembers] Beekapoo 8147676642068479: hidden holder displaced for module 4874282106118748
+[66.504 info src/Beekapoo/ComputerscareBeekapoo.cpp:2503 positionHiddenMembers] Beekapoo 8147676642068479: hidden holder displaced for module 6455883115358261
+[66.504 info src/Beekapoo/ComputerscareBeekapoo.cpp:2503 positionHiddenMembers] Beekapoo 8147676642068479: hidden holder displaced for module 987355394813872
+[66.504 info src/Beekapoo/ComputerscareBeekapoo.cpp:2503 positionHiddenMembers] Beekapoo 8147676642068479: hidden holder displaced for module 5729110363335971
+[69.791 info src/app/Browser.cpp:93 chooseModel] Creating module computerscare Laundry Soup
+[69.791 info src/app/Browser.cpp:97 chooseModel] Creating module widget computerscare Laundry Soup
+[70.614 info src/Beekapoo/ComputerscareBeekapoo.cpp:2503 positionHiddenMembers] Beekapoo 8147676642068479: hidden holder displaced for module 4874282106118748
+[70.614 info src/Beekapoo/ComputerscareBeekapoo.cpp:2503 positionHiddenMembers] Beekapoo 8147676642068479: hidden holder displaced for module 6455883115358261
+[70.614 info src/Beekapoo/ComputerscareBeekapoo.cpp:2503 positionHiddenMembers] Beekapoo 8147676642068479: hidden holder displaced for module 987355394813872
+[70.614 info src/Beekapoo/ComputerscareBeekapoo.cpp:2503 positionHiddenMembers] Beekapoo 8147676642068479: hidden holder displaced for module 5729110363335971
+[73.319 info src/app/Browser.cpp:93 chooseModel] Creating module computerscare Oh Peas!
+[73.319 info src/app/Browser.cpp:97 chooseModel] Creating module widget computerscare Oh Peas!
+[74.381 info src/Beekapoo/ComputerscareBeekapoo.cpp:2503 positionHiddenMembers] Beekapoo 8147676642068479: hidden holder displaced for module 4874282106118748
+[74.381 info src/Beekapoo/ComputerscareBeekapoo.cpp:2503 positionHiddenMembers] Beekapoo 8147676642068479: hidden holder displaced for module 6455883115358261
+[74.381 info src/Beekapoo/ComputerscareBeekapoo.cpp:2503 positionHiddenMembers] Beekapoo 8147676642068479: hidden holder displaced for module 987355394813872
+[74.381 info src/Beekapoo/ComputerscareBeekapoo.cpp:2503 positionHiddenMembers] Beekapoo 8147676642068479: hidden holder displaced for module 5729110363335971
+[75.098 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[75.099 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[78.412 info src/app/Browser.cpp:93 chooseModel] Creating module computerscare Knoly Pobs
+[78.412 info src/app/Browser.cpp:97 chooseModel] Creating module widget computerscare Knoly Pobs
+[78.413 warn src/Beekapoo/ComputerscareBeekapoo.cpp:2499 positionHiddenMembers] Beekapoo 8147676642068479: hidden expander link disrupted for module 4874282106118748 (left 1631782550022402, expected -1; right 5729110363335971, expected 5729110363335971)
+[78.413 info src/Beekapoo/ComputerscareBeekapoo.cpp:2547 positionHiddenMembers] Beekapoo 8147676642068479: hidden expander links restored for module 4874282106118748 (left -1, right 5729110363335971)
+[80.775 warn src/Beekapoo/ComputerscareBeekapoo.cpp:2499 positionHiddenMembers] Beekapoo 8147676642068479: hidden expander link disrupted for module 4874282106118748 (left 1631782550022402, expected -1; right 5729110363335971, expected 5729110363335971)
+[80.775 info src/Beekapoo/ComputerscareBeekapoo.cpp:2547 positionHiddenMembers] Beekapoo 8147676642068479: hidden expander links restored for module 4874282106118748 (left -1, right 5729110363335971)
+[82.623 info src/app/Browser.cpp:93 chooseModel] Creating module computerscare Oh Peas!
+[82.623 info src/app/Browser.cpp:97 chooseModel] Creating module widget computerscare Oh Peas!
+[85.566 info src/app/Browser.cpp:93 chooseModel] Creating module computerscare Laundry Soup
+[85.566 info src/app/Browser.cpp:97 chooseModel] Creating module widget computerscare Laundry Soup
+[86.219 warn src/Beekapoo/ComputerscareBeekapoo.cpp:2499 positionHiddenMembers] Beekapoo 8147676642068479: hidden expander link disrupted for module 6455883115358261 (left -1, expected -1; right 5325587960883888, expected 987355394813872)
+[86.219 info src/Beekapoo/ComputerscareBeekapoo.cpp:2547 positionHiddenMembers] Beekapoo 8147676642068479: hidden expander links restored for module 6455883115358261 (left -1, right 987355394813872)
+[90.126 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[90.128 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[105.148 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[105.150 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[120.161 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[120.163 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[135.184 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[135.186 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[150.199 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[150.201 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[165.214 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[165.216 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[180.248 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[180.250 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[195.269 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[195.271 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[210.299 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[210.301 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[225.318 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[225.320 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[240.350 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[240.352 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[255.372 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[255.373 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[270.392 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[270.393 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[285.416 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[285.417 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[300.445 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[300.447 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[315.472 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[315.473 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[330.490 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[330.492 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[345.515 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[345.516 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[360.539 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[360.541 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[375.540 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[375.542 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[390.574 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[390.576 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[405.603 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[405.605 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[420.628 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[420.629 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[435.657 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[435.659 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[450.665 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[450.667 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[465.698 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[465.700 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[480.727 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[480.728 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[495.760 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[495.762 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[510.770 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[510.771 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[525.790 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[525.791 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[540.791 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[540.792 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[555.795 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[555.797 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[570.795 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[570.796 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[585.820 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[585.822 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[600.854 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[600.856 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[615.886 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[615.889 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[630.890 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[630.892 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[645.913 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[645.916 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[660.942 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[660.944 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[675.976 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[675.978 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[691.006 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[691.006 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[706.037 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[706.039 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[721.071 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[721.071 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[736.103 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[736.105 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[751.136 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[751.137 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[766.141 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[766.144 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[781.145 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[781.145 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[796.173 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[796.175 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[811.205 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[811.205 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[826.216 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[826.218 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[841.233 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[841.234 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[856.247 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[856.248 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[871.254 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[871.256 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[886.271 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[886.273 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[901.287 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[901.288 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[916.308 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[916.309 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[931.324 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[931.326 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[946.352 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[946.355 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[961.387 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[961.388 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[976.413 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[976.415 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[991.442 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[991.444 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1006.444 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1006.445 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1021.475 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1021.475 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1036.480 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1036.481 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1051.509 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1051.511 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1066.536 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1066.538 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1081.566 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1081.568 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1096.598 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1096.600 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1111.629 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1111.631 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1126.655 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1126.657 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1141.684 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1141.685 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1156.710 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1156.712 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1171.735 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1171.737 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1186.763 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1186.764 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1201.789 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1201.791 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1216.790 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1216.793 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1231.818 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1231.820 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1246.827 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1246.829 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1261.848 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1261.850 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1276.879 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1276.881 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1291.898 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1291.901 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1306.900 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1306.902 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1321.905 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1321.907 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1336.924 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1336.926 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1351.928 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1351.930 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1366.929 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1366.931 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1381.929 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1381.932 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1396.932 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1396.934 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1411.958 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1411.960 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1426.973 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1426.974 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1441.985 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1441.986 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1457.006 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1457.007 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1472.027 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1472.029 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json
+[1487.048 info src/patch.cpp:239 saveAutosave] Saving autosave /Users/adammalone/dev/VCV-Rack/Rack/autosave/patch.json
+[1487.050 info src/settings.cpp:588 save] Saving settings /Users/adammalone/dev/VCV-Rack/Rack/settings.json

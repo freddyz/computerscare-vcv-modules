@@ -19,13 +19,13 @@ void renderBeekChomp(const std::string& output,float scale,Add add,Require requi
   for(auto* owner:owners) {
     for(float width:{60.f,75.f,90.f,120.f,180.f,360.f}) {
       rack->deselectAll();owner->requestedWidth=width;owner->layoutControls();owner->step();
-      Rect edit=owner->managementButtons[0]->box,eject=owner->managementButtons[1]->box;
+      Rect edit=owner->managementButtons[0]->box,save=owner->managementButtons[1]->box;
       float headerHeight=owner->titleFrame->box.size.y;
       rack->select(outside,true);rack->select(owner,true);owner->step();
       auto* logo=owner->addSelectionButton;
       require(logo->visible,"Selecting an outside module with its destination must enable the logo");
-      require(edit.pos==owner->managementButtons[0]->box.pos&&eject.pos==owner->managementButtons[1]->box.pos&&headerHeight==owner->titleFrame->box.size.y,"Selection must not move the header controls or resize it");
-      require(!logo->box.intersects(edit)&&!logo->box.intersects(eject),"Logo hit target must not overlap Edit or Eject");
+      require(edit.pos==owner->managementButtons[0]->box.pos&&save.pos==owner->managementButtons[1]->box.pos&&headerHeight==owner->titleFrame->box.size.y,"Selection must not move the header controls or resize it");
+      require(!logo->box.intersects(edit)&&(!owner->managementButtons[1]->visible||!logo->box.intersects(save)),"Logo hit target must not overlap Edit or Save");
       require(logo->box.pos==owner->logoTarget().pos&&logo->box.size==owner->logoTarget().size,"Click target must track the header logo at every width");
       widget::EventContext hoverContext;widget::Widget::HoverEvent hover;
       hover.context=&hoverContext;hover.pos=logo->box.getCenter();owner->onHover(hover);

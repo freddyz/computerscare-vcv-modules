@@ -129,6 +129,7 @@ struct RackEditSession : widget::Widget {
             if (session) session->toggleMemberMarks();
           }));
       menu->addChild(new ui::MenuSeparator);
+      group->appendClearExposureMenu(menu);
       menu->addChild(createMenuItem(
           "Unlock all params", "",
           [group] {
@@ -230,9 +231,7 @@ struct RackEditSession : widget::Widget {
   }
   bool canAdopt(app::ModuleWidget* w) const {
     return owner && w && w->module && w != owner.get() &&
-           !dynamic_cast<Beekapoo*>(w) && !owner->ownedElsewhere(w->module) &&
-           !w->module->leftExpander.producerMessage &&
-           !w->module->rightExpander.producerMessage;
+           !dynamic_cast<Beekapoo*>(w) && !owner->ownedElsewhere(w->module);
   }
   bool pendingInside(app::ModuleWidget* w) const {
     return owner && owner->captureNewModules && w && w->module &&
@@ -424,9 +423,10 @@ struct RackEditSession : widget::Widget {
          e.button != GLFW_MOUSE_BUTTON_RIGHT) ||
         e.pos.y < toolbarHeight)
       return;
-    if (e.button == GLFW_MOUSE_BUTTON_RIGHT && !(e.mods & RACK_MOD_MASK)) {
+    if (e.button == GLFW_MOUSE_BUTTON_RIGHT) {
+      bool modified = e.mods & RACK_MOD_MASK;
       forControls([&](Rect r, app::PortWidget*, app::ParamWidget* param) {
-        if (e.isConsumed() || !param || !param->isVisible() ||
+        if (modified || e.isConsumed() || !param || !param->isVisible() ||
             !r.contains(e.pos))
           return;
         // Let the original parameter build its menu, including plugin items.
@@ -439,14 +439,70 @@ struct RackEditSession : widget::Widget {
         if (auto* overlay = dynamic_cast<ui::MenuOverlay*>(children.back()))
           for (auto* child : overlay->children)
             if (auto* menu = dynamic_cast<ui::Menu*>(child)) {
-              menu->addChild(new ui::MenuSeparator);
-              owner->appendParameterLockItem(menu, param->module->id,
-                                             param->paramId);
+              if (owner->exposed(param))
+                owner->appendLabelMenu(
+                    menu, {param->module->id, 0, param->paramId}, true);
+              else {
+                menu->addChild(new ui::MenuSeparator);
+                owner->appendParameterLockItem(menu, param->module->id,
+                                               param->paramId);
+                owner->appendModuleRename(menu, param->module->id);
+              }
               break;
             }
       });
       if (e.isConsumed()) return;
+      forControls([&](Rect r, app::PortWidget* port, app::ParamWidget*) {
+        if (e.isConsumed() || !port || !port->isVisible() || !r.contains(e.pos))
+          return;
+        bool exposed = owner->exposed(port);
+        bool input = port->type == engine::Port::INPUT;
+        if (modified ? (!input || !exposed || exposeMode || randomLockMode)
+                     : (!exposed && !owner->arrangeByModule))
+          return;
+        auto open = [&] {
+          auto& children = APP->scene->children;
+          auto* previous = children.back();
+          port->onButton(e);
+          if (children.back() == previous) return;
+          if (auto* overlay = dynamic_cast<ui::MenuOverlay*>(children.back()))
+            for (auto* child : overlay->children)
+              if (auto* menu = dynamic_cast<ui::Menu*>(child)) {
+                if (input && exposed && menu->children.size() > 1) {
+                  if (auto* item = dynamic_cast<ui::MenuItem*>(
+                          *std::next(menu->children.begin()))) {
+                    auto* safe = new EditedInputDeleteItem;
+                    safe->owner = owner;
+                    safe->port = port;
+                    safe->text = item->text;
+                    safe->rightText = item->rightText;
+                    safe->disabled = item->disabled;
+                    menu->addChildAbove(safe, item);
+                    menu->removeChild(item);
+                    delete item;
+                  }
+                }
+                if (exposed)
+                  owner->appendLabelMenu(
+                      menu, {port->module->id, input ? 1 : 2, port->portId});
+                else {
+                  menu->addChild(new ui::MenuSeparator);
+                  owner->appendModuleRename(menu, port->module->id);
+                }
+                break;
+              }
+        };
+        if (input && exposed)
+          owner->withInputCablePresentation(port, [&] {
+            ScopedVisiblePortCables hidden(owner->homeRack, port, true);
+            open();
+          });
+        else
+          open();
+      });
+      if (e.isConsumed()) return;
     }
+    if (e.button != GLFW_MOUSE_BUTTON_LEFT) return;
     if (!exposeMode && !randomLockMode) {
       forControls([&](Rect r, app::PortWidget* port, app::ParamWidget*) {
         if (e.isConsumed() || !port || !r.contains(e.pos) ||
@@ -457,35 +513,13 @@ struct RackEditSession : widget::Widget {
         // gesture.
         owner->withInputCablePresentation(port, [&] {
           ScopedVisiblePortCables hidden(owner->homeRack, port, true);
-          std::set<widget::Widget*> before(APP->scene->children.begin(),
-                                           APP->scene->children.end());
           port->onButton(e);
-          if (e.button == GLFW_MOUSE_BUTTON_LEFT && e.context &&
-              e.context->target == port)
+          if (e.context && e.context->target == port)
             APP->event->setDraggedWidget(port, e.button);
-          if (e.button == GLFW_MOUSE_BUTTON_RIGHT)
-            for (auto* child : APP->scene->children)
-              if (!before.count(child))
-                for (auto* sub : child->children)
-                  if (auto* menu = dynamic_cast<ui::Menu*>(sub))
-                    if (menu->children.size() > 1)
-                      if (auto* item = dynamic_cast<ui::MenuItem*>(
-                              *std::next(menu->children.begin()))) {
-                        auto* safe = new EditedInputDeleteItem;
-                        safe->owner = owner;
-                        safe->port = port;
-                        safe->text = item->text;
-                        safe->rightText = item->rightText;
-                        safe->disabled = item->disabled;
-                        menu->addChildAbove(safe, item);
-                        menu->removeChild(item);
-                        delete item;
-                      }
         });
       });
       return;
     }
-    if (e.button != GLFW_MOUSE_BUTTON_LEFT) return;
     if (randomLockMode) {
       forControls([&](Rect r, app::PortWidget*, app::ParamWidget* param) {
         if (!e.isConsumed() && param && r.contains(e.pos)) {
@@ -823,7 +857,6 @@ void Beekapoo::editSubpatch() {
         static_cast<RackEditSession*>(group->editSession.get())->finish(true);
   closeView();
   auto* session = new RackEditSession(this);
-  repairSeparatedRows();
   revealMembers(false);
   // Restore originals as direct Rack children. Native movement, hotkeys,
   // module menus, selection and browser placement now use their real widgets.

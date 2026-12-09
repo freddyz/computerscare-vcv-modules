@@ -16,7 +16,6 @@ enum class KeyAction {
   RandomAll,
   Generate,
   Edit,
-  Eject,
   Save,
   Lock
 };
@@ -44,7 +43,6 @@ inline const std::vector<KeyBinding>& keyBindings() {
        KeyAction::Generate},
       {GLFW_KEY_L, 0, "L", "Lock exposed parameters", KeyAction::Lock},
       {GLFW_KEY_E, 0, "E", "Edit Subpatch", KeyAction::Edit},
-      {GLFW_KEY_E, GLFW_MOD_SHIFT, "⇧E", "Eject", KeyAction::Eject},
       {GLFW_KEY_S, GLFW_MOD_SHIFT, "⇧S", quickSaveSubpatchLabel,
        KeyAction::Save},
   };

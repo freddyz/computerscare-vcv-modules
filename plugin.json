@@ -16,7 +16,7 @@
       "name": "Knoly Pobs",
       "description": "16 knobs with polyphonic output",
       "tags": ["Polyphonic", "Utility"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/poly-utilities.md#knoly-pobs"
+      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/knoly-pobs.md"
     },
     {
       "slug": "computerscare-volypector",
@@ -30,7 +30,7 @@
       "name": "Boly Puttons",
       "description": "16 momentary or latch buttons with polyphonic output and optional input",
       "tags": ["Polyphonic", "Utility"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/poly-utilities.md#boly-puttons"
+      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/boly-puttons.md"
     },
     {
       "slug": "computerscare-debug",
@@ -72,14 +72,14 @@
       "name": "Roly Pouter",
       "description": "Polyphonic router",
       "tags": ["Polyphonic", "Utility"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/poly-utilities.md#roly-pouter"
+      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/roly-pouter.md"
     },
     {
       "slug": "computerscare-toly-pools",
       "name": "Toly Pools",
       "description": "Polyphonic toolset including rotator, number-of-channels selector.  Deprecated: Replaced by Toly Pools v2.",
       "tags": ["Polyphonic", "Utility", "Attenuator"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/poly-utilities.md#toly-pools",
+      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/toly-pools.md",
       "hidden": true
     },
     {
@@ -87,14 +87,14 @@
       "name": "Toly Pools v2",
       "description": "Polyphonic toolset including rotator, number-of-channels selector",
       "tags": ["Polyphonic", "Utility", "Attenuator"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/poly-utilities.md#toly-pools"
+      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/toly-pools-v2.md"
     },
     {
       "slug": "computerscare-soly-pequencer",
       "name": "Soly Pequencer",
       "description": "Sequentially step through the channels of a polyphonic signal.",
       "tags": ["Polyphonic", "Sequencer"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/poly-utilities.md#soly-pequencer"
+      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/soly-pequencer.md"
     },
     {
       "slug": "computerscare-foly-pace",

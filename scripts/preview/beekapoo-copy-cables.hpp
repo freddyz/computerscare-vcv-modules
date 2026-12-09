@@ -29,6 +29,10 @@ void testBeekCopyCables(const std::string& output, float scale, Add add, Require
     rack->deselectAll(); rack->select(a, true); rack->select(b, true); owner->collapse();
     for (int i = 0; i < 3; ++i) {owner->expose(a, a->getInput(i));if(routed)routeBeekInput(owner,owner->ports.back());}
     owner->expose(a, a->getOutput(1)); owner->exposeParameter(a->module->id, 0);
+    // At 19 HP the step selector changes whether the header fits on one row.
+    owner->requestedWidth = 285;
+    owner->appendSequenceStep();
+    require(owner->stepSelector->visible, "The source displays its step selector");
     auto proxy = [&](beekapoo::Beekapoo* group, int index) {
       for (const auto& p : group->ports) if (p.input && p.portId == index) return group->findPort(p);
       return static_cast<app::PortWidget*>(nullptr);
@@ -53,6 +57,11 @@ void testBeekCopyCables(const std::string& output, float scale, Add add, Require
       owner = dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(ownerId));
       copy = dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(copyId));
       require(owner && copy && copy->members.size() == 2, "Duplicate retains the contained modules");
+      require(copy->sequence.steps.size() == 2 && copy->stepSelector->visible &&
+                  copy->titleFrame->box.size == owner->titleFrame->box.size &&
+                  copy->parameters.front().knob->box.pos ==
+                      owner->parameters.front().knob->box.pos,
+              "Duplicate preserves the sequenced panel layout at the same width");
       auto current = wiring();
       for (const auto& entry : before) require(current[entry.first] == entry.second, "Duplicate must not change the original cables or IDs");
       require(current.size() == before.size() + (withCables ? 5 : 2) + (routed ? 3 : 0), "Copy must include internal wiring once, never duplicate exposed input signals or private bridges");

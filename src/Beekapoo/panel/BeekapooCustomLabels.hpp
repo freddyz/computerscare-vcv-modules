@@ -8,9 +8,11 @@
 #include <tuple>
 
 namespace beekapoo {
+constexpr int moduleHeadingLabel = 3;
+
 struct LabelKey {
   int64_t module;
-  int kind;  // 0 parameter, 1 input, 2 output
+  int kind;  // Parameter, input, output, or module heading.
   int index;
   bool operator<(const LabelKey& b) const {
     return std::tie(module, kind, index) < std::tie(b.module, b.kind, b.index);
@@ -37,7 +39,8 @@ inline CustomLabels readCustomLabels(json_t* array) {
     auto* name = json_string_value(json_object_get(item, "name"));
     if (json_is_integer(id) && json_is_integer(kind) &&
         json_is_integer(index) && name && *name &&
-        json_integer_value(kind) >= 0 && json_integer_value(kind) <= 2 &&
+        json_integer_value(kind) >= 0 &&
+        json_integer_value(kind) <= moduleHeadingLabel &&
         json_integer_value(index) >= 0 && json_integer_value(index) <= INT_MAX)
       result[{json_integer_value(id), int(json_integer_value(kind)),
               int(json_integer_value(index))}] = name;

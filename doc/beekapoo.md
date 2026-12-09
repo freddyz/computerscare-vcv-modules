@@ -6,13 +6,23 @@ Turn a section of a patch into a module. Modulize a working patch by selecting i
 
 The original modules are still there, running their DSP exactly as before, with all the same internal and external cable connections. Beekapoo merely hides them from view. There is no additional latency introduced by Modulizing a section of a patch.
 
-The **Eject** button will put all the Subpatch modules back in the main rack, and remove the instance of Beekapoo.
+Choose **Eject Subpatch** in the three-dot or right-click menu to return all Subpatch modules to the main rack and remove the Beekapoo.
 
 More modules can be added to a Beekapoo's Subpatch, just select another set of modules and click the chomping Beekapoo logo to add the selection to that Subpatch.
 
+To return specific modules to the main rack, select them in Edit mode, right-click the selection, and choose **Beekapoo → Remove selected members**.
+
+To make new Beekapoos from the module browser start empty, enable **Start new Beekapoos empty** under **Plugin settings** in the module's right-click menu.
+
 ## Exposing Controls
 
-Any param, input jack, or output jack can be exposed to the Beekapoo front panel. In Edit mode, toggle the "Expose" button to see which controls/jacks are currently exposed. Clicking an item will toggle it between being exposed or unexposed. A input or output jack which is externally connected (to the rest of the patch NOT in the Beekapoo Subpatch) cannot be un-Exposed.
+In Edit mode, turn on **Expose** and click a param or jack to toggle its exposure on the front panel. Jacks connected to the rest of the rack stay exposed.
+
+Use **Clear exposed...** in the three-dot menu to clear **Params**, **Inputs**, **Outputs**, or **Everything**. Patched jacks stay exposed.
+
+Use **Lock exposure** in the three-dot menu to hide the front-panel section controls that appear on hover. You can still expose controls in Edit mode.
+
+Right-click an exposed param or jack and choose **Rename control** to change its front-panel label. In a layout grouped by module, the param and jack menus also offer **Rename module** on the front panel and in Edit mode.
 
 ## MIDI Mapping
 
@@ -22,16 +32,18 @@ Any existing MIDI maps to a module's params should remain un-changed when the mo
 
 The panel can be resized by dragging the handles on either side of the module. The params and jacks will re-arrange and re-size themselves to fit. The generated module title and visual look is completely determined by the manufacturers, modules, and internal cables of the Subpatch. So, the same patch will always have the same generated name. A name you enter yourself is kept until you clear it.
 
+Use **Hide Beekapoo controls** in the three-dot menu to free up panel space. The **Actions CV** jack moves to the left of the header buttons.
+
 ## Randomization and patch generation
 
-There are a number of buttons and controls on the front panel, which will appear as the module gets wider.
+More controls appear as the panel gets wider. The module's right-click menu has **Random ranges** for adjusting all four range and probability settings.
 
 - **Wiggle exposed / Wiggle all**: move params a random amount up or down from their current values.
 - **Randomize exposed / Randomize all**: choose new param values. Exposed affects only the front-panel controls; All affects the Subpatch modules. All respects the modules' own randomization behavior.
 - **Range**: Wiggle and Randomize have separate range knobs. At 100%, Wiggle moves a param by up to 20% of its full range in either direction. Randomize at 100% uses the full range; reducing it scales the result toward zero, or the nearest allowed value to zero.
 - **Probability**: the chance that each param will be changed. Wiggle and Randomize have separate probability knobs.
 - **Generate new Subpatch**: replace the Subpatch with a randomly generated one, using the selected module set. Module sets are shared between all Beekapoos; each Beekapoo chooses which set to use.
-- **Grow**, in the three-dot menu: add a cable or a module to the existing Subpatch. This favors adding cables, or inserting a VCA into an existing connection.
+- **Grow**: add a cable or a module to the existing Subpatch. This favors adding cables, or inserting a VCA into an existing connection.
 
 Locked and MIDI-mapped params are not wiggled or randomized. Lock params or whole modules in Edit mode, or press **L** over the front panel to lock exposed params. With locks present, Generate new Subpatch varies and grows the unlocked parts instead of replacing the Subpatch.
 
@@ -104,7 +116,7 @@ When importing a patch with VCV Audio or Stoermelder Audio 64 interfaces, choose
 
 ## Shortcuts
 
-Hold **~** to see the available keyboard shortcuts
+Hold **~** to see the available keyboard shortcuts. To turn off Beekapoo's front-panel shortcuts, use **Plugin settings → Disable keyboard shortcuts** in the module's right-click menu. Edit mode shortcuts still work.
 
 - **Q / W**: wiggle exposed / all. **R / T**: randomize exposed / all.
 - **Space**: clock on/off. **Z / X**: previous / next step. **B**: reset.

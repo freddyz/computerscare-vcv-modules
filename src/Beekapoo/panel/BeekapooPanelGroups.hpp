@@ -60,9 +60,10 @@ void layoutGroupedControls(
   CompactPanelLayout portPlan;
   auto fits = [&](float width) {
     float ownBottom =
-        headerLayout(width, module ? members.size() : browserMemberCount)
+        headerLayout(width, module ? members.size() : browserMemberCount, 1,
+                     controlsHidden)
             .height +
-        4 + tinyOwnHeight(width);
+        4 + tinyOwnHeight(width, controlsHidden);
     groupTop = ownBottom + 8;
     groupBottom = 374;
     if (!groupPortsByModule) {
@@ -112,10 +113,10 @@ void layoutGroupedControls(
   Rect body = frame->box;
   frame->visible = false;
   auto cells = moduleGroupLayout(counts, body.size.x, body.size.y);
+  std::vector<PortBlockLayout> portBlocks;
   if (!groupPortsByModule) {
-    layoutPortControls(inputs, inputFrame, portPlan.inputColumns, false, names);
-    layoutPortControls(outputs, outputFrame, portPlan.outputColumns, true,
-                       names);
+    portBlocks.push_back({inputs, inputFrame, portPlan.inputColumns, false});
+    portBlocks.push_back({outputs, outputFrame, portPlan.outputColumns, true});
   }
   for (auto* frames : {&memberFrames, &memberInputFrames, &memberOutputFrames})
     while (frames->size() < groups.size()) {
@@ -136,7 +137,7 @@ void layoutGroupedControls(
     auto portLayout =
         modulePortLayout(g.inputs.size(), g.outputs.size(), c.width);
     float portBudget =
-        std::max(0.f, c.height - (g.params.empty() ? 20.f : 50.f));
+        std::max(0.f, c.height - (g.params.empty() ? 30.f : 50.f));
     for (float rowHeight : {32.f, 24.f, 20.f}) {
       if (portLayout.height <= portBudget) break;
       portLayout = modulePortLayout(g.inputs.size(), g.outputs.size(), c.width,
@@ -150,13 +151,17 @@ void layoutGroupedControls(
     block->visible = controls->visible;
     stylePackedBlock(block, unsigned(i) + 20, true);
     block->faceColor = frame->faceColor;
+    block->paintedOutput = false;
+    block->outputColor = outputFrame->faceColor;
     Rect inner = frameContent(block);
     inner.size.y = std::max(0.f, inner.size.y - portHeight);
-    float titleHeight = std::min(12.f, inner.size.y * .13f);
+    float titleHeight = std::min(19.f, std::max(12.f, inner.size.y * .18f));
     if (g.params.empty()) titleHeight = inner.size.y;
-    controlLabels.push_back({Vec(inner.getCenter().x, inner.pos.y),
-                             inner.size.x, memberName(g.id), false,
-                             NVG_ALIGN_CENTER, 10, titleHeight, true});
+    LabelKey title{g.id, moduleHeadingLabel, 0};
+    controlLabels.push_back(
+        {Vec(inner.getCenter().x, inner.pos.y), inner.size.x,
+         controlLabel(title, memberName(g.id)), false, NVG_ALIGN_CENTER, 14,
+         titleHeight, true, bool(customLabels.count(title))});
     controlLabels.back().abbreviation = memberName(g.id, true);
     inner.pos.y += titleHeight + 2;
     inner.size.y = std::max(0.f, inner.size.y - titleHeight - 2);
@@ -173,19 +178,24 @@ void layoutGroupedControls(
       portBlock->box = Rect(
           region.pos + Vec(cell.x, c.height - portHeight + cell.y * scaleY),
           Vec(cell.width, cell.height * scaleY));
-      // Inputs share the module face. Their hidden frame only supplies the
-      // same jack/caption layout measurements; outputs get a raised dark face.
-      portBlock->visible = kind && controls->visible;
+      // Both frames only measure jack/caption placement. The output color is
+      // painted onto the module's existing face and perspective walls.
+      portBlock->visible = false;
+      if (kind) {
+        block->paintedOutput = true;
+        block->outputStart = portBlock->box.pos - region.pos;
+      }
       stylePackedBlock(portBlock, 100 + unsigned(i) * 2 + kind, true);
       portBlock->faceColor =
           kind ? outputFrame->faceColor : inputFrame->faceColor;
-      layoutPortControls(
-          jacks, portBlock,
-          kind ? portLayout.outputColumns : portLayout.inputColumns, kind != 0,
-          names);
+      portBlocks.push_back(
+          {jacks, portBlock,
+           kind ? portLayout.outputColumns : portLayout.inputColumns,
+           kind != 0});
       groupedSections[kind + 1].push_back({portBlock->box, region, g.id});
     }
   }
+  layoutPanelPorts(portBlocks, names);
   if (changed && !resizingPanel && !ejecting && !editSession &&
       parent == homeRack->getModuleContainer())
     homeRack->setModulePosForce(this, box.pos);

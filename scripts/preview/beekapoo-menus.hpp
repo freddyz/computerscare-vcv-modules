@@ -162,6 +162,27 @@ void testBeekContextMenu(const std::string& output, float scale, Add add,
     std::unique_ptr<ui::Menu> rangeMenu(ranges->createChildMenu());
     require(rangeMenu && rangeMenu->children.size() == 4,
             "Random ranges must contain all four sliders");
+    if (selected) {
+      for (auto* row : rangeMenu->children) {
+        auto* slider = dynamic_cast<ui::Slider*>(row);
+        require(slider && slider->box.size.y == BND_WIDGET_HEIGHT,
+                "Random range sliders use Rack's standard menu height");
+        auto* quantity = static_cast<engine::ParamQuantity*>(slider->quantity);
+        quantity->setImmediateValue(.98765f);
+        std::string text = quantity->getString();
+        auto* vg = APP->window->vg;
+        nvgSave(vg);
+        float labelWidth = bndLabelWidth(vg, -1, text.c_str());
+        nvgRestore(vg);
+        require(slider->box.size.x >= labelWidth,
+                "The complete label and percentage fit on one line");
+      }
+      overlay->addChild(rangeMenu.get());
+      rangeMenu->step();
+      overlay->removeChild(rangeMenu.get());
+      rangeMenu->box.pos = Vec();
+      capture(rangeMenu.get(), output + "/random-ranges-menu.png", scale, false);
+    }
     require(theme, "Theme must be a submenu");
     auto* submenu = theme->createChildMenu();
     require(submenu, "Theme must contain both scopes");

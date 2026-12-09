@@ -50,16 +50,23 @@ void testBeekImportReview(const std::string& output,float scale,Add add,Require 
   auto* root=json_object();auto* modules=json_array();auto* cables=json_array();
   json_object_set_new(root,"version",json_string(APP_VERSION.c_str()));
   json_object_set_new(root,"modules",modules);json_object_set_new(root,"cables",cables);
-  json_array_append_new(modules,source->toJson());json_array_append_new(modules,distant->toJson());
+  auto* nearNode = source->toJson();
+  auto* farNode = distant->toJson();
+  json_object_set_new(nearNode, "pos", json_pack("[i,i]", 0, 0));
+  json_object_set_new(farNode, "pos", json_pack("[i,i]", 120, 20));
+  json_array_append_new(modules, nearNode);
+  json_array_append_new(modules, farNode);
   json_array_append_new(modules,json_pack("{s:I,s:s,s:s,s:[i,i]}","id",audioId,"plugin","Core","model","AudioInterface2","pos",80,0));
   json_array_append_new(cables,json_pack("{s:I,s:I,s:i,s:I,s:i}","id",json_int_t(900002),"outputModuleId",json_int_t(source->module->id),"outputId",0,"inputModuleId",audioId,"inputId",0));
   beekapoo::BeekTemporaryDirectory temporary;
   json_dump_file(root,system::join(temporary.path,"patch.json").c_str(),JSON_INDENT(2));
   auto path=output+"/import-review.vcv";system::archiveDirectory(path,temporary.path,1);
   require(receiver->loadBeek(path,-1,true),"Focused import review must load the patch");
-  Vec minimum(INFINITY,INFINITY),maximum(-INFINITY,-INFINITY);
-  for(const auto& member:receiver->members){minimum.x=std::min(minimum.x,member.position.x);minimum.y=std::min(minimum.y,member.position.y);maximum.x=std::max(maximum.x,member.position.x+member.widget->box.size.x);maximum.y=std::max(maximum.y,member.position.y+member.widget->box.size.y);}
-  require(receiver->members.size()==2&&maximum.x-minimum.x<2000&&maximum.y-minimum.y<2000,"Import must compact distant modules into one edit block");
+  require(receiver->members.size() == 2, "Import must restore both modules");
+  Vec separation = receiver->members[0].position - receiver->members[1].position;
+  require(std::abs(separation.x) == 120 * RACK_GRID_WIDTH &&
+              std::abs(separation.y) == 20 * RACK_GRID_HEIGHT,
+          "Import must preserve gaps in the original patch");
   auto verifyDefaults = [&](int expectedInputs, int expectedOutputs) {
     int inputs = 0, outputs = 0;
     for (const auto& port : receiver->ports)
@@ -96,7 +103,7 @@ void testBeekImportReview(const std::string& output,float scale,Add add,Require 
   for (const char* key : {"parameters", "ports", "members"})
     require(json_equal(json_object_get(group(imported), key),
                        json_object_get(group(redone), key)),
-            "Redo must preserve the exact exposures and compact member positions");
+            "Redo must preserve the exact exposures and member positions");
   json_decref(imported);
   json_decref(redone);
   testBeekAudioImportDialog(path,output,scale,require);
@@ -571,9 +578,13 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
     auto* root=json_object();auto* nodes=json_array();auto* cables=json_array();
     json_object_set_new(root,"version",json_string(APP_VERSION.c_str()));
     json_object_set_new(root,"modules",nodes);json_object_set_new(root,"cables",cables);
-    json_array_append_new(nodes,secondChild->toJson());
+    auto* childNode = secondChild->toJson();
+    json_object_set_new(childNode, "pos", json_pack("[i,i]", 0, 0));
+    json_array_append_new(nodes, childNode);
     auto* portal=add(modelComputerscarePortaloof,Vec(24000,24000));
-    json_array_append_new(nodes,portal->toJson());
+    auto* portalNode = portal->toJson();
+    json_object_set_new(portalNode, "pos", json_pack("[i,i]", 120, 20));
+    json_array_append_new(nodes, portalNode);
     const json_int_t audioId=17;
     json_array_append_new(nodes,json_pack("{s:I,s:s,s:s}","id",audioId,"plugin","Core","model","AudioInterface2"));
     for(int channel=0;channel<2;++channel)
@@ -582,9 +593,13 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
     json_dump_file(root,system::join(raw.path,"patch.json").c_str(),JSON_INDENT(2));
     auto stereo=output+"/ordinary-stereo.vcv";system::archiveDirectory(stereo,raw.path);
     require(receiver->loadBeek(stereo,-1,true) && receiver->members.size()==2 && receiver->ports.size()>=3 && receiver->ports.size()<=5,"Ordinary patches must expose stereo outputs and preserve Portaloof without opening an audio device");
-    bool keptPortaloof=false;Vec minimum(INFINITY,INFINITY),maximum(-INFINITY,-INFINITY);
-    for(const auto& member:receiver->members){auto* child=APP->engine->getModule(member.id);keptPortaloof|=child&&child->model==modelComputerscarePortaloof;minimum.x=std::min(minimum.x,member.position.x);minimum.y=std::min(minimum.y,member.position.y);maximum.x=std::max(maximum.x,member.position.x+member.widget->box.size.x);maximum.y=std::max(maximum.y,member.position.y+member.widget->box.size.y);}
-    require(keptPortaloof&&maximum.x-minimum.x<2000&&maximum.y-minimum.y<2000,"Converted patch imports must retain Portaloof and compact distant modules into a visible edit block");
+    bool keptPortaloof = false;
+    for (const auto& member : receiver->members)
+      keptPortaloof |= member.widget && member.widget->model == modelComputerscarePortaloof;
+    Vec separation = receiver->members[0].position - receiver->members[1].position;
+    require(keptPortaloof && std::abs(separation.x) == 120 * RACK_GRID_WIDTH &&
+                std::abs(separation.y) == 20 * RACK_GRID_HEIGHT,
+            "Converted patch imports must retain Portaloof and preserve the original layout");
     require(receiver->ports[0].portId!=receiver->ports[1].portId && !receiver->ports[0].input && !receiver->ports[1].input,"Stereo conversion must expose the original left/right source ports");
     testBeekAudioImportDialog(stereo,output,scale,require);
     auto ids=APP->engine->getModuleIds();

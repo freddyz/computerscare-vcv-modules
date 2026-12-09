@@ -27,14 +27,15 @@ struct PortCell {
 };
 // Center the native jack and its caption together. Inputs no longer reserve
 // an extra control row. Reflow only on layout changes.
-inline PortCell planPortCell(float width, float height, bool /*input*/) {
+inline PortCell planPortCell(float width, float height, bool /*input*/,
+                             bool allowLarge = true) {
   PortCell cell;
   float w = std::max(0.f, width - 4), h = std::max(0.f, height - 4);
   float labelHeight = h >= 30   ? std::min(36.f, std::max(10.f, h * .3f))
                       : h >= 26 ? 8.f
                                 : 0.f;
   float gap = labelHeight ? (h >= 30 ? 4.f : 2.f) : 0.f;
-  cell.large = w >= 27 && h - labelHeight - gap >= 29;
+  cell.large = allowLarge && w >= 27 && h - labelHeight - gap >= 29;
   float jackW = cell.large ? 27.f : 16.f;
   float jackH = cell.large ? 29.f : 16.f;
   float top = (height - jackH - gap - labelHeight) * .5f;

@@ -271,9 +271,13 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     auto path=output+"/runtime/fade-preferences-test.json";system::remove(path);
     beekapoo::Preferences fresh(path);
     require(fresh.outsideFade==.45f,"Missing preferences must default to 45 percent");
-    fresh.outsideFade=.72f;fresh.save();
+    require(!fresh.startEmpty && !fresh.disablePanelShortcuts,
+            "Missing preferences preserve existing placement and shortcut defaults");
+    fresh.outsideFade=.72f;fresh.startEmpty=true;fresh.disablePanelShortcuts=true;fresh.save();
     beekapoo::Preferences reopened(path);
     require(std::abs(reopened.outsideFade-.72f)<.0001f,"Edit fade must survive a new Rack session");
+    require(reopened.startEmpty && reopened.disablePanelShortcuts,
+            "Both plugin-wide switches must persist across sessions");
     system::remove(path);
   }
   {
@@ -308,6 +312,114 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     auto* m=model->createModule();APP->engine->addModule(m);
     auto* w=model->createModuleWidget(m);w->box.pos=pos;rack->addModule(w);return w;
   };
+  if (std::getenv("BEEKAPOO_LAYOUT")) {
+    auto* host = static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview, RACK_OFFSET));
+    const auto origin = RACK_OFFSET + Vec(0, RACK_GRID_HEIGHT);
+    auto* a = add(gainModel, origin);
+    auto* b = add(gainModel, origin + Vec(a->box.size.x, 0));
+    auto* c = add(gainModel, origin + Vec(a->box.size.x + b->box.size.x + 45, 0));
+    const auto aId = a->module->id, bId = b->module->id, cId = c->module->id;
+    const auto wrapperId = host->module->id;
+    for (auto* w : {a, b, c}) rack->select(w, true);
+    host->collapse();
+    const auto hidden = rack->getModule(aId)->box.pos;
+    require(hidden.y == RACK_OFFSET.y - RACK_GRID_HEIGHT,
+            "Hidden holders should be immediately above the visible layout");
+    auto* outside = add(gainModel, RACK_OFFSET + Vec(0, RACK_GRID_HEIGHT));
+    host->step();
+    require(rack->getModule(aId)->box.pos == hidden,
+            "Adding below the visible layout must leave the holders in place");
+    auto* browser = APP->scene->browser;
+    auto* scroll = APP->scene->rackScroll;
+    const auto oldOffset = scroll->getGridOffset();
+    auto checkLinks = [&] {
+      APP->engine->stepBlock(2);
+      require(a->module->rightExpander.module == b->module &&
+                  b->module->leftExpander.module == a->module &&
+                  !a->module->leftExpander.module && !b->module->rightExpander.module &&
+                  !c->module->leftExpander.module && !c->module->rightExpander.module,
+              "Browser parking must preserve expander links before the engine processes");
+    };
+    // Exercise a viewport above the patch: parking must clear both regions.
+    scroll->setGridOffset(Vec(oldOffset.x, -20));
+    browser->show();host->step();
+    const auto parked = rack->getModule(aId)->box.pos;
+    require(parked.y <= RACK_OFFSET.y - 30 * RACK_GRID_HEIGHT &&
+                parked.y < hidden.y && std::isfinite(host->browserParkingRow),
+            "Opening the browser parks holders clear of the patch and viewport");
+    checkLinks();
+    // Rack inserts at the mouse before it hides the browser. The old hidden
+    // row must already be clear, without relying on a later Beek repair.
+    rack->setModulePosForce(outside, hidden);
+    checkLinks();
+    APP->event->setDraggedWidget(outside, GLFW_MOUSE_BUTTON_LEFT);
+    browser->hide();host->step();
+    require(rack->getModule(aId)->box.pos == parked,
+            "Closing the browser for placement must retain parking throughout the drag");
+    checkLinks();
+    rack->setModulePosNearest(outside, RACK_OFFSET + Vec(0, RACK_GRID_HEIGHT));
+    host->step();
+    require(rack->getModule(aId)->box.pos == parked,
+            "Moving the dropped module must not move the parked expander group");
+    APP->event->setDraggedWidget(nullptr, GLFW_MOUSE_BUTTON_LEFT);host->step();
+    require(rack->getModule(aId)->box.pos == hidden && !std::isfinite(host->browserParkingRow),
+            "Releasing the module restores the normal compact hidden row");
+    checkLinks();
+    browser->show();host->step();browser->hide();host->step();
+    require(rack->getModule(aId)->box.pos == hidden && !std::isfinite(host->browserParkingRow),
+            "Cancelling the browser restores the normal hidden row without a drag");
+    checkLinks();scroll->setGridOffset(oldOffset);
+    rack->setModulePosForce(outside, hidden);
+    require(a->module->leftExpander.moduleId == outside->module->id,
+            "Forcing a visible module onto the hidden row must reproduce the wrong neighbor");
+    host->step();
+    require(rack->getModule(aId)->box.pos.y == outside->box.pos.y - RACK_GRID_HEIGHT,
+            "The hidden row must move just above the intruding module");
+    require(a->module->leftExpander.moduleId == -1 &&
+                a->module->rightExpander.moduleId == bId,
+            "Reparking must restore the expander links after a collision");
+    rack->setModulePosNearest(outside, RACK_OFFSET + Vec(0, RACK_GRID_HEIGHT));
+    host->step();
+    require(rack->getModule(aId)->box.pos.y == hidden.y,
+            "The hidden row must move back when the topmost row becomes empty");
+    APP->engine->stepBlock(2);
+    require(a->module->rightExpander.module == b->module &&
+                b->module->leftExpander.module == a->module &&
+                !b->module->rightExpander.module && !c->module->leftExpander.module &&
+                !outside->module->leftExpander.module &&
+                !outside->module->rightExpander.module,
+            "Hidden holders must keep internal neighbors and intentional gaps");
+    const auto path = output + "/hidden-layout.vcv";
+    host->saveBeek(path);
+    beekapoo::BeekPatchFile saved(path);
+    require(json_integer_value(json_object_get(saved.modules.at(aId), "rightModuleId")) == bId &&
+                !json_object_get(saved.modules.at(bId), "rightModuleId"),
+            "Subpatch export must use the saved expander layout");
+    auto* root = json_deep_copy(saved.root);
+    for (size_t i = 0; i < json_array_size(json_object_get(root, "modules")); ++i) {
+      auto* node = json_array_get(json_object_get(root, "modules"), i);
+      if (json_integer_value(json_object_get(node, "id")) == wrapperId)
+        json_object_set_new(node, "plugin", json_string("MissingComputerscareFixture"));
+    }
+    const auto originalWidth = a->box.size.x;
+    const auto originalSpacing = (b->box.size.x + 45) / RACK_GRID_WIDTH;
+    rack->clear();
+    APP->history->clear();
+    APP->engine->fromJson(root);
+    rack->fromJson(root);
+    json_decref(root);
+    require(!rack->getModule(wrapperId), "Stock Rack should skip the unavailable wrapper");
+    require(rack->getModule(aId) && rack->getModule(bId) && rack->getModule(cId),
+            "Stock Rack should load every available subpatch member");
+    require(rack->getModule(aId)->box.size.x == originalWidth &&
+                rack->getModule(bId)->getGridPosition().x - rack->getModule(aId)->getGridPosition().x ==
+                    originalWidth / RACK_GRID_WIDTH &&
+                rack->getModule(cId)->getGridPosition().x - rack->getModule(bId)->getGridPosition().x ==
+                    originalSpacing,
+            "Stock Rack should keep the original panel widths and spacing");
+    std::puts("Browser parking, drag/release/cancel, hidden expander geometry and stock Rack export checks passed");
+    return;
+  }
   if(std::getenv("BEEKAPOO_AUDIBLE_RULES")){testBeekAudibleDefinitions(add,require);return;}
   if(std::getenv("BEEKAPOO_MODULE_MENU")){testBeekContextMenu(output,scale,add,require,gainModel);testBeekSequence(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_GROUP_BLOCKS")){testBeekPanelGroups(output,scale,add,require,gainModel);return;}
@@ -431,7 +543,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
       auto* plus=target->addSelectionButton;auto face=target->frameContent(target->titleFrame);
       require(face.contains(plus->box.pos) && face.contains(plus->box.getBottomRight()),"Selection changes must position Add inside the header face");
       for(auto* control:target->managementButtons)
-        require(!plus->box.intersects(control->box),"Add must not overlap Edit or Eject after selection changes");
+        require(!plus->box.intersects(control->box),"Add must not overlap Edit or Save after selection changes");
       auto* amount=target->getParam(beekapoo::Module::WIGGLE_AMOUNT);
       require(!amount->visible || !plus->box.intersects(amount->box),"Add must not overlap Amount after selection changes");
     }
@@ -489,7 +601,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   rack->select(a,true);rack->select(b,true);host->collapse();
   require(host->members.size()==2 && !a->visible && !b->visible && sink->visible,"Selection must use membership rather than a rectangle");
   require(rack->getModule(aId)!=a && rack->getModule(aId)->getInput(0)==a->getInput(0),"Registered holder must preserve original port lookup");
-  require(rack->getModule(aId)->box.size==Vec() && a->box.size==Vec(90,380),"Holder must have no footprint without resizing the real widget");
+  require(rack->getModule(aId)->box.size==Vec(RACK_GRID_WIDTH,0) && a->box.size==Vec(90,380),"Hidden holder must be 1 HP without resizing the original module");
   require(!internal->visible && external->visible,"Internal cable must hide; external cable must stay visible");
   require(cableIds()==ids,"Collapse changed cable identities");
   {
@@ -811,7 +923,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   a=host->find(aId);b=host->find(bId);sink=rack->getModule(sinkId);
   require(a && b && sink && host->members.size()==2 && !a->visible && !b->visible,"Saved grouping must restore on patch load");
   require(host->ports.size()==25 && host->parameters.size()==24 && host->parameters[0].id==bId && host->parameters[0].paramId==0,"Reload lost manual port or exposed parameter");
-  require(rack->getModule(aId)->box.size==Vec() && rack->getModule(bId)->box.size==Vec(),"Reload restored unwanted rack footprints");
+  require(rack->getModule(aId)->box.size==Vec(RACK_GRID_WIDTH,0) && rack->getModule(bId)->box.size==Vec(RACK_GRID_WIDTH,0),"Reload must restore the hidden holders at 1 HP");
   require(!rack->getCable(internalId)->visible && rack->getCable(externalId)->visible,"Reload lost cable visibility");
   require(cableIds()==ids,"Reload changed cable identities");
   APP->engine->stepBlock(64);
@@ -828,7 +940,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   blankHover.context=&blankContext;blankHover.pos=Vec(-50,-50);
   view->nativeRack->onHover(blankHover);
   require(blankHover.getTarget()!=rack,"Subview background must never target the live Rack");
-  require(!a->visible && !b->visible && rack->getModule(aId)->box.size==Vec(),"Show must not expand or ungroup members");
+  require(!a->visible && !b->visible && rack->getModule(aId)->box.size==Vec(RACK_GRID_WIDTH,0),"Show must not expand or ungroup members");
   require(view->canvas->box.size.isFinite() && view->scroll->containerBox.size.isFinite(),"Subview canvas and scroll bounds must be finite");
   auto* farFace=static_cast<beekapoo::SubpatchModuleFace*>(view->nativeRack->getModules().back());
   Vec savedSourceSize=farFace->source->box.size;
@@ -993,7 +1105,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   auto* registeredA=rack->getModule(aId);auto* registeredB=rack->getModule(bId);
   require(registeredA->visible && registeredB->visible && a->visible && b->visible && rack->getCable(internalId)->visible,"Expand failed");
   require(!registeredA->box.intersects(sink->box) && !registeredB->box.intersects(sink->box),"Expansion overlaps a module occupying freed space");
-  require(registeredA->box.pos.y==registeredB->box.pos.y && registeredA->box.getRight()==registeredB->box.pos.x,"Expanded members must form one continuous block");
+  require(registeredB->box.pos-registeredA->box.pos==Vec(180,0),"Expanded members must preserve their original spacing and avoid creating an expander connection");
   require(rack->isSelected(registeredA) && rack->isSelected(registeredB),"Expanded members must remain selected");
   rack->deselectAll();rack->select(rack->getModule(guardId),true);Vec outsidePosition=rack->getModule(guardId)->box.pos;
   host->addSelection();require(host->expanded && host->members.size()==3,"Add selected outside module failed");
@@ -1095,7 +1207,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   APP->scene->widget::Widget::step();
   APP->scene->widget::Widget::step();
   require(!browserTip,"Replacing the browser view must also retire its tooltip");
-  editView=dynamic_cast<beekapoo::SubpatchView*>(editHost->subview.get());require(editView && editHost->members.size()==3 && rack->getModule(browserId)->box.size==Vec(),"Browser-created module must be absorbed and hidden in the main Rack");editView->step();
+  editView=dynamic_cast<beekapoo::SubpatchView*>(editHost->subview.get());require(editView && editHost->members.size()==3 && rack->getModule(browserId)->box.size==Vec(RACK_GRID_WIDTH,0),"Browser-created module must be absorbed and hidden in the main Rack");editView->step();
   require(editView->nativeRack->getModules().size()==3,"Browser-created module must appear in Subpatch workspace");
   editView->selected={editAId,browserId};editView->queueRemoval(editAId);editView->step();
   require(editHost->members.size()==1 && !editHost->expanded && rack->getModule(editAId)->visible && rack->getModule(browserId)->visible && !rack->getModule(editBId)->visible,"Removing selection must return both modules to main Rack and keep remaining module abstracted");
@@ -1220,7 +1332,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   exposeClick.pos=exposeParam->getAbsoluteOffset(exposeParam->box.size*.5f)-session->box.pos;
   session->onButton(exposeClick);require(realHost->exposed(exposeParam),"Expose must toggle the actual source control in Rack");
   session->finish(true);
-  require(!realHost->expanded && !realHost->editSession && realHost->members.size()==3 && rack->getModule(joinedId)->box.size==Vec(),"Done must collapse all members including newly added modules");
+  require(!realHost->expanded && !realHost->editSession && realHost->members.size()==3 && rack->getModule(joinedId)->box.size==Vec(RACK_GRID_WIDTH,0),"Done must collapse all members including newly added modules");
   require(APP->scene->rackScroll->getGridOffset()==savedOffset && APP->scene->rackScroll->getZoom()==savedZoom,"Done must restore the previous viewport");
   require(cableIds()==realCableIds,"Done must preserve original cables");
   // Cables patched through the compact front stay on that front.
@@ -1451,7 +1563,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   tinyParent->removeChild(group);group->box.pos=Vec();capture(group,output+"/21-panel-patching.png",scale,false);group->box.pos=tinyPosition;tinyParent->addChild(group);
   APP->event->setDraggedWidget(nullptr,GLFW_MOUSE_BUTTON_LEFT);
   group->requestedWidth=540;group->layoutControls();
-  require(group->managementButtons[0]->icon==3 && group->managementButtons[1]->icon==7 && group->editShowsText==(group->box.size.x>=210),"Header management controls must retain icons and add text when there is room");
+  require(group->managementButtons[0]->icon==3 && group->managementButtons[1]->icon==12 && group->editShowsText==(group->box.size.x>=210),"Header management controls must retain icons and add text when there is room");
   {
     auto* parent=group->parent;auto position=group->box.pos;parent->removeChild(group);group->box.pos=Vec();
     capture(group,output+"/25-edit-eject-panel.png",scale,false);
@@ -1752,14 +1864,6 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   reviewHost->togglePort(reviewA->getInput(4));
   APP->history->undo();require(!reviewHost->exposed(reviewA->getInput(4)),"Undo exposing jack failed");
   APP->history->redo();require(reviewHost->exposed(reviewA->getInput(4)),"Redo exposing jack failed");
-  reviewHost->exposeParameterAction(reviewA->module->id,3);APP->history->undo();
-  require(!reviewHost->exposed(reviewA->getParam(3)),"Context-menu exposure must also support undo");
-  reviewHost->exposeParameterAction(reviewA->module->id,8);
-  bool hiddenParameterMapped=false;for(auto& param:reviewHost->parameters)hiddenParameterMapped|=param.id==reviewA->module->id && param.paramId==8;
-  require(hiddenParameterMapped,"Context-menu exposure must support parameters without their own source widget");
-  APP->history->undo();
-  reviewHost->exposePortAction(reviewA->module->id,7,true);APP->history->undo();
-  require(!reviewHost->exposed(reviewA->getInput(7)),"Context-menu port exposure must also support undo");
   rack->deselectAll();rack->select(reviewHost,true);
   {
     ui::Menu unrelated;
@@ -1969,7 +2073,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   joint->layoutToolbar(520);
   require(joint->toolbarHeight>52,"Larger edit controls must wrap in narrow windows");
   joint->layoutToolbar(APP->scene->rackScroll->box.size.x);
-  require(jointHost->managementButtons.size()==3 && jointHost->managementButtons[1]->text=="Eject","Panel must have Edit, Eject and Save management buttons");
+  require(jointHost->managementButtons.size()==2 && jointHost->managementButtons[1]->text=="Save","Panel only has Edit and Save management buttons");
   joint->toggleNewModulesInside();require(!jointHost->captureNewModules,"New module destination toggle must select Outside");
   auto* stayOutside=add(gainModel,Vec(1200,4*RACK_GRID_HEIGHT));joint->step();
   require(!jointHost->contains(stayOutside->module),"Modules added in Outside mode must remain in the main patch");
@@ -2043,10 +2147,16 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   }
   size_t beforeEject=APP->engine->getModuleIds().size();
   WeakPtr<beekapoo::Beekapoo> ejected=jointHost;
-  widget::EventContext ejectContext;widget::Widget::ButtonEvent ejectClick;
-  ejectClick.context=&ejectContext;ejectClick.action=GLFW_PRESS;ejectClick.button=GLFW_MOUSE_BUTTON_LEFT;
-  jointHost->managementButtons[1]->onButton(ejectClick);
-  require(!ejected && !rack->getModule(jointHostId) && APP->engine->getModuleIds().size()==beforeEject-1,"Eject button must delete only Beekapoo without a dangling button event");
+  ui::Menu ejectMenu;
+  jointHost->appendContextMenu(&ejectMenu);
+  ui::MenuItem* ejectItem = nullptr;
+  for (auto* child : ejectMenu.children)
+    if (auto* item = dynamic_cast<ui::MenuItem*>(child))
+      if (item->text == "Eject Subpatch") ejectItem = item;
+  require(ejectItem, "The context menu offers Eject Subpatch");
+  widget::Widget::ActionEvent ejectEvent;
+  ejectItem->onAction(ejectEvent);
+  require(!ejected && !rack->getModule(jointHostId) && APP->engine->getModuleIds().size()==beforeEject-1,"Eject command must delete only Beekapoo");
   require(jointA->visible && jointB->visible && jointC->visible && cableIds()==jointCables,"Eject must release all modules and preserve their wiring");
   for(int repeat=0;repeat<2;++repeat){
     APP->history->undo();jointHost=dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(jointHostId));jointHost->step();
@@ -2059,7 +2169,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   jointHost->ejectAction();APP->history->undo();jointHost=dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(jointHostId));jointHost->step();
   require(jointHost && jointHost->members.size()==3 && !jointHost->expanded && cableIds()==jointCables,"Collapsed Eject Undo must restore the collapsed group");
   rack->clear();
-  std::puts("Unified Edit, Inside/Outside adoption, Near/Far placement, saved layout, Eject button and atomic Undo/Redo passed");
+  std::puts("Unified Edit, Inside/Outside adoption, Near/Far placement, saved layout, Eject and atomic Undo/Redo passed");
 
   for(int variant=0;variant<6;++variant) {
     auto* first=add(gainModel,Vec(0,0));auto* second=add(gainModel,Vec(90,variant==5?RACK_GRID_HEIGHT:0));

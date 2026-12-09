@@ -14,7 +14,7 @@ void Beekapoo::updateSectionAddButtons(Vec mouse) {
     return grouped && (kind == 0 || groupPortsByModule);
   };
   int active = -1;
-  if (!resizing && !onHandle && !frontLockMode) {
+  if (!resizing && !onHandle && !frontLockMode && !exposureLocked()) {
     if (hoveredSection >= 0) {
       auto* first = sectionRemoveButtons[hoveredSection];
       auto* last = sectionAddButtons[hoveredSection];
@@ -197,6 +197,77 @@ bool Beekapoo::sectionPortProtected(const Port& p) {
   }
   return false;
 }
+bool Beekapoo::canClearExposure(const Port& p) {
+  for (auto* wire : homeRack->getCompleteCables()) {
+    auto* cable = wire->cable;
+    if (inputBridge(cable)) continue;
+    if (p.input) {
+      if ((p.route >= 0 && cable->inputModule == module &&
+           cable->inputId == Module::inputBase + p.route) ||
+          p.targets(cable->inputModule->id, cable->inputId))
+        return false;
+    } else if (cable->outputModule->id == p.id && cable->outputId == p.portId)
+      return false;
+  }
+  return true;
+}
+void Beekapoo::appendClearExposureMenu(ui::Menu* menu) {
+  WeakPtr<Beekapoo> live = this;
+  menu->addChild(
+      createSubmenuItem("Clear exposed...", "", [live](ui::Menu* sub) {
+        if (!live) return;
+        bool hasParams = !live->parameters.empty();
+        bool hasInputs = false, hasOutputs = false;
+        for (const auto& p : live->ports)
+          if (live->canClearExposure(p))
+            (p.input ? hasInputs : hasOutputs) = true;
+        const char* labels[] = {"Params", "Inputs", "Outputs", "Everything"};
+        const bool available[] = {hasParams, hasInputs, hasOutputs,
+                                  hasParams || hasInputs || hasOutputs};
+        for (int kind = 0; kind < 4; ++kind)
+          sub->addChild(createMenuItem(
+              labels[kind], "",
+              [live, kind] {
+                if (live) live->clearExposure(kind);
+              },
+              !available[kind]));
+      }));
+}
+void Beekapoo::clearExposure(int kind) {
+  if (!module) return;
+  ScopedSubviewRack scope(homeRack);
+  auto* action = beginAction("clear exposed controls");
+  bool changed = false;
+  if ((kind == 0 || kind == 3) && !parameters.empty()) {
+    releaseButtonKeys();
+    for (const auto& p : parameters) {
+      controls->removeChild(p.knob);
+      delete p.knob;
+    }
+    parameters.clear();
+    changed = true;
+  }
+  for (auto it = ports.begin(); it != ports.end();) {
+    if ((kind != 3 && kind != (it->input ? 1 : 2)) || !canClearExposure(*it)) {
+      ++it;
+      continue;
+    }
+    if (auto* source = originalPort(*it))
+      source->box.pos = it->originalPosition;
+    detachInput(*it);
+    controls->removeChild(it->face);
+    delete it->face;
+    it = ports.erase(it);
+    changed = true;
+  }
+  if (!changed) {
+    delete action;
+    return;
+  }
+  layoutControls();
+  saveGroup();
+  finishAction(action);
+}
 bool Beekapoo::rerollExposedControls(int kind, int64_t memberId) {
   return changeExposedControls(kind, true, nullptr, memberId);
 }
@@ -253,11 +324,9 @@ bool Beekapoo::foldSelfPatchedInput(history::ComplexAction* parent,
   // Reuse shared-input fan-out; detachInput reconnects the first destination.
   released.position = parkingPosition();
   for (auto* w : released.install(this, batch, false)) {
-    Vec pos = members.front().position;
-    for (const auto& member : members)
-      if (auto* child = find(member.id))
-        if (member.position.x + child->box.size.x > pos.x)
-          pos = member.position + Vec(child->box.size.x, 0);
+    Vec pos = nextMemberPosition(members.size());
+    if (expanded)
+      while (!homeRack->requestModulePos(w, pos)) pos.y += RACK_GRID_HEIGHT;
     members.push_back({w->module->id, pos, w, nullptr});
   }
   originalPort(p)->box.pos = p.originalPosition;
@@ -270,7 +339,6 @@ bool Beekapoo::foldSelfPatchedInput(history::ComplexAction* parent,
     routedCableIds.erase(id);
     internalCableIds.insert(id);
   }
-  if (!released.routes.empty()) compactMembers();
   if (!expanded) pack();
   layoutControls();
   mutation.finish();
@@ -385,6 +453,7 @@ void Beekapoo::compactSubpatch() {
 
 void Beekapoo::sectionControlAction(int kind, int operation) {
   auto act = [this, operation](int targetKind, int64_t memberId) {
+    if (exposureLocked()) return;
     if (operation == 0)
       addExposedControl(targetKind, memberId);
     else if (operation == 1)

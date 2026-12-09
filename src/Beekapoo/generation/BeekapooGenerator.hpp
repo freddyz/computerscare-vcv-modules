@@ -280,7 +280,9 @@ void Beekapoo::generateOnBrowserAdd() {
   auto* m = getModule<Module>();
   if (!m || !m->freshDefault || homeRack->getModule(m->id) != this) return;
   m->freshDefault = false;
-  if (!members.empty() || expanded || m->restorePending) return;
+  if (preferences().startEmpty || !members.empty() || expanded ||
+      m->restorePending)
+    return;
   // Only the browser's native add action, never a null-module thumbnail,
   // direct fixture construction, patch restore, selection grouping or paste.
   auto* history = APP->history;

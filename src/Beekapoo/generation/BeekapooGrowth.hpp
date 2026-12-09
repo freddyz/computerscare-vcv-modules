@@ -154,15 +154,11 @@ bool Beekapoo::growPatch(history::ComplexAction* parent) {
     addedWidget = w;
     w->box.pos = parkingPosition();
     homeRack->addModule(w);
-    Vec pos(-INFINITY, 0);
-    for (const auto& member : members)
-      if (auto* other = find(member.id)) {
-        float right = member.position.x + other->box.size.x;
-        if (right > pos.x) pos = Vec(right, member.position.y);
-      }
+    Vec pos = nextMemberPosition(members.size());
     if (expanded) {
-      homeRack->setModulePosNearest(w, pos);
-      pos = w->box.pos;
+      // Grow can search vertically without putting the new widget next to
+      // existing modules in a row selected by Rack's nearest-position search.
+      while (!homeRack->requestModulePos(w, pos)) pos.y += RACK_GRID_HEIGHT;
     }
     auto* add = new history::ModuleAdd;
     add->setModule(w);
@@ -188,7 +184,6 @@ bool Beekapoo::growPatch(history::ComplexAction* parent) {
       wire(w->getOutput(addition.output.port), to.module->getInput(to.input));
     }
   }
-  if (!editSession) compactMembers();
   if (!expanded) pack();
   layoutControls();
   if (editSession && addedWidget) {

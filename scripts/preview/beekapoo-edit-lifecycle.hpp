@@ -34,7 +34,7 @@ void testBeekEditLifecycle(Add add, Require require) {
       for (const auto& m : owner->members) {
         require(m.holder && m.holder->parent == rack->getModuleContainer() &&
                     rack->getModule(m.id) == m.holder.get() && !m.holder->visible &&
-                    m.holder->box.size == Vec() && !m.widget->visible,
+                    m.holder->box.size == Vec(RACK_GRID_WIDTH, 0) && !m.widget->visible,
                 "Every retained member must remain packed after removal and movement");
         require(!rack->isSelected(m.holder.get()) && !rack->isSelected(m.widget.get()),
                 "No hidden member may remain selected");

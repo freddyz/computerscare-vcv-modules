@@ -71,9 +71,7 @@ inline bool canCreateSelectedGroup() {
   auto selected = rack->getSelected();
   if (selected.size() < 2) return false;
   for (auto* w : selected) {
-    if (!w->module || !w->visible || w->module->leftExpander.producerMessage ||
-        w->module->rightExpander.producerMessage)
-      return false;
+    if (!w->module || !w->visible) return false;
     for (auto* other : rack->getModules())
       if (auto* group = dynamic_cast<Beekapoo*>(other))
         if (group->contains(w->module) && !selected.count(group)) return false;
@@ -185,7 +183,6 @@ void Beekapoo::mergeSelection() {
   auto* change = beginAction("restore merged controls");
   controls.apply(this);
   syncInputCables(expanded);
-  compactMembers();
   layoutControls();
   mutation.finish();
   step();

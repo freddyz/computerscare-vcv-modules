@@ -8,6 +8,7 @@ print '' > "$local_root/sdk/plugin.mk"
 print '#!/bin/zsh\nprint "launched:$VCVMON_CONTROL" >> "$VCVMON_TEST_LOG"' > "$local_root/Rack.app/Contents/MacOS/Rack"
 chmod +x "$local_root/Rack.app/Contents/MacOS/Rack"
 cp "$local_root/Rack.app/Contents/MacOS/Rack" "$local_root/dev/Rack"
+print 'print -u2 "development Rack message"' >> "$local_root/dev/Rack"
 export VCVMON_TEST_LOG="$local_root/log"
 VCVMON_REPO="$local_root/repo"
 VCVMON_RACK="$local_root/dev"
@@ -64,8 +65,12 @@ vcvmon dev > "$local_root/dev-log" 2>&1
 sleep .1
 [[ $(cat "$local_root/make-log") == "$expected" ]]
 [[ $(cat "$local_root/log") == *"launched:$VCVMON_PAUSE"* ]]
+[[ $(<"$local_root/dev-log") == *'development Rack message'* ]]
+[[ $(<"$VCVMON_RACK/vcvmon.log") == *'development Rack message'* ]]
 if vcvmon invalid > /dev/null 2>&1; then exit 1;fi
 vcvmon > "$local_root/default-log" 2>&1
+[[ $(rg -c '^--- Rack development launch ' "$VCVMON_RACK/vcvmon.log") == 2 ]]
+[[ $(rg -c '^development Rack message$' "$VCVMON_RACK/vcvmon.log") == 2 ]]
 if vcvmon dev extra > /dev/null 2>&1; then exit 1;fi
 # Exercise Rack toolbar commands and external pause-file resume with fake
 # source changes. No real Rack, build or plugin installation is involved.
@@ -104,6 +109,7 @@ read () {
   esac
   return 1
 }
+VCVMON_DEV_LOG="$local_root/override log.txt"
 vcvmon dev > "$local_root/commands-log" 2>&1
 [[ $test_step == 12 ]]
 [[ $(<"$VCVMON_PAUSE.status") == stopped* ]]
@@ -111,4 +117,5 @@ vcvmon dev > "$local_root/commands-log" 2>&1
 [[ $(<"$local_root/log") == *"launched:$VCVMON_PAUSE"* ]]
 [[ $(rg -c "^$VCVMON_RACK all$" "$local_root/make-log") == 6 ]]
 [[ $(rg -c 'plugins/ASource' "$local_root/make-log") == 7 ]]
+[[ $(rg -c '^development Rack message$' "$VCVMON_DEV_LOG") == 6 ]]
 print 'vcvmon source/binary plugins, modes, toolbar commands, external resume, retry, and cleanup tests passed'
