@@ -40,6 +40,19 @@ inline int moduleCount(unsigned value) {
 class Planner {
   std::mt19937 random;
   int pick(int n) { return int(random() % unsigned(n)); }
+  int weighted(const std::vector<double>& weights) {
+    double total = 0;
+    for (double w : weights) total += w;
+    if (total <= 0) return -1;
+    double draw = (double(random()) / 4294967296.) * total;
+    for (size_t i = 0; i < weights.size(); ++i) {
+      draw -= weights[i];
+      if (weights[i] > 0 && draw < 0) return int(i);
+    }
+    for (int i = int(weights.size()) - 1; i >= 0; --i)
+      if (weights[i] > 0) return i;
+    return -1;
+  }
   template <class T>
   void shuffle(std::vector<T>& v) {
     for (int i = int(v.size()) - 1; i > 0; --i) std::swap(v[i], v[pick(i + 1)]);
@@ -61,11 +74,13 @@ class Planner {
           return false;
         });
   }
-  int chooseOutput(const Spec& spec, int needsInput = -1) {
+  int chooseOutput(const Spec& spec, int needsInput = -1,
+                   bool modulation = false) {
     int priority = -1;
     std::vector<int> choices;
     for (int i = 0; i < int(spec.outputs.size()); ++i) {
       const auto& out = spec.outputs[i];
+      if (modulation && out.modulationWeight == 0) continue;
       if (needsInput >= 0 && !out.requirements.empty() != bool(needsInput))
         continue;
       if (out.priority > priority) {
@@ -87,7 +102,96 @@ class Planner {
         break;
       }
     }
-    return choices.empty() ? -1 : choices[pick(int(choices.size()))];
+    std::vector<double> weights;
+    for (int i : choices)
+      weights.push_back(modulation ? spec.outputs[i].modulationWeight : 1.);
+    int chosen = weighted(weights);
+    return chosen < 0 ? -1 : choices[chosen];
+  }
+  std::set<int> upstream(const Plan& p, int node) const {
+    std::set<int> found{node};
+    for (size_t pass = 0; pass < p.modules.size(); ++pass) {
+      auto size = found.size();
+      for (const auto& c : p.cables)
+        if (found.count(c.to.node)) found.insert(c.from.node);
+      if (found.size() == size) break;
+    }
+    return found;
+  }
+  std::vector<Endpoint> readyOutputs(const Plan& p,
+                                     bool preferred = false) const {
+    std::vector<Endpoint> result;
+    for (int node = 0; node < int(p.modules.size()); ++node)
+      for (const auto& out : specs[p.modules[node]].outputs) {
+        bool ready = true;
+        for (const auto& group : out.requirements) {
+          bool connected = false;
+          for (const auto& c : p.cables)
+            if (c.to.node == node &&
+                std::find(group.anyOf.begin(), group.anyOf.end(), c.to.port) !=
+                    group.anyOf.end())
+              connected = true;
+          ready &= connected;
+        }
+        if (ready) result.push_back({node, out.port});
+      }
+    if (preferred) {
+      std::map<int, int> priorities;
+      for (auto e : result)
+        priorities[e.node] =
+            std::max(priorities[e.node], outputRule(p, e).priority);
+      result.erase(std::remove_if(result.begin(), result.end(),
+                                  [&](Endpoint e) {
+                                    return outputRule(p, e).priority <
+                                           priorities[e.node];
+                                  }),
+                   result.end());
+    }
+    return result;
+  }
+  const Output& outputRule(const Plan& p, Endpoint e) const {
+    const auto& outputs = specs[p.modules[e.node]].outputs;
+    return *std::find_if(outputs.begin(), outputs.end(),
+                         [&](const Output& out) { return out.port == e.port; });
+  }
+  // Add return cables to useful, unoccupied controls. A return must close an
+  // existing path; it must not consume jacks promised by an exact panel size.
+  void addFeedback(Plan& p, std::set<std::pair<int, int>>& occupied,
+                   int reserve) {
+    int remaining = pick(100) < 75 ? 1 + (pick(100) < 35) : 0;
+    while (remaining-- > 0) {
+      std::vector<Endpoint> targets;
+      std::vector<double> weights;
+      std::vector<std::vector<Endpoint>> returns;
+      auto outputs = readyOutputs(p, true);
+      int freeInputs = 0;
+      for (int node = 0; node < int(p.modules.size()); ++node)
+        for (const auto& in : specs[p.modules[node]].modulationInputs) {
+          if (occupied.count({node, in.id}) || !useful(p, node, in)) continue;
+          ++freeInputs;
+          if (!in.feedbackWeight) continue;
+          std::vector<Endpoint> sources;
+          for (auto out : outputs)
+            if (out.node != node && outputRule(p, out).modulationWeight > 0 &&
+                upstream(p, out.node).count(node))
+              sources.push_back(out);
+          if (sources.empty()) continue;
+          targets.push_back({node, in.id});
+          weights.push_back(in.feedbackWeight);
+          returns.push_back(std::move(sources));
+        }
+      if (freeInputs <= reserve) break;
+      int target = weighted(weights);
+      if (target < 0) break;
+      const auto& choices = returns[target];
+      std::vector<double> sourceWeights;
+      for (auto e : choices)
+        sourceWeights.push_back(outputRule(p, e).modulationWeight);
+      auto from = choices[weighted(sourceWeights)];
+      auto to = targets[target];
+      p.cables.push_back({from, to});
+      occupied.insert({to.node, to.port});
+    }
   }
 
  public:
@@ -226,7 +330,8 @@ class Planner {
     // Draw once per new patch, independently of graph construction retries.
     int requestedInputs = exact ? exact->inputs : 1 + pick(3);
     int requestedOutputs = exact ? exact->outputs : 1 + pick(3);
-    std::vector<int> sources, processors, starters;
+    std::vector<int> sources, processors, starters, modulators;
+    std::vector<double> processorWeights, modulatorWeights;
     for (int i = 0; i < int(specs.size()); ++i) {
       bool free = false, required = false;
       for (const auto& out : specs[i].outputs) {
@@ -234,7 +339,17 @@ class Planner {
         required |= !out.requirements.empty();
       }
       if (free) sources.push_back(i);
-      if (required) processors.push_back(i);
+      double modulation = 0;
+      for (const auto& out : specs[i].outputs)
+        modulation = std::max(modulation, double(out.modulationWeight));
+      if (required) {
+        processors.push_back(i);
+        processorWeights.push_back(1. / std::max(1., modulation));
+      }
+      if (modulation > 0) {
+        modulators.push_back(i);
+        modulatorWeights.push_back(modulation);
+      }
       if (free || required) starters.push_back(i);
     }
     if (starters.empty()) return {};
@@ -249,12 +364,11 @@ class Planner {
         p.cables.push_back({a, b});
         return true;
       };
-      p.modules.push_back(starters[pick(int(starters.size()))]);
-      auto chooseOutput = [&](int node) {
-        const auto& spec = specs[p.modules[node]];
-        int index = this->chooseOutput(spec, false);
-        return Endpoint{node, index < 0 ? -1 : spec.outputs[index].port};
-      };
+      // Usually seed the network with an independent source, but keep
+      // processor-only loops possible, including in processor-only sets.
+      const auto& starting =
+          !sources.empty() && pick(100) < 80 ? sources : starters;
+      p.modules.push_back(starting[pick(int(starting.size()))]);
       const auto& first = specs[p.modules.front()];
       int firstOutput = this->chooseOutput(first);
       if (firstOutput < 0) continue;
@@ -278,17 +392,31 @@ class Planner {
         }
         // Extra generators modulate a live path. Otherwise extend that path
         // through a processor. No node is added as unused decoration.
-        bool modulator = !sources.empty() && !targets.empty() &&
+        bool modulator = !modulators.empty() && !targets.empty() &&
                          (processors.empty() || (i > 1 && pick(100) < 45));
         if (!modulator && processors.empty()) break;
         if (modulator) {
-          auto choices = sources;
-          int type = choices[pick(int(choices.size()))];
+          int type = modulators[weighted(modulatorWeights)];
+          int index = this->chooseOutput(specs[type], -1, true);
+          if (index < 0) break;
+          const auto& chosen = specs[type].outputs[index];
+          std::vector<int> needed;
+          if (!requiredInputs(
+                  specs[type], chosen, [this](int n) { return pick(n); },
+                  needed))
+            break;
+          auto drivers = readyOutputs(p, true);
+          std::vector<double> weights;
+          for (auto e : drivers)
+            weights.push_back(outputRule(p, e).modulationWeight);
+          if (!needed.empty() && std::none_of(weights.begin(), weights.end(),
+                                              [](double w) { return w > 0; }))
+            break;
           p.modules.push_back(type);
-          Endpoint output = chooseOutput(i);
-          wire(output, targets[pick(int(targets.size()))]);
+          for (int input : needed) wire(drivers[weighted(weights)], {i, input});
+          wire({i, chosen.port}, targets[pick(int(targets.size()))]);
         } else {
-          int type = processors[pick(int(processors.size()))];
+          int type = processors[weighted(processorWeights)];
           p.modules.push_back(type);
           int outputIndex = this->chooseOutput(specs[type], true);
           if (outputIndex < 0) break;
@@ -307,26 +435,48 @@ class Planner {
       // A processor can start the graph too. Close its reserved prerequisites
       // from the end of the chain before testing output/control eligibility.
       for (int input : feedbackInputs) wire(main, {0, input});
-      if (requestedOutputs > 1) {
-        std::vector<Endpoint> additional;
-        for (int i = 0; i < count; ++i)
-          for (const auto& out : specs[p.modules[i]].outputs) {
-            Endpoint e{i, out.port};
-            if (e == main) continue;
-            bool ready = true;
-            for (const auto& req : out.requirements) {
-              bool connected = false;
-              for (int input : req.anyOf)
-                connected |= occupied.count({i, input});
-              ready &= connected;
-            }
-            if (ready) additional.push_back(e);
-          }
-        shuffle(additional);
-        if (int(additional.size()) < requestedOutputs - 1) continue;
-        p.outputs.insert(p.outputs.end(), additional.begin(),
-                         additional.begin() + requestedOutputs - 1);
+      addFeedback(p, occupied, exact ? requestedInputs : 0);
+      // Keep a primary output that represents the whole network. Additional
+      // outputs favor interaction too, instead of giving a module more lottery
+      // tickets merely because it has many raw output jacks.
+      auto candidates = readyOutputs(p);
+      std::vector<double> outputWeights;
+      for (auto e : candidates) {
+        const auto& out = outputRule(p, e);
+        double reach = double(upstream(p, e.node).size());
+        int eligible = 0;
+        for (const auto& other : specs[p.modules[e.node]].outputs)
+          eligible += other.exposeWeight > 0;
+        outputWeights.push_back(double(out.exposeWeight) * (1 + out.priority) *
+                                reach * reach / std::max(1, eligible));
       }
+      auto primaryWeights = outputWeights;
+      std::map<int, int> primaryPriorities;
+      for (auto e : candidates)
+        if (upstream(p, e.node).size() == p.modules.size() &&
+            outputRule(p, e).exposeWeight > 0)
+          primaryPriorities[e.node] =
+              std::max(primaryPriorities[e.node], outputRule(p, e).priority);
+      for (size_t i = 0; i < candidates.size(); ++i)
+        if (upstream(p, candidates[i].node).size() != p.modules.size() ||
+            outputRule(p, candidates[i]).priority <
+                primaryPriorities[candidates[i].node])
+          primaryWeights[i] = 0;
+      int primary = weighted(primaryWeights);
+      // An intentionally output-free panel does not need an exposable output.
+      if (primary < 0 && requestedOutputs > 0) continue;
+      p.outputs.clear();
+      if (primary >= 0) {
+        p.outputs.push_back(candidates[primary]);
+        outputWeights[primary] = 0;
+      }
+      while (int(p.outputs.size()) < requestedOutputs) {
+        int next = weighted(outputWeights);
+        if (next < 0) break;
+        p.outputs.push_back(candidates[next]);
+        outputWeights[next] = 0;
+      }
+      if (int(p.outputs.size()) < requestedOutputs) continue;
       if (exact && exact->outputs == 0) p.outputs.clear();
       for (int i = 0; i < count; ++i) {
         for (const auto& in : specs[p.modules[i]].modulationInputs)
@@ -364,6 +514,10 @@ class Planner {
       p.parameters.resize(paramCount - required.size());
       p.parameters.insert(p.parameters.end(), required.begin(), required.end());
       orderChannels(p);
+      if (std::any_of(p.outputs.begin(), p.outputs.end(), [&](Endpoint e) {
+            return outputRule(p, e).exposeWeight == 0;
+          }))
+        continue;
       if (!validate(p).empty()) continue;
       diversifyInputSources(p);
       // A deliberately output-free panel still gets a connected inner patch.

@@ -1,7 +1,80 @@
 #pragma once
 template<class Require> void checkBeekCablePresentation(Require require);
 template<class Add,class Require>
+void testBeekTouchedParameter(Add add,Require require) {
+  auto* rack=APP->scene->rack;
+  rack->clear();APP->history->clear();
+  auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,RACK_OFFSET));
+  beekapoo_patch::ExposureCounts counts{1,1,4};
+  auto* root=beekapoo::generated::plan(6,&counts);
+  require(root&&owner->importContents(root),"Touched-parameter fixture must generate");json_decref(root);
+  auto* outside=add(plugin::getModel("Fundamental","VCO"),RACK_OFFSET+Vec(1800,0));
+  auto outsideParams=outside->getParams();
+  require(!outsideParams.empty(),"Outside fixture must have a native parameter widget");
+  auto touch=[&](app::ParamWidget* param) {
+    require(param,"Touched parameter must exist");
+    widget::EventContext context;widget::Widget::ButtonEvent e;
+    e.context=&context;e.action=GLFW_PRESS;e.button=GLFW_MOUSE_BUTTON_LEFT;e.mods=0;
+    param->app::ParamWidget::onButton(e);
+    require(rack->touchedParam==param,"Native click must record the touched widget");
+  };
+  auto exposed=[&] { return owner->parameters.front().knob; };
+  auto inner=[&]() -> app::ParamWidget* {
+    // Exposed parameters can include quantities with no native panel widget.
+    for(const auto& member:owner->members) {
+      auto params=owner->find(member.id)->getParams();
+      if(!params.empty())return params.front();
+    }
+    return nullptr;
+  };
+  // Removing only an exposed control must release Rack's pointer immediately,
+  // before any wrapper or unrelated module is removed later in the event.
+  auto removed=owner->parameters.front();touch(exposed());
+  owner->toggleParameter(exposed());
+  require(!rack->touchedParam,"Removing a touched exposed parameter must clear Rack's pointer");
+  owner->exposeParameter(removed.id,removed.paramId);
+  auto* original=inner();
+  touch(original);owner->editSubpatch();
+  require(rack->touchedParam==original,"Unwrapping a surviving module must retain its touched parameter");
+  static_cast<beekapoo::RackEditSession*>(owner->editSession.get())->finish(true);
+  require(rack->touchedParam==original,"Packing a surviving module must retain its touched parameter");
+  for(bool editing:{false,true}) {
+    if(editing)owner->editSubpatch();
+    for(int i=0;i<36;++i) {
+      auto* selected=i%3==0?exposed():i%3==1?inner():outsideParams.front();
+      touch(selected);
+      auto position=owner->box.pos;
+      auto* scroll=APP->scene->rackScroll;
+      auto offset=scroll->getGridOffset();auto zoom=scroll->getZoom();
+      require(owner->regeneratePatch(),"Repeated regeneration after touching parameters must succeed");
+      require(rack->touchedParam==(i%3==2?selected:nullptr),"Regeneration must clear deleted targets and preserve unrelated ones");
+      require(bool(owner->editSession)==editing&&owner->box.pos==position&&
+                  scroll->getGridOffset()==offset&&scroll->getZoom()==zoom,
+              "Regeneration must retain edit state, panel position and camera");
+      owner->step();
+      if(i%6==0) {
+        touch(exposed());APP->history->undo();owner->step();
+        require(!rack->touchedParam,"Undo must release the replaced exposed widget");
+        touch(exposed());APP->history->redo();owner->step();
+        require(!rack->touchedParam,"Redo must release the replaced exposed widget");
+      }
+    }
+  }
+  rack->clear();APP->history->clear();
+  // Scene teardown can delete the rack before the browser's preview controls.
+  auto* temporary=new app::RackWidget;
+  APP->scene->rack=temporary;
+  auto* preview=new beekapoo::MappedParam<beekapoo::ParametricKnob>;
+  APP->scene->rack=rack;
+  temporary->touchedParam=preview;
+  delete temporary;
+  require(!preview->touchRack,"Preview's rack reference must expire during teardown");
+  delete preview;
+  std::puts("Touched parameters: unexpose, wrapping, 72 normal/Edit regenerations, unrelated targets and Undo/Redo passed");
+}
+template<class Add,class Require>
 void testBeekRegenerate(Add add,Require require) {
+  testBeekTouchedParameter(add,require);
   auto* rack=APP->scene->rack;
   using Counts=beekapoo_patch::ExposureCounts;
   for(Counts wanted:{Counts{0,0,0},{1,1,1},{3,1,4},{5,4,10},{3,0,5}}) {

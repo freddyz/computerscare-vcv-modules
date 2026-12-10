@@ -46,9 +46,13 @@ def validate(data):
             raise ValueError(f'{slug}: preferDifferentSources needs at least two inputs per group')
         for side in ('inputs', 'outputs'):
             for port, rule in module.get(side, {}).items():
-                allowed = {'label', 'requiresInputs'} | ({'requiresOutputs'} if side == 'inputs' else {'exposeParameters'})
+                allowed = {'label', 'requiresInputs'} | ({'requiresOutputs', 'feedbackWeight'} if side == 'inputs' else {'exposeParameters', 'exposeWeight', 'modulationWeight'})
                 if not isinstance(rule, dict) or set(rule) - allowed:
                     raise ValueError(f'{slug}/{side}/{port}: unknown fields')
+                for key in ('feedbackWeight',) if side == 'inputs' else ('exposeWeight', 'modulationWeight'):
+                    value = rule.get(key, 1)
+                    if type(value) is not int or not 0 <= value <= 1000:
+                        raise ValueError(f'{slug}/{side}/{port}: {key} must be an integer from 0 to 1000')
                 if 'label' in rule and not isinstance(rule['label'], str):
                     raise ValueError('Label must be a string')
                 if side=='outputs' and rule.get('exposeParameters'): groups([rule['exposeParameters']],{int(k) for k in module.get('parameters',{})})
@@ -157,9 +161,9 @@ def generate():
                     req=cpp_groups(rule.get('requiresInputs',[]))
                     affected=cpp_groups(rule.get('requiresOutputs',[]))
                     if side=='outputs':
-                        lines.append('      s.outputs.push_back({'+key+', '+req+', '+str(int(int(key) in module.get('preferredOutputs',[])))+', {'+', '.join(map(str,rule.get('exposeParameters',[])))+'}});')
+                        lines.append('      s.outputs.push_back({'+key+', '+req+', '+str(int(int(key) in module.get('preferredOutputs',[])))+', {'+', '.join(map(str,rule.get('exposeParameters',[])))+'}, '+str(rule.get('exposeWeight',1))+', '+str(rule.get('modulationWeight',1))+'});')
                     else:
-                        entry='{'+key+', '+req+', '+affected+'}'
+                        entry='{'+key+', '+req+', '+affected+', '+str(rule.get('feedbackWeight',1))+'}'
                         lines.append('      s.inputRules.push_back('+entry+');')
                         if int(key) not in required: lines.append('      s.modulationInputs.push_back('+entry+');')
             if 'parameters' in module: lines.append('      s.explicitParameters = true;')

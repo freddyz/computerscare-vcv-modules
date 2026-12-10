@@ -77,6 +77,7 @@ inline void renderGeneratedBeekRow(beekapoo::Beekapoo* owner,const std::string& 
 #include "beekapoo-edit-lifecycle.hpp"
 #include "beekapoo-polyphony.hpp"
 #include "beekapoo-regenerate.hpp"
+#include "beekapoo-provenance.hpp"
 #include "beekapoo-exposure-state.hpp"
 #include "beekapoo-saved-exposure.hpp"
 #include "beekapoo-copy-cables.hpp"
@@ -171,6 +172,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   if(std::getenv("BEEKAPOO_COPY_CABLES")){testBeekCopyCables(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_SECTION_CONTROLS")){testBeekSectionControls(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_REGENERATE")){testBeekRegenerate(add,require);return;}
+  if(std::getenv("BEEKAPOO_PROVENANCE")){testBeekGenerationRecord(output,add,require);return;}
   if(std::getenv("BEEKAPOO_POLYPHONY")){renderBeekPolyphony(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_EDIT_LIFECYCLE")){testBeekEditLifecycle(add,require);return;}
   if(std::getenv("BEEKAPOO_CHOMP")){renderBeekChomp(output,scale,add,require);return;}
@@ -190,6 +192,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   testBeekExposureState(output,scale,add,require);
   renderBeekLabels(output,scale,add,require);
   testBeekRegenerate(add,require);
+  testBeekGenerationRecord(output,add,require);
   testBeekEditLifecycle(add,require);
   testBeekPlacement(output,scale,add,require);
   if(std::getenv("BEEKAPOO_RECOVER_PATCH")) return;

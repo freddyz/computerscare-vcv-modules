@@ -22,7 +22,56 @@ struct TestPlanner : beekapoo_patch::Planner {
   explicit TestPlanner(uint32_t seed) : beekapoo_patch::Planner(seed,library()) {}
   TestPlanner(uint32_t seed, const std::vector<Spec>& specs) : beekapoo_patch::Planner(seed,specs) {}
 };
+void testGenerationPreferences() {
+  auto cyclic=[](const Plan& p) {
+    std::vector<std::set<int>> reachable(p.modules.size());
+    for(auto c:p.cables)reachable[c.from.node].insert(c.to.node);
+    for(size_t pass=0;pass<p.modules.size();++pass)
+      for(auto c:p.cables)reachable[c.from.node].insert(reachable[c.to.node].begin(),reachable[c.to.node].end());
+    for(size_t i=0;i<reachable.size();++i)if(reachable[i].count(int(i)))return true;
+    return false;
+  };
+  Spec source{"untyped source", {{0,{}, {},0},{1,{}, {},0}},
+              {{0,{},0,{},0,1},{1,{},0,{},1,1}}, {}, {}, {{0},{1}}};
+  ExposureCounts one{0,1,0};
+  for(unsigned seed=0;seed<100;++seed) {
+    std::vector<Spec> specs{source};auto p=Planner(seed,specs).make(3,&one);
+    assert(p.modules.size()==3&&!cyclic(p));
+    assert(p.outputs.size()==1&&p.outputs[0].port==1);
+  }
+  auto feedback=source;
+  for(auto& in:feedback.modulationInputs)in.feedbackWeight=10;
+  int loops=0;
+  for(unsigned seed=0;seed<100;++seed) {
+    std::vector<Spec> specs{feedback};Planner planner(seed,specs);auto p=planner.make(3,&one);
+    assert(planner.validate(p).empty());loops+=cyclic(p);
+    assert(p.outputs[0].port==1);
+  }
+  assert(loops>40);
+  source.outputs[1].exposeWeight=0;
+  std::vector<Spec> excluded{source};
+  assert(Planner(1,excluded).make(3).modules.empty());
+  // No model names or signal types are needed to insert a dependent modulator.
+  source.outputs[1].exposeWeight=1;
+  Spec dependent{"dependent", {{1,{}, {},0}}, {{0,{{{0}}},0,{},0,20}}, {}, {}, {{0},{1}}};
+  Spec processor{"processor", {{1,{}, {},0}}, {{0,{{{0}}},0,{},5,1}}, {}, {}, {{0},{1}}};
+  std::vector<Spec> specs{source,dependent,processor};int returns=0;
+  for(unsigned seed=0;seed<200;++seed) {
+    Planner planner(seed,specs);auto p=planner.make(5,&one);assert(planner.validate(p).empty());
+    for(auto e:p.outputs)assert(p.modules[e.node]!=1);
+    for(auto c:p.cables)if(p.modules[c.from.node]==1) {
+      bool driven=false;for(auto d:p.cables)driven|=d.to==Endpoint{c.from.node,0};assert(driven);
+      returns+=c.to.port==1;
+    }
+    // Same seed and recipes reproduce the plan.
+    auto again=Planner(seed,specs).make(5,&one);
+    assert(again.modules==p.modules&&again.outputs==p.outputs&&again.cables.size()==p.cables.size());
+    for(size_t i=0;i<p.cables.size();++i)assert(p.cables[i].from==again.cables[i].from&&p.cables[i].to==again.cables[i].to);
+  }
+  assert(returns>40);
+}
 int main() {
+  testGenerationPreferences();
   {
     auto logic=portLibrary().at({"Fundamental","Logic"});
     Spec source{"Source",{},{{0,{}},{1,{}}}};
@@ -498,6 +547,7 @@ int main() {
     assert(p.inputs.size()<=3 && p.outputs.size()>=1 && p.outputs.size()<=3);
     exposedCounts.insert({int(p.inputs.size()),int(p.outputs.size())});
     counts.insert(int(p.modules.size()));
+    for(auto e:p.outputs)for(const auto& out:library()[p.modules[e.node]].outputs)if(out.port==e.port)assert(out.exposeWeight>0);
     for(auto e:p.inputs) destinations.insert(std::string(library()[p.modules[e.node]].slug)+":"+std::to_string(e.port));
     for(auto c:p.cables) {
       if(p.modules[c.from.node]==7) mixerOutputs.insert(c.from.port);

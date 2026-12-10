@@ -24,6 +24,7 @@
 #include "Beekapoo/generation/BeekapooModuleSets.hpp"
 #include "Beekapoo/generation/BeekapooNameJson.hpp"
 #include "Beekapoo/generation/BeekapooPatchPlanner.hpp"
+#include "Beekapoo/generation/BeekapooProvenance.hpp"
 #include "Beekapoo/panel/BeekapooAddCursor.hpp"
 #include "Beekapoo/panel/BeekapooButton.hpp"
 #include "Beekapoo/panel/BeekapooCompactLayout.hpp"
@@ -691,13 +692,17 @@ struct Holder : app::ModuleWidget {
   }
   ~Holder() override {
     // Native Rack removal sees this wrapper, whereas the touched control's
-    // nearest ModuleWidget ancestor is the original nested widget.
-    if (APP && APP->scene) {
+    // nearest ModuleWidget ancestor is the original nested widget. Compare
+    // against live descendants without dereferencing Rack's non-owning pointer.
+    // An unwrapped original is no longer a child and keeps its touch target.
+    if (APP && APP->scene && APP->scene->rack) {
       auto* rack = APP->scene->rack;
-      if (rack->touchedParam &&
-          rack->touchedParam->getAncestorOfType<app::ModuleWidget>() ==
-              original)
-        rack->touchedParam = nullptr;
+      if (rack->touchedParam)
+        for (auto* param : getParams())
+          if (rack->touchedParam == param) {
+            rack->touchedParam = nullptr;
+            break;
+          }
     }
     // Only the original widget owns the engine module.
     module = nullptr;
@@ -1158,13 +1163,16 @@ struct ParamVisual {
 template <class Base>
 struct MappedParam : Base, ParamVisual {
   Vec naturalSize;
+  WeakPtr<app::RackWidget> touchRack;
   float visualScale = 1;
   std::function<void(ui::Menu*)> extendMenu;
   void appendContextMenu(ui::Menu* menu) override {
     Base::appendContextMenu(menu);
     if (extendMenu) extendMenu(menu);
   }
-  MappedParam() : naturalSize(this->box.size) {}
+  MappedParam() : naturalSize(this->box.size) {
+    if (APP && APP->scene) touchRack = APP->scene->rack;
+  }
   // This is another view of an existing parameter, not its defining widget.
   // Rack's Knob/Switch initializers change the source quantity's behavior.
   void initParamQuantity() override {}
@@ -1207,7 +1215,14 @@ struct MappedParam : Base, ParamVisual {
       tip = nullptr;
     }
   }
-  ~MappedParam() override { clearTip(); }
+  ~MappedParam() override {
+    // These controls can disappear while their Beek stays in Rack, so native
+    // removeModule() cannot clear the last-touched parameter on their behalf.
+    // Browser previews may outlive the rack during Scene teardown.
+    if (auto* rack = touchRack.get())
+      if (rack->touchedParam == this) rack->touchedParam = nullptr;
+    clearTip();
+  }
   void onEnter(const widget::Widget::EnterEvent&) override {
     if (!settings::tooltips || tip) return;
     auto* created = new MappingTooltip;
@@ -1783,6 +1798,7 @@ struct Beekapoo : app::ModuleWidget {
         }));
   }
   uint64_t namedTopology = 0;
+  GenerationRecord generation;
   bool namedTopologyReady = false;
   void refreshGeneratedName();
   void resetNameTopology() {
@@ -2385,12 +2401,14 @@ struct Beekapoo : app::ModuleWidget {
   void saveGroup() {
     auto* m = getModule<Module>();
     if (!m) return;
-    if (members.empty() && !editSession) {
+    if (members.empty() && !editSession && generation.version == 0) {
       m->publishSequence(SequenceBank());
       m->saveGroup(nullptr);
       return;
     }
     auto* root = json_object();
+    if (auto* record = generation.toJson())
+      json_object_set_new(root, "generation", record);
     for (auto it = customLabels.begin(); it != customLabels.end();) {
       auto* child = find(it->first.module);
       if (!child || !contains(child->module))
@@ -3602,6 +3620,8 @@ struct Beekapoo : app::ModuleWidget {
     if (!json_is_array(list)) return;
     if (json_array_size(list) == 0) {
       endAbstraction();
+      generation =
+          GenerationRecord::fromJson(json_object_get(root, "generation"));
       if (auto* editing = json_object_get(root, "editing")) {
         if (json_is_object(editing)) {
           expanded = true;
@@ -3613,6 +3633,8 @@ struct Beekapoo : app::ModuleWidget {
     }
     endAbstraction();
     sequence.steps.clear();
+    generation =
+        GenerationRecord::fromJson(json_object_get(root, "generation"));
     customLabels = readCustomLabels(json_object_get(root, "customLabels"));
     arrangeByModule = json_is_true(json_object_get(root, "arrangeByModule"));
     groupPortsByModule = arrangeByModule && json_is_true(json_object_get(
@@ -3846,6 +3868,7 @@ struct Beekapoo : app::ModuleWidget {
     if (!expanded) revealMembers(true, true);
   }
   void endAbstraction() {
+    generation = {};
     closeView();
     if (!APP || !APP->scene) return;
     if (!expanded && !members.empty()) revealMembers(true);

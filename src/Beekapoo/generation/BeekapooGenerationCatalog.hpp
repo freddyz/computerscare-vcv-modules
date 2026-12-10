@@ -3,6 +3,10 @@
 // Adapt installed Rack models to the standalone planner. Detailed rules win;
 // other models use conservative port-name/tag guesses, cached on the UI thread.
 namespace generated {
+inline beekapoo_definitions::Records& definitionRecords() {
+  static beekapoo_definitions::Records records;
+  return records;
+}
 inline bool hasTag(plugin::Model* model, const char* name) {
   int id = tag::findId(name);
   return std::find(model->tagIds.begin(), model->tagIds.end(), id) !=
@@ -33,7 +37,7 @@ inline const beekapoo_definitions::Table& definitions() {
       for (const auto& path : files) {
         if (system::getExtension(path) != ".json") continue;
         try {
-          auto entries = beekapoo_definitions::load(path);
+          auto entries = beekapoo_definitions::load(path, &definitionRecords());
           for (auto& entry : entries)
             result[entry.first] = std::move(entry.second);
         } catch (const std::exception& e) {
