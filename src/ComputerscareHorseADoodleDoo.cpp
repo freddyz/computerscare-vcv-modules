@@ -370,6 +370,10 @@ struct ComputerscareHorseADoodleDoo : ComputerscareMenuParamModule {
 
   ComputerscareHorseADoodleDoo() {
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
+    // Preserve unused IDs so saved parameter mappings keep their indices.
+    for (int id : {WEIRDNESS_KNOB, WEIRDNESS_TRIM}) {
+      configParam(id, 0.f, 0.f, 0.f, "Unused")->randomizeEnabled = false;
+    }
 
     configParam<HorsePatternParamQ>(PATTERN_KNOB, 0.f, 10.f, 0.f, "Pattern");
     configParam(STEPS_KNOB, 2.f, 64.f, 8.f, "Number of Steps");

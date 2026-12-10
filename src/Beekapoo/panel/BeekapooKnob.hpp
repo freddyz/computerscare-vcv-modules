@@ -148,17 +148,33 @@ struct ParametricKnob : app::Knob {
   int channelNumber = 0;
   bool numberedLabel = false;
   bool groupedNumber = false;
-  void setGroupedNumber(bool next) {
-    if (groupedNumber == next) return;
+  int groupOrdinal = 0;
+  int groupModuleOrdinal = 0;
+  void setGroupedNumber(bool next, int ordinal = 0, int moduleOrdinal = 0) {
+    if (groupedNumber == next && groupOrdinal == ordinal &&
+        groupModuleOrdinal == moduleOrdinal)
+      return;
     groupedNumber = next;
+    groupOrdinal = ordinal;
+    groupModuleOrdinal = moduleOrdinal;
     faceBuffer->setDirty();
+  }
+  std::string numberLabel() {
+    auto* q = getParamQuantity();
+    const int value = numberedLabel      ? channelNumber
+                      : groupOrdinal > 0 ? groupOrdinal
+                      : q                ? int(std::round(q->getValue()))
+                                         : 0;
+    return (groupModuleOrdinal > 0 ? std::to_string(groupModuleOrdinal) + "."
+                                   : "") +
+           std::to_string(value);
   }
   bool dark = false;
   unsigned numberCorner = 0;
   uint64_t numberSeed = 0;
   Vec numberPosition() const {
-    const Vec corners[] = {Vec(3.5f, 3.5f), Vec(20.5f, 3.5f), Vec(20.5f, 20.5f),
-                           Vec(3.5f, 20.5f)};
+    const Vec corners[] = {Vec(4.f, 4.f), Vec(20.f, 4.f), Vec(20.f, 20.f),
+                           Vec(4.f, 20.f)};
     return corners[numberCorner];
   }
   computerscare::type::Text numberText;
@@ -481,8 +497,8 @@ struct ParametricKnob : app::Knob {
     if (!std::isfinite(value)) value = 0;
     float angle = minAngle + (maxAngle - minAngle) * clamp(value, 0.f, 1.f);
     auto* vg = args.vg;
-    bool showNumber =
-        groupedNumber && ((snap && q && q->getRange() <= 32) || numberedLabel);
+    bool showNumber = groupedNumber && ((snap && q && q->getRange() <= 32) ||
+                                        numberedLabel || groupOrdinal > 0);
     nvgSave(vg);
     if (showNumber) {
       // Reserve a corner inside the control's existing layout cell. The
@@ -575,15 +591,14 @@ struct ParametricKnob : app::Knob {
     if (showNumber) {
       auto font = computerscare::type::font(computerscare::type::Face::Display);
       if (font) {
-        const auto& number = numberText.get(
-            std::to_string(numberedLabel ? channelNumber
-                                         : int(std::round(q->getValue()))),
-            numberSeed);
+        const auto& number = numberText.get(numberLabel(), numberSeed);
         nvgFontFaceId(args.vg, font->handle);
         nvgFontSize(args.vg, 6);
         float textWidth =
             nvgTextBounds(args.vg, 0, 0, number.c_str(), nullptr, nullptr);
-        if (textWidth > 7) nvgFontSize(args.vg, 6 * 7 / textWidth);
+        float available = groupModuleOrdinal > 0 ? 11.f : 7.f;
+        if (textWidth > available)
+          nvgFontSize(args.vg, 6 * available / textWidth);
         nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
         nvgFillColor(args.vg,
                      dark ? nvgRGB(230, 230, 230) : nvgRGB(40, 40, 40));

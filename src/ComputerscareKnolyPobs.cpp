@@ -26,6 +26,10 @@ struct ComputerscareKnolyPobs : ComputerscarePolyModule {
 
   ComputerscareKnolyPobs() {
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
+    // Preserve unused IDs so saved parameter mappings keep their indices.
+    for (int id = TOGGLES; id < POLY_CHANNELS; ++id) {
+      configParam(id, 0.f, 0.f, 0.f, "Unused")->randomizeEnabled = false;
+    }
 
     for (int i = 0; i < numKnobs; i++) {
       configParam(KNOB + i, 0.f, 10.f, 0.f, "Channel " + std::to_string(i + 1));

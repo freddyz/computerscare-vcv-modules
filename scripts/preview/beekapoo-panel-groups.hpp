@@ -264,6 +264,8 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
                 button->box.getBottom() > block.pos.y &&
                 button->box.getRight() <= block.getRight(),
             "Section actions must align to the hovered module's top edge");
+    require(std::abs(button->box.pos.y - (block.pos.y - button->box.size.y * .4f)) < .01f,
+            "Grouped section controls use the same vertical inset as controls grouped by type");
   };
   for (auto& port : owner->ports)
     if (port.id == portOnlyId) {
@@ -437,13 +439,21 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   auto eyeHeader = beekapoo::Beekapoo::headerLayout(60, 10, 1, true);
   require(eyeHeader.visible[0] && eyeHeader.editIconOnly,
           "An eye-only Edit button fits beside CV and menu at four HP");
+  for(float width=45;width<=900;width+=15)for(int steps:{1,2,12}) {
+    auto shown=beekapoo::Beekapoo::headerLayout(width,9,steps,false);
+    auto hidden=beekapoo::Beekapoo::headerLayout(width,9,steps,true);
+    require(shown.height==hidden.height,"Hiding the strip must never change header height");
+    if(width>=150)require(shown.showSelector==hidden.showSelector,"Roomy header keeps its sequence selector when the strip is hidden");
+  }
   m->hideControls.store(true);
   for (float width : {60.f, 240.f, 420.f}) {
     owner->requestedWidth = width;
     owner->layoutControls();
-    require(!owner->ownFrame->visible && !owner->stepSelector->visible &&
-                !owner->regenerateButton->visible,
-            "Hiding controls removes the strip and step selector");
+    require(!owner->ownFrame->visible && !owner->regenerateButton->visible,
+            "Hiding controls removes the action strip");
+    require(owner->stepSelector->visible == beekapoo::Beekapoo::headerLayout(
+                width,owner->members.size(),owner->sequence.steps.size(),true).showSelector,
+            "The sequence selector remains in the header when it fits");
     Rect cv = owner->getInput(beekapoo::Module::ACTIONS_INPUT)->box;
     Rect edit = owner->managementButtons[0]->box;
     require(cv.getRight() < edit.pos.x &&

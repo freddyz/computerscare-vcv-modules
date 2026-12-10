@@ -57,8 +57,7 @@ void Beekapoo::updateSectionAddButtons(Vec mouse) {
     float right =
         inGroup ? area.getRight() - 2.f
                 : std::min(box.size.x - 5.f, area.getRight() + size * .3f);
-    Vec origin(std::max(5.f, right - size * 3 - 2),
-               area.pos.y - size * (inGroup ? .8f : .4f));
+    Vec origin(std::max(5.f, right - size * 3 - 2), area.pos.y - size * .4f);
     // Only adjacent input/output blocks anchor inputs to the left.
     bool beside = inputFrame->visible && outputFrame->visible &&
                   std::abs(inputFrame->box.pos.y - outputFrame->box.pos.y) < 1;

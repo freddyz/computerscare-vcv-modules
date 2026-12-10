@@ -1,4 +1,228 @@
 #pragma once
+template<class Add,class Require>
+void testBeekGroupedNumbers(const std::string& output,float scale,Add add,Require require) {
+  auto* rack=APP->scene->rack;
+  for(bool numbered:{false,true}) {
+    rack->clear();APP->history->clear();
+    auto* first=add(plugin::getModel("Fundamental",numbered?"VCMixer":"VCA-1"),Vec());
+    auto* second=numbered?first:add(plugin::getModel("Fundamental","VCA-1"),Vec(90,0));
+    auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(300,0)));
+    rack->deselectAll();rack->select(first,true);rack->select(second,true);owner->collapse();
+    int a=numbered?1:0,b=numbered?2:0;
+    owner->exposeParameter(first->module->id,a);owner->exposeParameter(second->module->id,b);
+    owner->expose(first,first->getOutput(0));
+    owner->getModule<beekapoo::Module>()->panelTheme.store(numbered?2:1);
+    auto* one=dynamic_cast<beekapoo::ParametricKnob*>(owner->parameters[0].knob);
+    auto* two=dynamic_cast<beekapoo::ParametricKnob*>(owner->parameters[1].knob);
+    require(one&&two,"Number regression needs real VCA/mixer knobs");
+    auto identityOne=one->identity,identityTwo=two->identity;
+    auto shapeOne=one->profile,shapeTwo=two->profile;
+    auto valueOne=one->getParamQuantity()->getValue(),valueTwo=two->getParamQuantity()->getValue();
+    auto verify=[&] {
+      require(one->groupedNumber&&two->groupedNumber,"Repeated level controls must show distinguishing numbers");
+      int firstOrdinal=0,secondOrdinal=0,ordinal=0;
+      for(auto& member:owner->members) {
+        if(member.id!=first->module->id&&member.id!=second->module->id)continue;
+        ++ordinal;if(member.id==first->module->id)firstOrdinal=ordinal;if(member.id==second->module->id)secondOrdinal=ordinal;
+      }
+      require((numbered?one->channelNumber:one->groupOrdinal)==(numbered?1:firstOrdinal)&&
+              (numbered?two->channelNumber:two->groupOrdinal)==(numbered?2:secondOrdinal),
+              "Native channel numbers are preserved; unnumbered duplicates follow module order");
+      require(one->identity==identityOne&&two->identity==identityTwo,"Group numbering must not change control fingerprints");
+      for(size_t i=0;i<shapeOne.size();++i)require(one->profile[i].equals(shapeOne[i])&&two->profile[i].equals(shapeTwo[i]),"Group numbering must preserve knob silhouettes");
+      require(one->getParamQuantity()->getValue()==valueOne&&two->getParamQuantity()->getValue()==valueTwo,"Group numbering must preserve parameter values");
+    };
+    for(float width:{90.f,135.f,255.f,420.f,135.f}) {owner->requestedWidth=width;owner->layoutControls();verify();}
+    auto* parent=owner->parent;auto pos=owner->box.pos;parent->removeChild(owner);owner->box.pos=Vec();
+    capture(owner,output+(numbered?"/native-channel-numbers.png":"/duplicate-level-numbers.png"),scale,false);
+    owner->box.pos=pos;parent->addChild(owner);
+    owner->setControlLabels({{first->module->id,0,a}},"Solo");
+    require(!one->groupedNumber&&!two->groupedNumber,"A separate caption must not display a redundant group number");
+    owner->setControlLabels({{first->module->id,0,a}},"");verify();
+    owner->arrangeByModule=true;owner->layoutControls();
+    require(one->groupedNumber==numbered&&two->groupedNumber==numbered,"Separate module blocks must not number singleton controls");
+  }
+  rack->clear();APP->history->clear();
+  std::puts("Grouped numbers: real VCA-1 duplicates, native mixer channels, resize, custom captions, module blocks and unchanged fingerprints passed");
+}
+template<class Add,class Require>
+void testBeekButtonNumbers(const std::string& output,float scale,Add add,Require require) {
+  auto* rack=APP->scene->rack;
+  if(!plugin::getModel("computerscare","computerscare-bolyputtons"))
+    pluginInstance->addModel(modelComputerscareBolyPuttons);
+  for(bool numbered:{true,false}) {
+    rack->clear();APP->history->clear();
+    auto* boly=add(modelComputerscareBolyPuttons,Vec());
+    if(!numbered)for(int id:{12,13})boly->module->getParamQuantity(id)->name="Gate";
+    boly->module->getParamQuantity(13)->setImmediateValue(1);
+    auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(180,0)));
+    rack->deselectAll();rack->select(boly,true);owner->collapse();
+    owner->exposeParameter(boly->module->id,12);owner->exposeParameter(boly->module->id,13);
+    owner->expose(boly,boly->getOutput(0));
+    owner->getModule<beekapoo::Module>()->panelTheme.store(numbered?1:2);
+    auto* one=dynamic_cast<beekapoo::ExposedSwitch*>(owner->parameters[0].knob);
+    auto* two=dynamic_cast<beekapoo::ExposedSwitch*>(owner->parameters[1].knob);
+    require(one&&two,"Boly channels must render as buttons");
+    auto face=[](beekapoo::ExposedSwitch* b) {for(auto* c:b->children)if(auto* f=dynamic_cast<beekapoo::ExposedSwitch::Face*>(c))return f;return (beekapoo::ExposedSwitch::Face*)nullptr;};
+    auto* a=face(one);auto* b=face(two);require(a&&b,"Buttons must have real faces");
+    auto seed=a->shapeSeed;auto size=a->box.size;auto state=boly->module->toJson();
+    auto verify=[&] {
+      require(a->label()==(numbered?"13":"A")&&b->label()==(numbered?"14":"B"),"Numbered button families use channel identity; unnumbered switches retain their states");
+      require(!a->isPressed()&&b->isPressed(),"Toggle depth must still follow live state");
+      require(seed==a->shapeSeed&&size.equals(a->box.size),"Number captions must not change artwork");
+      auto* next=boly->module->toJson();require(json_equal(state,next),"Labeling must not change source module state");json_decref(next);
+    };
+    for(float width:{90.f,150.f,300.f,150.f}) {owner->requestedWidth=width;owner->layoutControls();verify();}
+    auto* parent=owner->parent;auto pos=owner->box.pos;parent->removeChild(owner);owner->box.pos=Vec();
+    capture(owner,output+(numbered?"/boly-channel-numbers.png":"/unnumbered-buttons.png"),scale,false);
+    owner->box.pos=pos;parent->addChild(owner);
+    owner->setControlLabels({{boly->module->id,0,12}},"Solo");verify();
+    owner->setControlLabels({{boly->module->id,0,12}},"");verify();
+    owner->arrangeByModule=true;owner->layoutControls();verify();
+    if(numbered) {
+      one->momentary=true;owner->layoutControls();
+      require(a->label()=="13","Momentary numbered families use their channel number");
+      bool caption=false;for(auto& label:owner->controlLabels)caption|=label.text=="Channel";
+      require(caption,"Numbered momentaries need their family caption below");
+      one->momentary=false;
+      auto* q=one->getParamQuantity();float max=q->maxValue;q->maxValue=8;
+      owner->layoutControls();require(one->faceNumber<0&&a->label()=="A","Multistate controls must retain their value labels");q->maxValue=max;
+      owner->toggleParameter(boly->getParam(13));owner->layoutControls();
+      require(a->label()=="13","One exposed member must retain its channel identity");
+    }
+    json_decref(state);
+  }
+  rack->clear();APP->history->clear();
+  if(const char* file=std::getenv("BEEKAPOO_BUTTON_PATCH")) {
+    if(!plugin::getModel("computerscare","computerscare-phlooper"))
+      pluginInstance->addModel(modelPhlooperPreview);
+    auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec()));
+    require(owner->loadBeek(file),"Saved button reproduction must load");
+    owner->requestedWidth=150;owner->layoutControls();owner->step();
+    auto* parent=owner->parent;auto pos=owner->box.pos;parent->removeChild(owner);owner->box.pos=Vec();
+    capture(owner,output+"/saved-button-labels.png",scale,false);
+    owner->box.pos=pos;parent->addChild(owner);
+  }
+  rack->clear();APP->history->clear();
+  std::puts("Button numbers: native Boly channels, toggle depth, momentaries, multistate fallback, singleton, resizing, custom captions and source state passed");
+}
+template<class Add,class Require>
+void testBeekMatrixLabels(const std::string& output,float scale,Add add,Require require) {
+  auto* rack=APP->scene->rack; rack->clear();APP->history->clear();
+  for(auto* model:{modelComputerscareMolyPatrix,modelComputerscarePatchSequencer})
+    if(!plugin::getModel("computerscare",model->slug))pluginInstance->addModel(model);
+  auto* matrix=add(modelComputerscareMolyPatrix,Vec());
+  auto* sequencer=add(modelComputerscarePatchSequencer,Vec(500,0));
+  auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(1000,0)));
+  rack->deselectAll();rack->select(matrix,true);rack->select(sequencer,true);owner->collapse();
+  for(int id:{109,97,273,58,182,159,61})owner->exposeParameter(matrix->module->id,id);
+  for(int id:{11,100})owner->exposeParameter(sequencer->module->id,id);
+  owner->expose(matrix,matrix->getOutput(0));owner->expose(matrix,matrix->getInput(0));
+  owner->getModule<beekapoo::Module>()->panelTheme.store(2);
+  for(float width:{150.f,300.f,450.f,300.f}) {
+    owner->requestedWidth=width;owner->layoutControls();
+    for(auto& p:owner->parameters) {
+      auto* q=p.knob->getParamQuantity();
+      if(beekapoo::paramNumberCount(q->getLabel())<2)continue;
+      if(auto* knob=dynamic_cast<beekapoo::ParametricKnob*>(p.knob)) {
+        require(!knob->groupedNumber,"Matrix knobs must not get a misleading single-coordinate badge");
+        bool found=false;
+        for(auto& label:owner->controlLabels)found|=label.text==q->getLabel();
+        require(found,"Every matrix knob retains both coordinates in its own caption");
+      } else if(auto* button=dynamic_cast<beekapoo::ExposedSwitch*>(p.knob)) {
+        require(button->faceNumber<0,"Matrix buttons are not one-dimensional channel buttons");
+        for(auto* child:button->children)if(auto* face=dynamic_cast<beekapoo::ExposedSwitch::Face*>(child))
+          require(face->label()==q->getLabel(),"Momentary matrix buttons retain the complete row/column label");
+      }
+    }
+  }
+  auto* parent=owner->parent;auto pos=owner->box.pos;parent->removeChild(owner);owner->box.pos=Vec();
+  capture(owner,output+"/porkpork46-matrix-controls.png",scale,false);
+  owner->box.pos=pos;parent->addChild(owner);
+  std::map<std::string,float> sizes;
+  for(auto& label:owner->controlLabels)if(label.readable&&!label.sizingGroup.empty()) {
+    auto it=sizes.emplace(label.sizingGroup,label.preparedSize);
+    require(it.second||it.first->second==label.preparedSize,"Related parameter captions must use one fitted font size");
+  }
+  rack->clear();APP->history->clear();
+  if(const char* file=std::getenv("BEEKAPOO_MATRIX_PATCH")) {
+    auto path=asset::system("plugins/AudibleInstruments");
+    void* library=dlopen(asset::plugin(pluginInstance,"build/previews/audible-preview.dylib").c_str(),RTLD_NOW|RTLD_LOCAL|RTLD_FIRST);
+    if(!library)throw std::runtime_error(dlerror());
+    DEFER({dlclose(library);});
+    plugin::Plugin audible;audible.path=path;
+    auto* manifest=json_load_file((path+"/plugin.json").c_str(),0,nullptr);require(manifest,"Saved matrix patch requires Audible Instruments");
+    audible.fromJson(manifest);
+    auto init=reinterpret_cast<void(*)(plugin::Plugin*)>(dlsym(library,"init"));require(init,"Audible Instruments init must exist");init(&audible);
+    audible.modulesFromJson(json_object_get(manifest,"modules"));json_decref(manifest);
+    plugin::plugins.push_back(&audible);
+    DEFER({rack->clear();APP->history->clear();plugin::plugins.pop_back();});
+    auto* saved=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec()));
+    require(saved->loadBeek(file),"Saved matrix reproduction must load");
+    auto* patch=json_load_file(file,0,nullptr);require(patch,"Saved render patch must be readable");
+    auto* modules=json_object_get(patch,"modules");
+    for(size_t i=0;i<json_array_size(modules);++i) {
+      auto* node=json_array_get(modules,i);
+      if(beekapoo::isBeekPatchModule(node)) {
+        saved->requestedWidth=json_number_value(json_object_get(json_object_get(node,"data"),"panelWidth"));break;
+      }
+    }
+    json_decref(patch);saved->layoutControls();saved->step();
+    float headerHeight=saved->titleFrame->box.size.y;
+    for(bool hidden:{false,true}) {
+      saved->getModule<beekapoo::Module>()->hideControls.store(hidden);saved->layoutControls();
+      require(saved->titleFrame->box.size.y==headerHeight,"Saved patch retains header height when hiding controls");
+      auto* parent=saved->parent;auto pos=saved->box.pos;parent->removeChild(saved);saved->box.pos=Vec();
+      capture(saved,output+(hidden?"/saved-parameters-hidden.png":"/saved-parameters-labels.png"),scale,false);
+      saved->box.pos=pos;parent->addChild(saved);
+      sizes.clear();
+      for(auto& label:saved->controlLabels)if(label.readable&&!label.sizingGroup.empty()) {
+        auto it=sizes.emplace(label.sizingGroup,label.preparedSize);
+        require(it.second||it.first->second==label.preparedSize,"Saved patch related captions must share a font size");
+      }
+    }
+  }
+  std::puts("Matrix captions: Porkpork46 Moly Patrix and Father & Son controls retain both coordinates at multiple widths");
+}
+template<class Add,class Require>
+void testBeekNumberNamespaces(const std::string& output,float scale,Add add,Require require) {
+  auto* rack=APP->scene->rack;rack->clear();APP->history->clear();
+  for(auto* model:{modelComputerscareOhPeas,modelComputerscareBolyPuttons})
+    if(!plugin::getModel("computerscare",model->slug))pluginInstance->addModel(model);
+  for(bool buttons:{false,true}) {
+    auto* model=buttons?modelComputerscareBolyPuttons:modelComputerscareOhPeas;
+    auto* first=add(model,Vec());auto* second=add(model,Vec(300,0));
+    auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(600,0)));
+    rack->deselectAll();rack->select(first,true);rack->select(second,true);owner->collapse();
+    // Interleave exposure in reverse order; the prefixes follow saved module order.
+    for(auto* source:{second,first}) {
+      for(int id:buttons?std::vector<int>{2,3}:std::vector<int>{8,9,1})owner->exposeParameter(source->module->id,id);
+    }
+    auto check=[&](bool grouped) {
+      for(auto& p:owner->parameters) {
+        int order=0;for(auto& member:owner->members){++order;if(member.id==p.id)break;}
+        if(auto* k=dynamic_cast<beekapoo::ParametricKnob*>(p.knob)) {
+          if(p.paramId==1) {
+            if(grouped)require(k->numberLabel()==std::to_string(order),"Single unnumbered parameters use module numbers, never live values");
+          } else require(k->numberLabel()==(grouped?std::to_string(order)+".":"")+std::to_string(p.paramId-5),"Knob badges namespace original channel numbers only across modules");
+        } else if(auto* b=dynamic_cast<beekapoo::ExposedSwitch*>(p.knob)) {
+          for(auto* child:b->children)if(auto* face=dynamic_cast<beekapoo::ExposedSwitch::Face*>(child))
+            require(face->label()==(grouped?std::to_string(order)+".":"")+std::to_string(p.paramId+1),"Button faces namespace original channel numbers only across modules");
+        }
+      }
+    };
+    for(float width:{150.f,300.f,450.f,240.f}){owner->requestedWidth=width;owner->layoutControls();check(true);}
+    auto* parent=owner->parent;auto pos=owner->box.pos;parent->removeChild(owner);owner->box.pos=Vec();
+    capture(owner,output+(buttons?"/button-namespaces.png":"/knob-namespaces.png"),scale,false);
+    owner->box.pos=pos;parent->addChild(owner);
+    owner->arrangeByModule=true;owner->layoutControls();check(false);
+    owner->arrangeByModule=false;owner->layoutControls();check(true);
+    for(int id:buttons?std::vector<int>{2,3}:std::vector<int>{8,9,1})owner->toggleParameter(second->getParam(id));
+    owner->layoutControls();check(false);
+    rack->clear();APP->history->clear();
+  }
+  std::puts("Parameter namespaces: knobs/buttons, unchanged channel numbers, singleton names, reversed exposure, resizing, module blocks and removing a source passed");
+}
 // Resizing may abbreviate captions, never the source identity used for skins.
 template<class Add,class Require>
 void testBeekResizeSkins(const std::string& output,float scale,Add add,Require require) {
@@ -65,6 +289,10 @@ void testBeekResizeSkins(const std::string& output,float scale,Add add,Require r
 // names found in the library checkout rather than short synthetic labels.
 template<class Add,class Require>
 void renderBeekLabels(const std::string& output,float scale,Add add,Require require) {
+  testBeekGroupedNumbers(output,scale,add,require);
+  testBeekButtonNumbers(output,scale,add,require);
+  testBeekNumberNamespaces(output,scale,add,require);
+  testBeekMatrixLabels(output,scale,add,require);
   testBeekResizeSkins(output,scale,add,require);
   auto* rack=APP->scene->rack;
   auto* model=plugin::getModel("computerscare","demo-gain");

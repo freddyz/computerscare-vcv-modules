@@ -46,6 +46,29 @@ inline std::string paramFamily(const std::string& label) {
       key += char(c >= 128 ? c : std::tolower(c));
   return key.empty() ? label : key;
 }
+inline int paramNumberCount(const std::string& label) {
+  int count = 0;
+  bool previousDigit = false;
+  for (unsigned char c : label) {
+    bool digit = std::isdigit(c);
+    if (digit && !previousDigit) ++count;
+    previousDigit = digit;
+  }
+  return count;
+}
+inline std::string paramNumberPattern(const std::string& label) {
+  std::string pattern;
+  bool previousDigit = false;
+  for (unsigned char c : label) {
+    bool digit = std::isdigit(c);
+    if (!digit)
+      pattern += char(c);
+    else if (!previousDigit)
+      pattern += '#';
+    previousDigit = digit;
+  }
+  return pattern;
+}
 inline int paramNumber(const std::string& label) {
   int number = 0;
   for (size_t i = 0; i < label.size(); ++i)
@@ -55,6 +78,18 @@ inline int paramNumber(const std::string& label) {
       break;
     }
   return number;
+}
+inline std::string paramFamilyCaption(const std::string& label) {
+  std::string common;
+  for (unsigned char c : label)
+    if (!std::isdigit(c)) common += char(c);
+  for (size_t duplicate = common.find("  "); duplicate != std::string::npos;
+       duplicate = common.find("  "))
+    common.erase(duplicate, 1);
+  while (!common.empty() &&
+         (common.back() == ' ' || common.back() == '-' || common.back() == '#'))
+    common.pop_back();
+  return common;
 }
 struct ParamCell {
   int index;

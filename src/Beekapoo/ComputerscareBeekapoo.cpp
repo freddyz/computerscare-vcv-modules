@@ -1000,6 +1000,8 @@ struct SelectionLogo : ActionButton {
 // Keep the source widget's switch semantics, including custom callbacks.
 struct ExposedSwitch : app::Switch {
   bool held = false;
+  int faceNumber = -1;
+  int faceModuleOrdinal = 0;
   bool multipleOptions() {
     auto* q = getParamQuantity();
     return !momentary && q && q->getRange() > 1.f;
@@ -1017,6 +1019,11 @@ struct ExposedSwitch : app::Switch {
     std::string label() override {
       auto* q = control->getParamQuantity();
       if (!q) return "";
+      if (control->faceNumber >= 0)
+        return (control->faceModuleOrdinal > 0
+                    ? std::to_string(control->faceModuleOrdinal) + "."
+                    : "") +
+               std::to_string(control->faceNumber);
       if (control->momentary)
         return control->customCaption ? control->customCaption()
                                       : q->getLabel();
@@ -1117,6 +1124,22 @@ struct ExposedSwitch : app::Switch {
   }
   void setIdentity(const std::string& label, const std::string& source,
                    const PatchIdentity& patch, bool dark, NVGcolor background) {
+    faceNumber = -1;
+    // Numbered siblings identify a channel family even if only one is exposed.
+    // Use parameter names, never source artwork or internal parameter IDs.
+    if (module && !multipleOptions() && paramNumberCount(label) == 1) {
+      const auto family = paramNumberPattern(label);
+      int number = paramNumber(label);
+      for (auto* q : module->paramQuantities) {
+        if (!q) continue;
+        const auto sibling = q->getLabel();
+        if (paramNumberPattern(sibling) == family &&
+            paramNumberCount(sibling) == 1 && paramNumber(sibling) != number) {
+          faceNumber = number;
+          break;
+        }
+      }
+    }
     skin = controlStyle(label, source, patch);
     words = toggleWords(patch);
     auto style = momentary ? momentaryButtonStyle(label, source, patch)
@@ -1863,6 +1886,8 @@ struct Beekapoo : app::ModuleWidget {
     float width;
     std::string text;
     std::string abbreviation;
+    std::string sizingGroup;
+    mutable std::string preparedText;
     bool output;
     bool required;
     bool preserveCase;
@@ -2662,10 +2687,6 @@ struct Beekapoo : app::ModuleWidget {
     block->cornerOffsets[(block->shapeSeed & 1u) ? 0 : 1].y += topSlope;
     block->cornerOffsets[(block->shapeSeed & 2u) ? 2 : 3].y -= bottomSlope;
     block->depth = (memberBlock ? 2.5f : 3.6f) + inset(9);
-    if (!memberBlock && section->skin.profile <= 1) {
-      block->cornerOffsets = {};
-      block->screwup = 0;
-    }
   }
   void finishFrames() {
     // Tile the whole face without changing the control grid. Empty space
@@ -2708,9 +2729,7 @@ struct Beekapoo : app::ModuleWidget {
     for (auto* block : {titleFrame, ownFrame, frame, inputFrame, outputFrame}) {
       stylePackedBlock(block, role++);
       if (block == ownFrame) {
-        block->cornerOffsets = {};
         block->depth = 1.2f;
-        block->screwup = .4f;
         block->faceColor = nvgRGB(214, 214, 214);
       }
     }
@@ -2755,8 +2774,8 @@ struct Beekapoo : app::ModuleWidget {
       }
       if (rowWidth() > available) result.visible[0] = false;
       buttonWidth = rowWidth();
-      result.showSelector = !hideControls && steps > 1 &&
-                            buttonWidth + selectorWidth + gap <= available;
+      result.showSelector =
+          steps > 1 && buttonWidth + selectorWidth + gap <= available;
       if (result.showSelector) buttonWidth += selectorWidth + gap;
     };
     measureButtons(width >= 210);
@@ -2769,6 +2788,13 @@ struct Beekapoo : app::ModuleWidget {
     float inlineTitleWidth = fullTitleWidth - buttonWidth - 5;
     bool beside = width >= 420 && inlineTitleWidth >= 240 &&
                   inlineTitleWidth >= fullTitleWidth * .7f;
+    if (hideControls) {
+      const auto shown = headerLayout(width, members, steps, false);
+      beside = shown.buttons[2].pos.y < shown.artwork.getBottom();
+      if (beside &&
+          (inlineTitleWidth < 240 || inlineTitleWidth < fullTitleWidth * .7f))
+        measureButtons(false);
+    }
     result.logo =
         Rect(Vec(width - 8 - logoWidth, 5), Vec(logoWidth, titleHeight));
     result.artwork =
@@ -3113,7 +3139,7 @@ struct Beekapoo : app::ModuleWidget {
     // the action strip grow to occupy the whole panel when nothing is mapped.
     if (!region) frame->visible = available > 0 && (!expanded || editPreview);
     struct Caption {
-      std::string text;
+      std::string text, sizingGroup;
       float left = INFINITY, right = -INFINITY, bottom = 0, size = 0, row = -1,
             height = 0;
       int count = 0;
@@ -3137,8 +3163,12 @@ struct Beekapoo : app::ModuleWidget {
     std::map<std::string, std::set<std::string>> variants;
     for (const auto& cell : cells)
       variants[sourceCaptionKey(cell)].insert(displayName(cell));
+    auto compoundLabel = [&](const ParamCell& cell) {
+      auto name = names.find(active[cell.index]);
+      return name != names.end() && paramNumberCount(name->second.first) > 1;
+    };
     auto splitCaption = [&](const ParamCell& cell) {
-      return variants[sourceCaptionKey(cell)].size() > 1;
+      return compoundLabel(cell) || variants[sourceCaptionKey(cell)].size() > 1;
     };
     std::map<int, std::string> splitKeys;
     std::string previousSource, previousName, runKey;
@@ -3155,6 +3185,9 @@ struct Beekapoo : app::ModuleWidget {
       previousRow = cell.y;
     }
     auto captionKey = [&](const ParamCell& cell) {
+      // Multiple numeric components belong to the label, not a one-dimensional
+      // channel badge. Keep a separate caption inside the existing layout cell.
+      if (compoundLabel(cell)) return "compound:" + std::to_string(cell.index);
       return splitCaption(cell) ? splitKeys.at(cell.index)
                                 : sourceCaptionKey(cell);
     };
@@ -3164,19 +3197,70 @@ struct Beekapoo : app::ModuleWidget {
       if (!name.empty()) displayCaptions[captionKey(cell)] = name;
     }
     std::map<std::string, int> captionCounts;
+    std::map<std::string, std::map<int64_t, int>> captionModules,
+        captionModuleCounts;
+    std::map<std::pair<std::string, int64_t>, int> localOrdinals;
     std::map<std::string, bool> captionNeeded, captionHasKnob;
     std::map<std::string, float> buttonCaptionBottom;
     for (const auto& cell : cells) {
       auto key = captionKey(cell);
       ++captionCounts[key];
+      auto* parameter = static_cast<app::ParamWidget*>(active[cell.index]);
+      captionModules[key].emplace(parameter->module->id, 0);
+      ++captionModuleCounts[key][parameter->module->id];
       auto* button = dynamic_cast<ExposedSwitch*>(active[cell.index]);
-      captionNeeded[key] = captionNeeded[key] || !button || !button->momentary;
+      captionNeeded[key] = captionNeeded[key] || !button ||
+                           !button->momentary || button->faceNumber >= 0;
       captionHasKnob[key] = captionHasKnob[key] || !button;
+    }
+    // Namespace only shared captions with more than one source module.
+    // Use the saved member order, independent of resize and exposure order.
+    for (auto& entry : captionModules) {
+      std::set<plugin::Model*> models;
+      for (auto* item : active) {
+        auto* parameter = static_cast<app::ParamWidget*>(item);
+        if (entry.second.count(parameter->module->id))
+          models.insert(parameter->module->model);
+      }
+      int ordinal = 0;
+      for (const auto& member : members) {
+        auto found = entry.second.find(member.id);
+        auto* source = find(member.id);
+        bool sameModel =
+            models.size() == 1 && source && source->model == *models.begin();
+        if (sameModel || found != entry.second.end()) ++ordinal;
+        if (found != entry.second.end()) found->second = ordinal;
+      }
+      for (auto* item : active) {
+        auto* parameter = static_cast<app::ParamWidget*>(item);
+        auto found = entry.second.find(parameter->module->id);
+        if (found != entry.second.end() && !found->second)
+          found->second = ++ordinal;
+      }
     }
     for (const auto& cell : cells) {
       auto* item = active[cell.index];
-      if (auto* knob = dynamic_cast<ParametricKnob*>(item))
-        knob->setGroupedNumber(captionCounts[captionKey(cell)] > 1);
+      auto* parameter = static_cast<app::ParamWidget*>(item);
+      const auto& sources = captionModules.at(captionKey(cell));
+      int moduleOrdinal =
+          sources.size() > 1 ? sources.at(parameter->module->id) : 0;
+      if (auto* knob = dynamic_cast<ParametricKnob*>(item)) {
+        bool repeatedWithinModule = false;
+        for (const auto& count : captionModuleCounts.at(captionKey(cell)))
+          repeatedWithinModule |= count.second > 1;
+        int localOrdinal =
+            ++localOrdinals[{captionKey(cell), parameter->module->id}];
+        int ordinal =
+            !knob->numberedLabel
+                ? (moduleOrdinal > 0 && !repeatedWithinModule ? moduleOrdinal
+                                                              : localOrdinal)
+                : 0;
+        knob->setGroupedNumber(
+            captionCounts[captionKey(cell)] > 1, ordinal,
+            (knob->numberedLabel || repeatedWithinModule) ? moduleOrdinal : 0);
+      }
+      if (auto* button = dynamic_cast<ExposedSwitch*>(item))
+        button->faceModuleOrdinal = moduleOrdinal;
       if (auto* visual = dynamic_cast<ParamVisual*>(item))
         visual->setVisualSize(cell.diameter);
       Vec center(inset + cell.x, top + 5 + cell.y);
@@ -3212,6 +3296,17 @@ struct Beekapoo : app::ModuleWidget {
       }
       if (!captionNeeded[key] || cell.labelWidth <= 0) continue;
       auto label = metadata[cell.index].label;
+      auto* button = dynamic_cast<ExposedSwitch*>(active[cell.index]);
+      bool numberedButton = button && button->faceNumber >= 0;
+      const auto sizingGroup =
+          std::string("param:") +
+          (arrangeByModule ? std::to_string(static_cast<app::ParamWidget*>(
+                                                active[cell.index])
+                                                ->module->id) +
+                                 ":"
+                           : "") +
+          paramFamily(metadata[cell.index].label);
+      if (numberedButton) label = paramFamilyCaption(label);
       Vec center(inset + cell.x, top + 5 + cell.y);
       bool buttonsOnly = !captionHasKnob[key];
       if (cell.block >= 0) {
@@ -3220,28 +3315,20 @@ struct Beekapoo : app::ModuleWidget {
                                                     : top + 5 + cell.captionY),
              cell.labelWidth,
              displayCaptions.count(key) ? displayCaptions.at(key)
+             : numberedButton           ? paramFamilyCaption(cell.captionText)
                                         : cell.captionText,
              false, NVG_ALIGN_CENTER, 14 * cell.labelScale, cell.labelHeight,
              false, displayCaptions.count(key) != 0});
+        controlLabels.back().sizingGroup = sizingGroup;
         continue;
       }
       auto& caption = captions[key];
+      caption.sizingGroup = sizingGroup;
       if (!caption.count)
         caption.text = label;
       else if (caption.text != label) {
-        // A numbered family has one common caption; the individual number
-        // is retained on each generated knob rather than repeating the name.
-        std::string common;
-        for (unsigned char c : caption.text)
-          if (!std::isdigit(c)) common += char(c);
-        for (size_t duplicate = common.find("  ");
-             duplicate != std::string::npos; duplicate = common.find("  "))
-          common.erase(duplicate, 1);
-        while (!common.empty() &&
-               (common.back() == ' ' || common.back() == '-' ||
-                common.back() == '#'))
-          common.pop_back();
-        caption.text = common;
+        // The control face identifies each member of the shared caption.
+        caption.text = paramFamilyCaption(caption.text);
       }
       // A family spanning rows has one caption under its final row. Bounds
       // from earlier rows must not cover a neighbour's caption on that row.
@@ -3275,6 +3362,7 @@ struct Beekapoo : app::ModuleWidget {
                                               : caption.text,
            false, NVG_ALIGN_CENTER, caption.size, caption.height, false,
            displayCaptions.count(entry.first) != 0});
+      controlLabels.back().sizingGroup = caption.sizingGroup;
     }
   }
   void layoutPortBlock(const std::vector<widget::Widget*>& items,
@@ -4739,13 +4827,10 @@ struct Beekapoo : app::ModuleWidget {
               h.rendered.get(h.text, appearance.modules).c_str(), nullptr);
     }
     nvgFontSize(args.vg, layoutTier >= 2 ? 9 : 7);
+    std::map<std::string, float> labelGroupSizes;
     for (const auto& label : controlLabels) {
       if (label.width <= 0) continue;
       float height = label.maxHeight > 0 ? label.maxHeight : 26;
-      float left = label.pos.x -
-                   (label.align == NVG_ALIGN_CENTER ? label.width * .5f : 0);
-      float top =
-          label.maxHeight > 0 ? label.pos.y : label.pos.y - height * .5f;
       int preferred =
           int(std::max(8.f, label.fontSize > 0 ? label.fontSize : 14.f) * 2);
       nvgSave(args.vg);
@@ -4756,6 +4841,7 @@ struct Beekapoo : app::ModuleWidget {
               label.preserveCase ? original
                                  : labelCase(original, appearance.modules),
               appearance.modules);
+          label.preparedText = text;
           // Port names get the same readable size range before and after
           // abbreviation. Never skip a full name because its minimum font
           // would exceed the cell's preferred size.
@@ -4805,11 +4891,45 @@ struct Beekapoo : app::ModuleWidget {
                   std::min(
                       std::max(1.f, label.width - 2) / std::max(1.f, width),
                       height / std::max(1.f, label.lineHeight * 1.02f)));
+          label.preparedText = text;
           label.lines = {text};
           label.lineHeight = height;
           label.readable = true;
         }
         label.prepared = true;
+      }
+      if (label.readable && !label.sizingGroup.empty()) {
+        auto inserted =
+            labelGroupSizes.emplace(label.sizingGroup, label.preparedSize);
+        if (!inserted.second)
+          inserted.first->second =
+              std::min(inserted.first->second, label.preparedSize);
+      }
+      nvgRestore(args.vg);
+    }
+    for (const auto& label : controlLabels) {
+      if (label.width <= 0) continue;
+      float height = label.maxHeight > 0 ? label.maxHeight : 26;
+      float left = label.pos.x -
+                   (label.align == NVG_ALIGN_CENTER ? label.width * .5f : 0);
+      float top =
+          label.maxHeight > 0 ? label.pos.y : label.pos.y - height * .5f;
+      nvgSave(args.vg);
+      if (label.readable && !label.sizingGroup.empty()) {
+        float size = labelGroupSizes.at(label.sizingGroup);
+        if (label.preparedSize > size) {
+          label.preparedSize = size;
+          nvgFontSize(args.vg, size);
+          nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+          label.lines =
+              wholeWordLines(label.preparedText, label.width - 2,
+                             [&](const std::string& text) {
+                               return nvgTextBounds(args.vg, 0, 0, text.c_str(),
+                                                    nullptr, nullptr);
+                             });
+          nvgTextMetrics(args.vg, nullptr, nullptr, &label.lineHeight);
+          label.lineHeight *= 1.02f;
+        }
       }
       if (!label.readable) {
         nvgRestore(args.vg);
