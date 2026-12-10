@@ -18,6 +18,8 @@ To make new Beekapoos from the module browser start empty, enable **Start new Be
 
 In Edit mode, turn on **Expose** and click a param or jack to toggle its exposure on the front panel. Jacks connected to the rest of the rack stay exposed.
 
+The parameter section's **+** and dice buttons spread random choices across modules, with a modest preference for modules with more eligible params.
+
 Use **Clear exposed...** in the three-dot menu to clear **Params**, **Inputs**, **Outputs**, or **Everything**. Patched jacks stay exposed.
 
 Use **Lock exposure** in the three-dot menu to hide the front-panel section controls that appear on hover. You can still expose controls in Edit mode.
@@ -33,6 +35,8 @@ Any existing MIDI maps to a module's params should remain un-changed when the mo
 The panel can be resized by dragging the handles on either side of the module. The params and jacks will re-arrange and re-size themselves to fit. The generated module title and visual look is completely determined by the manufacturers, modules, and internal cables of the Subpatch. So, the same patch will always have the same generated name. A name you enter yourself is kept until you clear it.
 
 Use **Hide Beekapoo controls** in the three-dot menu to free up panel space. The **Actions CV** jack moves to the left of the header buttons. At narrow widths, **Edit** becomes an eye icon or moves into the three-dot menu.
+
+Buttons with more than two options show their current value and stay raised until pressed. Clicking cycles through the options.
 
 ## Randomization and patch generation
 

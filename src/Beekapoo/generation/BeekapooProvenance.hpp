@@ -9,7 +9,7 @@
 namespace beekapoo {
 // Increment when the planner or initialization algorithm changes. JSON recipe
 // edits are identified separately by rulesHash. This record is internal only.
-constexpr int generatorVersion = 2;
+constexpr int generatorVersion = 3;
 inline std::string generationHash(uint64_t value) {
   std::ostringstream out;
   out << std::hex << std::setfill('0') << std::setw(16) << value;

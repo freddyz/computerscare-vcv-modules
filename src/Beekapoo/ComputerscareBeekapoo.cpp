@@ -999,6 +999,11 @@ struct SelectionLogo : ActionButton {
 };
 // Keep the source widget's switch semantics, including custom callbacks.
 struct ExposedSwitch : app::Switch {
+  bool held = false;
+  bool multipleOptions() {
+    auto* q = getParamQuantity();
+    return !momentary && q && q->getRange() > 1.f;
+  }
   ToggleWords words;
   std::function<std::string()> customCaption;
   ControlStyle skin = controlStyle("Parameter", "Module");
@@ -1091,6 +1096,7 @@ struct ExposedSwitch : app::Switch {
       return fittedText;
     }
     bool isPressed() override {
+      if (control->multipleOptions()) return control->held;
       auto* q = control->getParamQuantity();
       return q && q->getValue() > q->getMinValue();
     }
@@ -1132,12 +1138,14 @@ struct ExposedSwitch : app::Switch {
   }
   void onHover(const HoverEvent& e) override { e.consume(this); }
   void onDragStart(const DragStartEvent& e) override {
+    if (e.button == GLFW_MOUSE_BUTTON_LEFT) held = true;
     if (source)
       source->onDragStart(e);
     else
       app::Switch::onDragStart(e);
   }
   void onDragEnd(const DragEndEvent& e) override {
+    if (e.button == GLFW_MOUSE_BUTTON_LEFT) held = false;
     if (source)
       source->onDragEnd(e);
     else
@@ -2753,7 +2761,8 @@ struct Beekapoo : app::ModuleWidget {
     };
     measureButtons(width >= 210);
     const float titleHeight = 42.f;
-    float logoWidth = std::min(38.f, available * .42f);
+    // Reserve enough width for a proportional logo at the title's height.
+    float logoWidth = std::min(60.f, available * .42f);
     // Move controls beside the artwork only with ample title space. Do not
     // condense button captions merely to force an inline header.
     float fullTitleWidth = width - logoWidth - 22;
@@ -4957,9 +4966,6 @@ struct Beekapoo : app::ModuleWidget {
                   finishAction(action);
                 }));
         }));
-    menu->addChild(createSubmenuItem("Edit view", "", [](ui::Menu* sub) {
-      sub->addChild(new OutsideFadeSlider);
-    }));
     menu->addChild(createSubmenuItem("Plugin settings", "", [](ui::Menu* sub) {
       auto addPreference = [sub](const char* label, bool Preferences::* value) {
         sub->addChild(createCheckMenuItem(

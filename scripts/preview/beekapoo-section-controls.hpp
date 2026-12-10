@@ -1,6 +1,67 @@
 #pragma once
 template<class Add, class Require>
+void testBeekParameterRerollFallback(Add add, Require require) {
+  // Reduced Newgen1 case: the useful continuous controls are already exposed,
+  // leaving Father & Son's momentary controls outside the preferred pool.
+  using Key = std::pair<int64_t, int>;
+  auto* rack = APP->scene->rack;
+  rack->clear(); APP->history->clear();
+  if (!plugin::getModel("computerscare", "computerscare-fatherandson"))
+    pluginInstance->addModel(modelComputerscarePatchSequencer);
+  auto* source = add(modelComputerscarePatchSequencer, Vec());
+  auto* vco = add(plugin::getModel("Fundamental", "VCO"), Vec(600, 0));
+  auto* owner = static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview, Vec(900, 0)));
+  rack->deselectAll(); rack->select(source, true); rack->select(vco, true); owner->collapse();
+  owner->exposeParameter(vco->module->id, 2);
+  for (int id : {41, 100, 28}) owner->exposeParameter(source->module->id, id);
+  require(owner->sectionCandidates(false).parameters.size() == 1,
+          "Only Father & Son's step count remains in the preferred pool");
+  auto keys = [&] {
+    std::set<Key> result;
+    for (auto& p : owner->parameters) result.insert({p.id, p.paramId});
+    return result;
+  };
+  require(owner->rerollExposedControls(0, source->module->id), "Reroll uses preferred controls first");
+  require(keys().count({source->module->id, 0}), "Preferred step count must be chosen before button fallback");
+  for (int id : {41, 100, 28}) if (!keys().count({source->module->id, id})) owner->exposeParameter(source->module->id, id);
+  owner->randomLocks.insert({source->module->id, 41});
+  owner->randomLocks.insert({source->module->id, 42});
+  owner->saveGroup();
+  require(owner->sectionCandidates(false).parameters.empty(), "Newgen1 exhausts preferred controls");
+  std::vector<json_t*> snapshots{source->module->toJson(), vco->module->toJson()};
+  auto verify = [&] {
+    int i = 0;
+    for (auto* w : {source, vco}) {
+      auto* now = w->module->toJson();
+      for (const char* key : {"params", "data", "bypass"}) {
+        auto* a = json_object_get(snapshots[i], key); auto* b = json_object_get(now, key);
+        require((!a && !b) || (a && b && json_equal(a, b)), "Fallback exposure must not change parameter values or private module state");
+      }
+      json_decref(now); ++i;
+    }
+  };
+  auto before = keys();
+  require(owner->rerollExposedControls(0, source->module->id), "Reroll must fall back when preferred controls are already exposed");
+  auto after = keys(); verify();
+  require(after != before && after.size() == before.size(), "Fallback reroll changes mappings and preserves their count");
+  require(after.count({vco->module->id, 2}) && after.count({source->module->id, 41}) && !after.count({source->module->id, 42}), "Fallback respects member scope and exposed/hidden locks");
+  APP->history->undo(); require(keys() == before, "Undo restores the original fallback mappings"); verify();
+  APP->history->redo(); require(keys() == after, "Redo restores the same fallback choices"); verify();
+  owner->randomLocks.insert({source->module->id, -1});
+  int index = APP->history->actionIndex;
+  require(!owner->rerollExposedControls(0, source->module->id) && APP->history->actionIndex == index, "A locked module cannot be rerolled through the fallback");
+  owner->randomLocks.clear();
+  for (auto* w : {source, vco}) for (auto* p : w->getParams()) if (!owner->exposed(p)) owner->exposeParameter(w->module->id, p->paramId);
+  index = APP->history->actionIndex;
+  require(!owner->rerollExposedControls(0) && APP->history->actionIndex == index, "Reroll with every control exposed is a no-op without history");
+  verify();
+  for (auto* snapshot : snapshots) json_decref(snapshot);
+  rack->clear(); APP->history->clear();
+  std::puts("Newgen1 parameter reroll: preferred exhaustion, momentary fallback, scope, locks, values and Undo/Redo passed");
+}
+template<class Add, class Require>
 void testBeekSectionControls(const std::string& output, float scale, Add add, Require require) {
+  testBeekParameterRerollFallback(add, require);
   using beekapoo::Module;
   using Key = std::pair<int64_t, int>;
   auto* rack = APP->scene->rack;

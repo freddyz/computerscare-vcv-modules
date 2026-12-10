@@ -70,7 +70,48 @@ void testGenerationPreferences() {
   }
   assert(returns>40);
 }
+void testBalancedParameterSelection() {
+  std::vector<Endpoint> pool;
+  for (int i = 0; i < 100; ++i) pool.push_back({0, i});
+  for (int i = 0; i < 4; ++i) pool.push_back({1, i});
+  auto key = [](Endpoint p) { return int64_t(p.node); };
+  std::mt19937 rng(726);
+  int large = 0, crowded = 0;
+  std::vector<int> small(4);
+  for (int trial = 0; trial < 12000; ++trial) {
+    auto choice = beekapoo_selection::parameters(pool, 1, {}, key, rng).front();
+    if (choice.node == 0) ++large; else ++small[choice.port];
+    choice = beekapoo_selection::parameters(pool, 1, {{0, 8}}, key, rng).front();
+    if (choice.node == 0) ++crowded;
+  }
+  // 100 candidates versus 4 has weights 4:2, not 100:4.
+  assert(large > 7600 && large < 8400);
+  for (int count : small) assert(count > 850 && count < 1150);
+  assert(crowded > 1900 && crowded < 2500);
+  std::mt19937 first(91), second(91);
+  auto batch = beekapoo_selection::parameters(pool, 12, {}, key, first);
+  assert(batch == beekapoo_selection::parameters(pool, 12, {}, key, second));
+  std::set<std::pair<int,int>> unique;
+  for (auto e : batch) unique.insert({e.node, e.port});
+  assert(batch.size() == 12 && unique.size() == 12);
+  auto all = beekapoo_selection::parameters(pool, 200, {}, key, first);
+  unique.clear(); for (auto e : all) unique.insert({e.node, e.port});
+  assert(all.size() == pool.size() && unique.size() == pool.size());
+  assert(beekapoo_selection::parameters(std::vector<Endpoint>{}, 10, {}, key, first).empty());
+  assert(beekapoo_selection::parameters(pool, 0, {}, key, first).empty());
+  std::vector<Endpoint> equal;
+  for (int node = 0; node < 4; ++node) for (int i = 0; i < 100; ++i) equal.push_back({node, i});
+  int maximum = 0;
+  for (int trial = 0; trial < 1000; ++trial) {
+    int counts[4] = {};
+    for (auto e : beekapoo_selection::parameters(equal, 12, {}, key, rng)) ++counts[e.node];
+    maximum += *std::max_element(counts, counts + 4);
+  }
+  assert(maximum < 4600); // Repeated picks reduce each chosen module's weight.
+  std::cout << "Balanced parameter selection: capped size weights, existing exposure, diversity, uniqueness and seeded repeatability passed\n";
+}
 int main() {
+  testBalancedParameterSelection();
   testGenerationPreferences();
   {
     auto logic=portLibrary().at({"Fundamental","Logic"});

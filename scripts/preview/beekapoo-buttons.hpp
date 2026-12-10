@@ -1,5 +1,53 @@
 #pragma once
+inline void renderBeekMultiOptionButtons(const std::string& output, float scale) {
+  engine::Module module; module.config(10,0,0,0);
+  struct Sheet : widget::Widget {
+    void draw(const DrawArgs& args) override {
+      auto font = computerscare::type::font();
+      for (int i=0;i<10;++i) {
+        float x=(i%5)*100,y=(i/5)*110,bg=i%5>=3?.16f:.8f;
+        nvgBeginPath(args.vg);nvgRect(args.vg,x,y,100,110);nvgFillColor(args.vg,nvgRGBf(bg,bg,bg));nvgFill(args.vg);
+        if (font) {
+          nvgFontFaceId(args.vg,font->handle);nvgFontSize(args.vg,11);nvgTextAlign(args.vg,NVG_ALIGN_CENTER|NVG_ALIGN_TOP);
+          nvgFillColor(args.vg,i%5>=3?nvgRGB(230,230,230):nvgRGB(30,30,30));
+          std::string label=i==9?"Held (8)":"Theme "+std::to_string(i);
+          nvgText(args.vg,x+50,y+88,label.c_str(),nullptr);
+        }
+      }
+      widget::Widget::draw(args);
+    }
+  } sheet;
+  sheet.box.size=Vec(500,220);
+  auto identity=beekapoo::patchIdentity({"computerscare/Debug"},{});
+  for(int i=0;i<10;++i) {
+    auto* q=module.configSwitch(i,0,8,0,"Debug theme");
+    auto* button=new beekapoo::MappedParam<beekapoo::ExposedSwitch>;
+    button->module=&module;button->paramId=i;button->initParamQuantity();
+    bool dark=i%5>=3;float bg=dark?.16f:.8f;
+    button->setIdentity("Debug theme","computerscare/Debug",identity,dark,nvgRGBf(bg,bg,bg));
+    button->setVisualSize(65);button->box.pos=Vec((i%5)*100+17.5f,(i/5)*110+12);
+    auto* face=dynamic_cast<beekapoo::ExposedSwitch::Face*>(button->children.front());
+    if(!face)throw std::runtime_error("Multi-option fixture needs a generated button face");
+    int value=i==9?7:i;q->setImmediateValue(value);
+    if(face->isPressed()||face->label()!=std::to_string(value))throw std::runtime_error("Every idle multi-option value must be raised and labelled");
+    event::DragStart press;press.button=GLFW_MOUSE_BUTTON_LEFT;
+    event::DragEnd release;release.button=GLFW_MOUSE_BUTTON_LEFT;
+    button->onDragStart(press);
+    if(!face->isPressed()||q->getValue()!=float((value+1)%9))throw std::runtime_error("Multi-option click must depress and cycle, including wraparound");
+    if(i!=9) {
+      button->onDragEnd(release);
+      if(face->isPressed())throw std::runtime_error("Multi-option release must raise the face without resetting the value");
+      if(q->getValue()!=float((value+1)%9))throw std::runtime_error("Multi-option release must retain the new selection");
+      q->setImmediateValue(value);
+    }
+    sheet.addChild(button);
+  }
+  capture(&sheet,output+"/multi-option-buttons.png",scale,false);
+  APP->history->clear();
+  std::puts("Multi-option buttons: all nine raised values, held face, cycling, wraparound and release passed");
+}
 inline void renderBeekButtonSamples(const std::string& output,float scale) {
+  renderBeekMultiOptionButtons(output,scale);
   std::set<std::string> vocabularies;
   for(int i=0;i<256;++i) {
     auto identity=beekapoo::patchIdentity({"Maker "+std::to_string(i)+"/Button"},{});
@@ -65,6 +113,8 @@ inline void renderBeekButtonSamples(const std::string& output,float scale) {
         throw std::runtime_error("Momentary push caps must show their parameter name");
       if(!momentary && (face->label().empty() || !face->showLabel))
         throw std::runtime_error("Toggle and multi-position buttons must retain their value labels");
+      if(face->isPressed() != (button->multipleOptions()?false:q->getValue()>q->getMinValue()))
+        throw std::runtime_error("Only binary and momentary faces follow parameter state; multi-option faces stay raised");
       float gray=faces[i/6];face->faceColor=nvgRGBf(gray,gray,gray);face->updateContrast(background);
       for(int shade=0;shade<phlooper::WarpedDropdown::SHADE_COUNT;++shade) {
         auto fill=face->shadeColor(phlooper::WarpedDropdown::Shade(shade));

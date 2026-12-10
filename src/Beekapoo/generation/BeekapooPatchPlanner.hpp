@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "Beekapoo/generation/BeekapooPatchCatalog.hpp"
+#include "Beekapoo/patch/BeekapooParameterSelection.hpp"
 
 // Standalone graph planning. Port numbers belong only to the separate catalog;
 // no Rack modules, JSON, UI objects or engine state are needed here.
@@ -506,12 +507,16 @@ class Planner {
         continue;
       shuffle(p.inputs);
       p.inputs.resize(inputCount);
-      shuffle(p.parameters);
-      for (auto e : required)
+      std::map<int64_t, size_t> exposedParameters;
+      for (auto e : required) {
+        ++exposedParameters[e.node];
         p.parameters.erase(
             std::remove(p.parameters.begin(), p.parameters.end(), e),
             p.parameters.end());
-      p.parameters.resize(paramCount - required.size());
+      }
+      p.parameters = beekapoo_selection::parameters(
+          p.parameters, paramCount - required.size(), exposedParameters,
+          [](Endpoint e) { return int64_t(e.node); }, random);
       p.parameters.insert(p.parameters.end(), required.begin(), required.end());
       orderChannels(p);
       if (std::any_of(p.outputs.begin(), p.outputs.end(), [&](Endpoint e) {

@@ -36,32 +36,26 @@ inline void drawHeaderArt(const rack::widget::Widget::DrawArgs& args,
   } else {
     float tilt = (int(seed & 31) - 15) * .002f;
     float shear = (int((seed >> 5) & 31) - 15) * .003f;
-    float sx = scale * .82f;
-    float sy = std::min(target.size.y / ink.size.y * .83f,
-                        sx * (1.12f + ((seed >> 10) & 15) * .01f));
     // Center stacked artwork; otherwise right-align the visible ink.
     // Include the hash distortion when fitting it inside the margin.
-    float hx = ink.size.x * sx * .5f, hy = ink.size.y * sy * .5f;
+    float hx = ink.size.x * scale * .5f, hy = ink.size.y * scale * .5f;
     float extentX = std::abs(std::cos(tilt)) * hx +
                     std::abs(std::cos(tilt) * shear - std::sin(tilt)) * hy;
     float extentY = std::abs(std::sin(tilt)) * hx +
                     std::abs(std::sin(tilt) * shear + std::cos(tilt)) * hy;
-    float fit = std::min(1.f, std::min(target.size.x / (2 * extentX),
-                                       target.size.y / (2 * extentY)));
-    sx *= fit;
-    sy *= fit;
+    float fit = std::min(target.size.x / (2 * extentX),
+                         (target.size.y - 2) / (2 * extentY));
+    if (stacked) fit *= .82f;
+    scale *= fit;
     nvgTranslate(
         args.vg,
         stacked ? target.getCenter().x : target.getRight() - extentX * fit,
-        target.getCenter().y);
-    // Side-by-side artwork shares the title's visible top and bottom edges.
-    // Apply this after measuring the tilted/sheared logo so its hash cannot
-    // change the header alignment. Stacked artwork keeps its own proportions.
-    if (!stacked)
-      nvgScale(args.vg, 1, (target.size.y - 2) / (2 * extentY * fit));
+        stacked ? target.getCenter().y
+                : target.getBottom() - 1 - extentY * fit);
     nvgRotate(args.vg, tilt);
     nvgTransform(args.vg, 1, 0, shear, 1, 0, 0);
-    nvgScale(args.vg, sx, sy);
+    // Fit uniformly; extra header height must not stretch the logo.
+    nvgScale(args.vg, scale, scale);
     nvgTranslate(args.vg, -ink.size.x * .5f, -ink.size.y * .5f);
   }
   nvgTranslate(args.vg, -ink.pos.x, -ink.pos.y);

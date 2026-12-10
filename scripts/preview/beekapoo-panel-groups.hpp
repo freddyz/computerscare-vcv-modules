@@ -127,13 +127,13 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
     }
   }
   owner->sequence.steps.resize(2);
-  for (float width : {150.f, 240.f, 300.f, 420.f, 600.f}) {
+  for (float width : {150.f, 240.f, 300.f, 420.f, 600.f, 660.f}) {
     owner->arrangeByModule = owner->groupPortsByModule = true;
     owner->requestedWidth = width; owner->rename("Beekapoo");
-    m->panelTheme.store(width == 150 || width == 300 || width == 600 ? 2 : 1);
+    m->panelTheme.store(width == 150 || width == 300 || width == 660 ? 2 : 1);
     owner->layoutControls();
     auto header = beekapoo::Beekapoo::headerLayout(width, 7, 2);
-    if (width < 600)
+    if (width < 660)
       require(header.buttons[0].pos.y > header.logo.getBottom(),
               "Narrow and medium headers preserve title space with a lower button row");
     else

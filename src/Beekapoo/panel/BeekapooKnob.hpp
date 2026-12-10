@@ -353,10 +353,42 @@ struct ParametricKnob : app::Knob {
     }
     nvgClosePath(vg);
   }
-  void drawFace(const DrawArgs& args) {
+  void drawFace(const DrawArgs& args, float angle) {
     auto* vg = args.vg;
+    // The face is already rotated. Convert panel-space depth and lighting
+    // back into its local coordinates so neither direction turns with it.
+    auto local = [angle](Vec p) {
+      return Vec(p.x * std::cos(angle) + p.y * std::sin(angle),
+                 -p.x * std::sin(angle) + p.y * std::cos(angle));
+    };
+    const Vec center(12, 11.5f);
     if (mark.kind != KnobMark::BrokenRing) {
-      shape(vg, Vec(12, 11.5f + style.bevel));
+      // Match the section frames' down-right perspective, preserving the
+      // thickness length so the rotating silhouette stays inside its bounds.
+      const Vec depth =
+          local(Vec(1, .65f) * (style.bevel / std::sqrt(1.f + .65f * .65f)));
+      // Trace the front-facing edges at the top, the depth-facing edges
+      // at the base, and join their endpoints. This makes a solid sidewall
+      // rather than two separated copies of the face.
+      auto lowerEdge = [&](size_t i) {
+        Vec edge = profile[(i + 1) % profile.size()] - profile[i];
+        return edge.x * depth.y - edge.y * depth.x < 0;
+      };
+      nvgBeginPath(vg);
+      for (size_t i = 0; i < profile.size(); ++i) {
+        bool before = lowerEdge((i + profile.size() - 1) % profile.size());
+        bool after = lowerEdge(i);
+        Vec a = center + profile[i] + (before ? depth : Vec());
+        if (!i)
+          nvgMoveTo(vg, a.x, a.y);
+        else
+          nvgLineTo(vg, a.x, a.y);
+        if (before != after) {
+          Vec b = center + profile[i] + (after ? depth : Vec());
+          nvgLineTo(vg, b.x, b.y);
+        }
+      }
+      nvgClosePath(vg);
       nvgFillColor(vg, style.color(-.27f, dark));
       nvgFill(vg);
       nvgStrokeColor(vg, dark ? nvgRGB(120, 120, 120) : nvgRGB(29, 29, 29));
@@ -364,8 +396,10 @@ struct ParametricKnob : app::Knob {
       nvgStroke(vg);
     }
     shape(vg, Vec(12, 11.5f));
+    Vec lightStart = center + local(Vec(7, 4) - center);
+    Vec lightEnd = center + local(Vec(18, 20) - center);
     nvgFillPaint(vg, nvgLinearGradient(
-                         vg, 7, 4, 18, 20,
+                         vg, lightStart.x, lightStart.y, lightEnd.x, lightEnd.y,
                          style.color(style.shape == 6 ? .04f : .09f, dark),
                          style.color(style.shape == 6 ? -.02f : -.05f, dark)));
     nvgFill(vg);
@@ -479,7 +513,7 @@ struct ParametricKnob : app::Knob {
     nvgTranslate(vg, 12, 11.5f);
     nvgRotate(vg, angle);
     nvgTranslate(vg, -12, -11.5f);
-    drawFace(args);
+    drawFace(args, angle);
     // The cached body and pointer rotate together; scale marks and numbers
     // stay upright. The normalized profile fits at every angle.
     angle = 0;
@@ -503,8 +537,7 @@ struct ParametricKnob : app::Knob {
       nvgCurrentTransform(vg, transform);
       float pixels = 24.f * std::sqrt(transform[0] * transform[0] +
                                       transform[1] * transform[1]);
-      drawKnobMark(vg, mark, pointerRadii, ink, style.color(0, dark),
-                   pixels < 32);
+      drawKnobMark(vg, mark, pointerRadii, ink, style.color(0, dark), pixels);
     } else if (snap) {
       nvgBeginPath(args.vg);
       nvgCircle(args.vg, end.x, end.y, 1.45f);

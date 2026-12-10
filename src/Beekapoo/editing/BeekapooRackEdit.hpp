@@ -656,7 +656,7 @@ struct RackEditSession : widget::Widget {
         nvgBeginPath(args.vg);
         nvgRect(args.vg, position.x, position.y, module->box.size.x * zoom,
                 module->box.size.y * zoom);
-        nvgFillColor(args.vg, nvgRGBAf(0, 0, 0, preferences().outsideFade));
+        nvgFillColor(args.vg, nvgRGBAf(0, 0, 0, .6063257456f));
         nvgFill(args.vg);
       }
       nvgRestore(args.vg);

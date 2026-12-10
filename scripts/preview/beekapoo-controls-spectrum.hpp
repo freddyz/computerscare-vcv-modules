@@ -86,6 +86,7 @@ void renderBeekParamBlocks(const std::string& output, float scale, Add add, Requ
 template<class Add, class Require>
 void renderBeekControlSpectrum(const std::string& output, float scale, Add add, Require require) {
   auto* rack=APP->scene->rack;
+  const bool marks=std::string(std::getenv("BEEKAPOO_CONTROL_SPECTRUM"))=="marks";
   const int widths[]={6,8,10,12,9,12,14,16};
   const int counts[]={3,4,5,6,3,5,8,10};
   const int inputCounts[]={1,2,3,1,4,5,2,3};
@@ -118,7 +119,17 @@ void renderBeekControlSpectrum(const std::string& output, float scale, Add add, 
       auto* q=p->getParamQuantity();if(!q||!q->isBounded()||q->getRange()<=0)continue;
       (dynamic_cast<app::Switch*>(p)?buttons[i]:knobs[i]).push_back(p);
     }
-    int wanted=counts[example];
+    if(marks) {
+      auto priority=[&](app::ParamWidget* p) {
+        auto mark=beekapoo::knobMarkStyle(beekapoo::controlHash(beekapoo::paramFamily(p->getParamQuantity()->getLabel())),
+            beekapoo::controlHash(beekapoo::moduleStyleName(p->module->model)),owner->appearance);
+        return mark.kind==beekapoo::KnobMark::Beads||mark.kind==beekapoo::KnobMark::Coil||mark.kind==beekapoo::KnobMark::Zigzag?0:1;
+      };
+      for(auto& group:knobs)std::stable_sort(group.begin(),group.end(),[&](app::ParamWidget* a,app::ParamWidget* b){return priority(a)<priority(b);});
+      owner->getModule<beekapoo::Module>()->panelTheme.store(example%2?2:1);
+      owner->arrangeByModule=example>=6;owner->groupPortsByModule=example==7;
+    }
+    int wanted=marks?std::max(6,counts[example]):counts[example];
     int wantedButtons=buttonCounts[example];
     auto expose=[&](const std::vector<std::vector<app::ParamWidget*>>& groups,int number) {
       int added=0;
@@ -148,7 +159,7 @@ void renderBeekControlSpectrum(const std::string& output, float scale, Add add, 
     exposePorts(true,ins);exposePorts(false,outs);
     require(owner->parameters.size()==size_t(wanted),"Preview must expose exactly its requested parameter count");
     require(owner->ports.size()==size_t(ins+outs),"Preview must expose exactly its requested port count");
-    owner->requestedWidth=widths[example]*15;owner->layoutControls();owner->step();
+    owner->requestedWidth=widths[example]*15+(marks?60:0);owner->layoutControls();owner->step();
     for(const auto& p:owner->parameters)require(p.knob->visible,"Small spectrum must keep every parameter visible");
     for(const auto& p:owner->ports) {
       require(p.face->visible,"Every requested jack must be visible");

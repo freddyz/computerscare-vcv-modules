@@ -262,20 +262,12 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   }
   auto* rack=APP->scene->rack;
   {
-    beekapoo::OutsideFadeQuantity first,second;
-    float previous=first.getValue();first.setDisplayValue(72);
-    require(std::abs(second.getValue()-.72f)<.0001f,"Edit fade must be shared across menus");
-    first.setDisplayValue(100);require(second.getValue()==.9f,"Edit fade must stop at 90 percent");
-    first.setDisplayValue(-10);require(second.getValue()==0,"Edit fade must allow no fading");
-    first.setValue(previous);
-    auto path=output+"/runtime/fade-preferences-test.json";system::remove(path);
+    auto path=output+"/runtime/plugin-preferences-test.json";system::remove(path);
     beekapoo::Preferences fresh(path);
-    require(fresh.outsideFade==.45f,"Missing preferences must default to 45 percent");
     require(!fresh.startEmpty && !fresh.disablePanelShortcuts,
             "Missing preferences preserve existing placement and shortcut defaults");
-    fresh.outsideFade=.72f;fresh.startEmpty=true;fresh.disablePanelShortcuts=true;fresh.save();
+    fresh.startEmpty=true;fresh.disablePanelShortcuts=true;fresh.save();
     beekapoo::Preferences reopened(path);
-    require(std::abs(reopened.outsideFade-.72f)<.0001f,"Edit fade must survive a new Rack session");
     require(reopened.startEmpty && reopened.disablePanelShortcuts,
             "Both plugin-wide switches must persist across sessions");
     system::remove(path);

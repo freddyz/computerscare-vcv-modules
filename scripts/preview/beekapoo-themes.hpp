@@ -74,7 +74,7 @@ void renderBeekThemes(const std::string& output,float scale,Add add,Require requ
     require(m->panelTheme.load()==0&&owner->darkPanel(),"All Beekapoos must reset per-instance overrides");
     require(otherModule->panelTheme.load()==0&&other->darkPanel(),"All Beekapoos must update other live instances too");
     beekapoo::Preferences reloaded(prefs.path);
-    require(reloaded.defaultTheme==2&&reloaded.outsideFade==prefs.outsideFade,"Global theme must persist alongside outside fade");
+    require(reloaded.defaultTheme==2,"Global theme must persist");
     prefs.defaultTheme=0;settings::preferDarkPanels=false;owner->step();require(!owner->darkPanel(),"Default must follow Rack light");
     settings::preferDarkPanels=true;owner->step();require(owner->darkPanel(),"Default must follow Rack dark live");
     m->panelTheme.store(1);owner->step();require(!owner->darkPanel(),"Explicit light must override Rack dark");

@@ -27,6 +27,8 @@ struct KnobMarkStyle {
   KnobMark kind = KnobMark::Original;
   float width = .8f, length = .8f, spread = .18f, irregularity = .1f;
   int count = 4;
+  int cap = NVG_ROUND;
+  bool tipDot = true;
   bool hollow = false;
   bool projects() const {
     return kind == KnobMark::Fin || kind == KnobMark::Tab ||
@@ -49,6 +51,19 @@ inline KnobMarkStyle knobMarkStyle(uint64_t family, uint64_t source,
   mark.irregularity = .03f + float((hash >> 40) & 255) / 255.f * .09f;
   mark.count = 3 + (hash >> 48) % 4;
   mark.hollow = (hash >> 52) & 1;
+  if (mark.kind != KnobMark::BrokenRing) {
+    const int caps[] = {NVG_ROUND, NVG_BUTT, NVG_SQUARE};
+    mark.cap = caps[(hash >> 54) % 3];
+  }
+  if (mark.kind == KnobMark::Zigzag || mark.kind == KnobMark::Coil) {
+    unsigned weight = mixIdentity(hash, 0x7374726f6b65ull) % 100;
+    mark.width = weight < 40   ? .55f
+                 : weight < 70 ? .85f
+                 : weight < 90 ? 1.2f
+                 : weight < 97 ? 1.6f
+                               : 2.f;
+    mark.tipDot = (hash >> 61) & 1;
+  }
   return mark;
 }
 // Map normalized face coordinates to the actual cached silhouette. This keeps
@@ -64,7 +79,7 @@ inline Vec knobMarkPoint(const std::array<float, 64>& radii, Vec point) {
 }
 inline void drawKnobMark(NVGcontext* vg, const KnobMarkStyle& mark,
                          const std::array<float, 64>& radii, NVGcolor ink,
-                         NVGcolor face, bool small) {
+                         NVGcolor face, float pixels) {
   auto point = [&](float x, float y) {
     return knobMarkPoint(radii, Vec(x, y));
   };
@@ -109,11 +124,11 @@ inline void drawKnobMark(NVGcontext* vg, const KnobMarkStyle& mark,
     }
   };
   float length = mark.length, spread = mark.spread;
-  int count = small ? std::min(3, mark.count) : mark.count;
+  int count = pixels < 32 ? std::min(3, mark.count) : mark.count;
   nvgStrokeColor(vg, ink);
   nvgFillColor(vg, ink);
   nvgStrokeWidth(vg, mark.width);
-  nvgLineCap(vg, NVG_ROUND);
+  nvgLineCap(vg, mark.cap);
   nvgLineJoin(vg, NVG_ROUND);
   nvgBeginPath(vg);
   switch (mark.kind) {
@@ -149,6 +164,10 @@ inline void drawKnobMark(NVGcontext* vg, const KnobMarkStyle& mark,
       break;
     case KnobMark::Zigzag:
     case KnobMark::Coil:
+      // Thick strokes need fewer turns to remain a visible squiggle.
+      count = std::min(
+          count, std::max(2, int((point(0, -length) - point(0, -.06f)).norm() /
+                                 (mark.width * 1.6f))));
       move(0, -.06f);
       if (mark.kind == KnobMark::Zigzag) {
         for (int i = 1; i < count * 2; ++i)
@@ -163,7 +182,7 @@ inline void drawKnobMark(NVGcontext* vg, const KnobMarkStyle& mark,
         }
       }
       nvgStroke(vg);
-      dot(0, -length, mark.width * .65f);
+      if (mark.tipDot) dot(0, -length, mark.width * .65f);
       break;
     case KnobMark::RimPatch:
       arc(-spread * 1.6f, spread * 1.6f, .87f);
@@ -213,13 +232,22 @@ inline void drawKnobMark(NVGcontext* vg, const KnobMarkStyle& mark,
       line(0, -.43f);
       nvgStroke(vg);
       break;
-    case KnobMark::Beads:
+    case KnobMark::Beads: {
+      // Keep even the smallest bead readable, reducing the count before
+      // enlarged dots would run together on a small face.
+      float minimum =
+          std::max(.65f, std::min(1.5f, 18.f / std::max(1.f, pixels)));
+      float largest = std::max(minimum, mark.width);
+      float span = (point(0, -length) - point(0, -.14f)).norm();
+      count =
+          std::min(count, std::max(2, int(span / (2 * largest + .35f)) + 1));
       for (int i = 0; i < count; ++i) {
         float t = float(i) / std::max(1, count - 1);
         dot(mark.irregularity * std::sin(i * 2.f), -.14f - t * (length - .14f),
-            mark.width * (.35f + .65f * t));
+            std::max(minimum, mark.width * (.6f + .4f * t)));
       }
       break;
+    }
     case KnobMark::BentArm:
       move(0, 0);
       line(spread, -.2f);
