@@ -135,8 +135,7 @@ bool handleKeyboard(const HoverKeyEvent& e) {
     if (e.action == GLFW_PRESS) setFrontLockMode(false);
     return true;
   }
-  if (e.key == GLFW_KEY_GRAVE_ACCENT && (mods == 0 || mods == GLFW_MOD_SHIFT))
-    return true;
+  if (computerscare::shortcuts::helpKey(e.key, mods)) return true;
   if (!mods && e.key >= GLFW_KEY_0 && e.key <= GLFW_KEY_9) {
     if (e.action == GLFW_PRESS) playButtonKey(e.key);
     return true;
@@ -177,10 +176,7 @@ void stepKeyboard() {
     shortcutPaint = std::make_shared<std::function<void(const DrawArgs&)>>(
         [this](const DrawArgs& args) {
           if (args.fb || !module || panelShortcutsDisabled() ||
-              !APP->window->win ||
-              glfwGetKey(APP->window->win, GLFW_KEY_GRAVE_ACCENT) !=
-                  GLFW_PRESS ||
-              keyboardBlocked())
+              !computerscare::shortcuts::held() || keyboardBlocked())
             return;
           bool hovered = false;
           for (auto* w = APP->event->getHoveredWidget(); w; w = w->parent)
@@ -192,7 +188,7 @@ void stepKeyboard() {
           paintKeyboard(args, true);
           nvgRestore(args.vg);
         });
-    auto* overlay = new ShortcutOverlay;
+    auto* overlay = new computerscare::shortcuts::Overlay;
     overlay->paint = shortcutPaint;
     homeRack->addChild(overlay);
   }
@@ -207,82 +203,20 @@ void stepKeyboard() {
   }
 }
 void paintKeyboard(const DrawArgs& args, bool fitViewport) {
-  auto font = APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
-  if (!font) return;
-  auto* vg = args.vg;
-  nvgSave(vg);
-  nvgFontFaceId(vg, font->handle);
-  auto plaque = [&](Rect r, bool accent) {
-    nvgBeginPath(vg);
-    nvgMoveTo(vg, r.pos.x, r.pos.y + 1);
-    nvgLineTo(vg, r.getRight() - 1, r.pos.y);
-    nvgLineTo(vg, r.getRight(), r.getBottom() - 1);
-    nvgLineTo(vg, r.pos.x + 1, r.getBottom());
-    nvgClosePath(vg);
-    nvgFillColor(
-        vg, accent ? nvgRGBA(236, 223, 139, 245) : nvgRGBA(31, 34, 34, 245));
-    nvgFill(vg);
-    nvgStrokeColor(vg, nvgRGBA(6, 8, 8, 235));
-    nvgStrokeWidth(vg, .7f);
-    nvgStroke(vg);
-  };
-  auto badge = [&](widget::Widget* control, const std::string& key) {
-    if (!control || !control->visible) return;
-    nvgFontSize(vg, 7.5f);
-    float width = nvgTextBounds(vg, 0, 0, key.c_str(), nullptr, nullptr) + 4;
-    Vec corner = control->getRelativeOffset(Vec(control->box.size.x, 0), this);
-    Rect rect(corner + Vec(1 - width, -7), Vec(width, 10));
-    Vec center = rect.getCenter();
-    plaque(rect, true);
-    nvgFillColor(vg, nvgRGB(24, 26, 25));
-    nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-    nvgText(vg, center.x, center.y, key.c_str(), nullptr);
-  };
+  using namespace computerscare::shortcuts;
+  std::vector<Entry> entries;
   for (const auto& binding : keyBindings()) {
-    badge(shortcutButton(binding.action), binding.badge);
+    badge(args, this, shortcutButton(binding.action), binding.badge);
+    entries.emplace_back(binding.badge, binding.help);
   }
   auto buttons = keyboardButtons();
   int banks = std::max(1, (int(buttons.size()) + 9) / 10);
   int bank = clamp(buttonKeyBank, 0, banks - 1);
   for (int i = 0; i < 10 && bank * 10 + i < int(buttons.size()); ++i)
-    badge(buttons[bank * 10 + i], std::to_string((i + 1) % 10));
-  float width = 218, height = 100 + keyBindings().size() * 11.5f;
-  Vec guide(box.size.x + 9, 5);
-  if (fitViewport) {
-    float zoom = std::max(.1f, getAbsoluteZoom());
-    Vec origin = getAbsoluteOffset(Vec());
-    Vec available = APP->scene->box.size / zoom, offset = origin / zoom;
-    if (offset.x + guide.x + width > available.x - 4) guide.x = -width - 9;
-    guide.x = clamp(guide.x, 4 - offset.x,
-                    std::max(4 - offset.x, available.x - width - offset.x - 4));
-    guide.y =
-        clamp(guide.y, 4 - offset.y,
-              std::max(4 - offset.y, available.y - height - offset.y - 4));
-  }
-  plaque(Rect(guide, Vec(width, height)), false);
-  nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-  nvgFontSize(vg, 12);
-  nvgFillColor(vg, nvgRGB(236, 223, 139));
-  nvgText(vg, guide.x + 10, guide.y + 9, "BEEKAPOO KEYS", nullptr);
-  nvgFontSize(vg, 8.5f);
-  nvgFillColor(vg, nvgRGB(205, 210, 209));
-  nvgText(vg, guide.x + 10, guide.y + 27,
-          "Hold ~   ·   shortcuts act on this Beek", nullptr);
-  float y = guide.y + 45;
-  for (const auto& binding : keyBindings()) {
-    nvgFillColor(vg, nvgRGB(236, 223, 139));
-    nvgText(vg, guide.x + 10, y, binding.badge, nullptr);
-    nvgFillColor(vg, nvgRGB(235, 238, 237));
-    nvgText(vg, guide.x + 53, y, binding.help, nullptr);
-    y += 11.5f;
-  }
-  y += 7;
-  std::string bankText = "1–9, 0  Exposed buttons  ·  bank " +
-                         std::to_string(bank + 1) + "/" + std::to_string(banks);
-  nvgText(vg, guide.x + 10, y, bankText.c_str(), nullptr);
-  nvgText(vg, guide.x + 10, y + 13, "[ / ]  Change bank   ·   ⇧ Shift   ⌥ Alt",
-          nullptr);
-  nvgText(vg, guide.x + 10, y + 28, "Edit: E / X  Expose   ·   Esc  Done",
-          nullptr);
-  nvgRestore(vg);
+    badge(args, this, buttons[bank * 10 + i], std::to_string((i + 1) % 10));
+  entries.emplace_back("1–9, 0", "Exposed buttons · bank " +
+                                     std::to_string(bank + 1) + "/" +
+                                     std::to_string(banks));
+  entries.emplace_back("[ / ]", "Change button bank");
+  guide(args, this, "Beekapoo", entries, fitViewport);
 }

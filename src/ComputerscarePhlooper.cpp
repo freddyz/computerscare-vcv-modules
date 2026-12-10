@@ -17,6 +17,7 @@
 #include "Phlooper/Wav.hpp"
 #include "Phlooper/Waveform.hpp"
 #include "Phlooper/Zoom.hpp"
+#include "components/ShortcutOverlay.hpp"
 #include "components/VisualPanelMode.hpp"
 
 struct PhlooperRecordMixQuantity : ParamQuantity {
@@ -295,7 +296,7 @@ struct ComputerscarePhlooper : Module {
     configParam(COUNT, 1, 16, 2, "Active loops")->snapEnabled = true;
     configSwitch(MODE, 0, 3, 1, "Phase mode",
                  {"Length (ms)", "Length (%)", "Speed (%)", "Beats"});
-    configSwitch(SHOW_TRANSPORT, 0, 1, 1, "Per-channel controls",
+    configSwitch(SHOW_TRANSPORT, 0, 1, 0, "Per-channel controls",
                  {"Hidden", "Visible"});
     configSwitch(SPEED_OFFSET_CURVE, 0, 1, 0, "Speed offset curve",
                  {"Linear", "Multiplicative"});
@@ -2333,19 +2334,6 @@ struct PhlooperBackplate : widget::TransparentWidget {
     widget::TransparentWidget::draw(args);
   }
 };
-// Rack draws cables on layer 3 after module lights. A rack-level sibling
-// placed after the cable container keeps shortcut badges above the cables.
-struct PhlooperShortcutOverlay : widget::TransparentWidget {
-  std::weak_ptr<std::function<void(const DrawArgs&)>> drawShortcuts;
-  void step() override {
-    if (drawShortcuts.expired()) requestDelete();
-    widget::TransparentWidget::step();
-  }
-  void drawLayer(const DrawArgs& args, int layer) override {
-    if (layer == 3)
-      if (auto draw = drawShortcuts.lock()) (*draw)(args);
-  }
-};
 struct PhlooperViewButton : computerscare::ReturnToNormalButton {
   std::string caption;
   bool pressed = false;
@@ -2395,69 +2383,28 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
   SmoothKnob* previewKnobs[3]{};
   ComputerscareMeterSignal previewMeters[2];
   std::shared_ptr<std::function<void(const DrawArgs&)>> shortcutDraw;
-  void drawShortcuts(const DrawArgs& args) {
-    if (args.fb || !module || !APP->window->win ||
-        glfwGetKey(APP->window->win, GLFW_KEY_GRAVE_ACCENT) != GLFW_PRESS)
-      return;
-    auto belongsToModule = [this](widget::Widget* widget) {
-      for (auto* current = widget; current; current = current->parent)
-        if (current == this) return true;
-      return false;
-    };
-    bool active = belongsToModule(APP->event->getHoveredWidget()) ||
-                  belongsToModule(APP->event->getSelectedWidget()) ||
-                  belongsToModule(APP->event->getDraggedWidget()) ||
-                  APP->scene->rack->isSelected(this);
-    if (!active) return;
-    auto font =
-        APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
-    if (!font) return;
-    if (static_cast<ComputerscarePhlooper*>(module)->compactUi) {
-      nvgSave(args.vg);
-      nvgBeginPath(args.vg);
-      nvgRect(args.vg, 36, 35, 225, 146);
-      nvgFillColor(args.vg, nvgRGBA(13, 29, 28, 235));
-      nvgFill(args.vg);
-      nvgFontFaceId(args.vg, font->handle);
-      nvgFontSize(args.vg, 12);
-      nvgFillColor(args.vg, nvgRGB(220, 243, 228));
-      nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-      const char* lines[] = {"[space] Stop   [m] Mute   [h] Hold",
-                             "[r] Record   [e] Erase   [t] Restart",
-                             "[z] Zoom   [c] Per-loop controls",
-                             "[w] Monitor input (hold)", "[escape] Small view"};
-      for (int i = 0; i < 5; ++i)
-        nvgText(args.vg, 44, 46 + i * 25, lines[i], nullptr);
-      nvgRestore(args.vg);
-      return;
-    }
+  void drawShortcuts(const DrawArgs& args, bool force = false) {
+    using namespace computerscare::shortcuts;
+    if (!module || (!force && (args.fb || !held() || !active(this)))) return;
     const int ids[] = {
         ComputerscarePhlooper::STOP,  ComputerscarePhlooper::MUTE,
         ComputerscarePhlooper::HOLD,  ComputerscarePhlooper::RECORD,
         ComputerscarePhlooper::ERASE, ComputerscarePhlooper::RESTART,
         ComputerscarePhlooper::ZOOM,  ComputerscarePhlooper::SHOW_TRANSPORT,
         ComputerscarePhlooper::MIX};
-    const char* keys[] = {"[space]", "[m]", "[h]", "[r]", "[e]",
-                          "[t]",     "[z]", "[c]", "[w]"};
-    nvgSave(args.vg);
-    nvgFontFaceId(args.vg, font->handle);
-    nvgFontSize(args.vg, 12.f);
-    nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-    for (int i = 0; i < 9; ++i) {
-      auto* control = getParam(ids[i]);
-      if (!control || !control->visible) continue;
-      float x = control->box.pos.x + control->box.size.x - 2.f;
-      float y = control->box.pos.y + 1.f;
-      float width =
-          nvgTextBounds(args.vg, 0, 0, keys[i], nullptr, nullptr) + 8.f;
-      nvgBeginPath(args.vg);
-      nvgRoundedRect(args.vg, x - width * .5f, y - 8.f, width, 16.f, 3.f);
-      nvgFillColor(args.vg, nvgRGBA(13, 29, 28, 185));
-      nvgFill(args.vg);
-      nvgFillColor(args.vg, nvgRGB(220, 243, 228));
-      nvgText(args.vg, x, y, keys[i], nullptr);
-    }
-    nvgRestore(args.vg);
+    const std::vector<Entry> entries{{"Space", "Stop"},
+                                     {"M", "Mute"},
+                                     {"H", "Hold"},
+                                     {"R", "Record"},
+                                     {"E", "Erase (hold)"},
+                                     {"T", "Restart"},
+                                     {"Z", "Zoom"},
+                                     {"C", "Per-loop controls"},
+                                     {"W", "Monitor input (hold)"},
+                                     {"Esc", "Small view"}};
+    for (int i = 0; i < 9; ++i)
+      badge(args, this, getParam(ids[i]), entries[i].key);
+    guide(args, this, "Phlooper", entries, !force);
   }
   bool monitorKeyHeld = false;
   float monitorPreviousMix = 0.f;
@@ -2484,8 +2431,8 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
             drawShortcuts(args);
             nvgRestore(args.vg);
           });
-      auto* overlay = new PhlooperShortcutOverlay;
-      overlay->drawShortcuts = shortcutDraw;
+      auto* overlay = new computerscare::shortcuts::Overlay;
+      overlay->paint = shortcutDraw;
       APP->scene->rack->addChild(overlay);
     }
     if (module && APP->window->win) {
@@ -2522,6 +2469,10 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
     }
   }
   void onHoverKey(const event::HoverKey& e) override {
+    if (module && computerscare::shortcuts::helpKey(e.key, e.mods)) {
+      e.consume(this);
+      return;
+    }
     if (module && e.key == GLFW_KEY_W && e.action == GLFW_RELEASE &&
         monitorKeyHeld) {
       releaseMonitorKey();

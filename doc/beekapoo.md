@@ -32,7 +32,7 @@ Any existing MIDI maps to a module's params should remain un-changed when the mo
 
 The panel can be resized by dragging the handles on either side of the module. The params and jacks will re-arrange and re-size themselves to fit. The generated module title and visual look is completely determined by the manufacturers, modules, and internal cables of the Subpatch. So, the same patch will always have the same generated name. A name you enter yourself is kept until you clear it.
 
-Use **Hide Beekapoo controls** in the three-dot menu to free up panel space. The **Actions CV** jack moves to the left of the header buttons.
+Use **Hide Beekapoo controls** in the three-dot menu to free up panel space. The **Actions CV** jack moves to the left of the header buttons. At narrow widths, **Edit** becomes an eye icon or moves into the three-dot menu.
 
 ## Randomization and patch generation
 
@@ -116,7 +116,7 @@ When importing a patch with VCV Audio or Stoermelder Audio 64 interfaces, choose
 
 ## Shortcuts
 
-Hold **~** to see the available keyboard shortcuts. To turn off Beekapoo's front-panel shortcuts, use **Plugin settings → Disable keyboard shortcuts** in the module's right-click menu. Edit mode shortcuts still work.
+Hold **~** or **F2** to see the available keyboard shortcuts. To turn off Beekapoo's front-panel shortcuts, use **Plugin settings → Disable keyboard shortcuts** in the module's right-click menu. Edit mode shortcuts still work.
 
 - **Q / W**: wiggle exposed / all. **R / T**: randomize exposed / all.
 - **Space**: clock on/off. **Z / X**: previous / next step. **B**: reset.

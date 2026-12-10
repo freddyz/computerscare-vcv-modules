@@ -356,12 +356,13 @@ struct RackEditSession : widget::Widget {
                 static_cast<app::PortWidget*>(nullptr), p);
       }
   }
+  computerscare::shortcuts::HelpKeys helpKeys;
   void onHoverKey(const HoverKeyEvent& e) override {
     bool blocked = !owner || owner->keyboardBlocked();
     int mods = e.mods & RACK_MOD_MASK;
-    if (e.key == GLFW_KEY_GRAVE_ACCENT &&
-        (mods == 0 || mods == GLFW_MOD_SHIFT)) {
-      showKeyboard = !blocked && e.action != GLFW_RELEASE;
+    if (helpKeys.event(e.key, mods, e.action)) {
+      if (blocked) helpKeys.clear();
+      showKeyboard = helpKeys.any();
       if (!blocked) e.consume(this);
       return;
     }
@@ -623,39 +624,23 @@ struct RackEditSession : widget::Widget {
     logo.draw(args);
   }
   void paintKeyboard(const DrawArgs& args) {
-    auto font =
-        APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
-    if (!font) return;
-    auto* vg = args.vg;
-    nvgSave(vg);
-    nvgFontFaceId(vg, font->handle);
-    nvgFontSize(vg, 10.5f);
-    nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-    const std::pair<ActionButton*, const char*> hints[] = {
-        {done, "Esc"},
-        {exposeButton, "E / X"},
-        {randomLockButton, "L"},
-        {nearButton, "Shift+F"},
-        {farButton, "F"}};
-    for (const auto& hint : hints) {
-      const auto& r = hint.first->box;
-      float width = nvgTextBounds(vg, 0, 0, hint.second, nullptr, nullptr) + 8;
-      float x = r.getRight() - width, y = r.pos.y - 6;
-      nvgBeginPath(vg);
-      nvgMoveTo(vg, x, y + 1);
-      nvgLineTo(vg, x + width - 1, y);
-      nvgLineTo(vg, x + width, y + 12);
-      nvgLineTo(vg, x + 1, y + 13);
-      nvgClosePath(vg);
-      nvgFillColor(vg, nvgRGB(236, 223, 139));
-      nvgFill(vg);
-      nvgStrokeColor(vg, nvgRGB(24, 26, 25));
-      nvgStrokeWidth(vg, .7f);
-      nvgStroke(vg);
-      nvgFillColor(vg, nvgRGB(24, 26, 25));
-      nvgText(vg, x + width / 2, y + 6.5f, hint.second, nullptr);
-    }
-    nvgRestore(vg);
+    using namespace computerscare::shortcuts;
+    for (const auto& hint : std::vector<std::pair<ActionButton*, const char*>>{
+             {done, "Esc"},
+             {exposeButton, "E / X"},
+             {randomLockButton, "L"},
+             {nearButton, "Shift+F"},
+             {farButton, "F"}})
+      badge(args, this, hint.first, hint.second);
+    guide(args, this, "Beekapoo",
+          {{"Esc", "Done"},
+           {"E / X", "Expose controls"},
+           {"L", "Lock controls"},
+           {"P", "Show panel"},
+           {"N", "Add new modules inside"},
+           {"F", "Move far"},
+           {"Shift+F", "Move near"}},
+          true, Vec(10, toolbarHeight + 12));
   }
   void draw(const DrawArgs& args) override {
     if (owner && !finished) {

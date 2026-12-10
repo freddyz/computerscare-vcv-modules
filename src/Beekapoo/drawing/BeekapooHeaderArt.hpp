@@ -54,6 +54,11 @@ inline void drawHeaderArt(const rack::widget::Widget::DrawArgs& args,
         args.vg,
         stacked ? target.getCenter().x : target.getRight() - extentX * fit,
         target.getCenter().y);
+    // Side-by-side artwork shares the title's visible top and bottom edges.
+    // Apply this after measuring the tilted/sheared logo so its hash cannot
+    // change the header alignment. Stacked artwork keeps its own proportions.
+    if (!stacked)
+      nvgScale(args.vg, 1, (target.size.y - 2) / (2 * extentY * fit));
     nvgRotate(args.vg, tilt);
     nvgTransform(args.vg, 1, 0, shear, 1, 0, 0);
     nvgScale(args.vg, sx, sy);

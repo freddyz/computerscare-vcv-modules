@@ -127,18 +127,18 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
     }
   }
   owner->sequence.steps.resize(2);
-  for (float width : {150.f, 240.f, 300.f, 420.f}) {
+  for (float width : {150.f, 240.f, 300.f, 420.f, 600.f}) {
     owner->arrangeByModule = owner->groupPortsByModule = true;
     owner->requestedWidth = width; owner->rename("Beekapoo");
-    m->panelTheme.store(width == 150 || width == 420 ? 2 : 1);
+    m->panelTheme.store(width == 150 || width == 300 || width == 600 ? 2 : 1);
     owner->layoutControls();
     auto header = beekapoo::Beekapoo::headerLayout(width, 7, 2);
-    if (width == 240 || width == 300)
-      require(!header.text && header.buttons[0].pos.y < header.logo.getBottom() && header.height < 50,
-              "Medium widths condense header controls onto the title row");
-    if (width == 150)
+    if (width < 600)
       require(header.buttons[0].pos.y > header.logo.getBottom(),
-              "Narrow headers keep a separate button row");
+              "Narrow and medium headers preserve title space with a lower button row");
+    else
+      require(header.text && header.buttons[0].getBottom() == header.logo.getBottom()-1 && header.artwork.size.x >= 240,
+              "Wide headers retain full captions and bottom-align inline buttons");
     auto* parent = owner->parent; auto pos = owner->box.pos;
     parent->removeChild(owner); owner->box.pos = Vec();
     capture(owner, output + string::f("/grouped-header-%.0f.png", width), scale, false);
@@ -430,9 +430,13 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   owner->box.pos = pos;
   parent->addChild(owner);
   auto narrowHeader = beekapoo::Beekapoo::headerLayout(45, 10, 1, true);
-  require(narrowHeader.actions.getRight() < narrowHeader.buttons[0].pos.x &&
-              narrowHeader.buttons[0].getRight() <= 39.f,
-          "The smallest header fits Actions CV to the left of Edit");
+  require(!narrowHeader.visible[0] && !narrowHeader.visible[1] &&
+              narrowHeader.actions.getRight() < narrowHeader.buttons[2].pos.x &&
+              narrowHeader.actions.getCenter().y == narrowHeader.buttons[2].getCenter().y,
+          "The smallest header keeps CV and menu on one row, hiding Edit");
+  auto eyeHeader = beekapoo::Beekapoo::headerLayout(60, 10, 1, true);
+  require(eyeHeader.visible[0] && eyeHeader.editIconOnly,
+          "An eye-only Edit button fits beside CV and menu at four HP");
   m->hideControls.store(true);
   for (float width : {60.f, 240.f, 420.f}) {
     owner->requestedWidth = width;

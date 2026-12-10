@@ -4,6 +4,8 @@
 #include <string>
 #include <vector>
 
+#include "../../ComputerscareDisplayBounds.hpp"
+
 namespace beekapoo {
 namespace drawing {
 struct HeaderTitleLine {
@@ -46,8 +48,8 @@ inline HeaderTitleLayout layoutHeaderTitle(NVGcontext* vg,
   HeaderTitleLayout layout;
   layout.fontSize = fitHeaderTitle(vg, name, size);
   nvgFontSize(vg, layout.fontSize);
-  float lineHeight = 0;
-  nvgTextMetrics(vg, nullptr, nullptr, &lineHeight);
+  float lineHeight = 0, ascender = 0;
+  nvgTextMetrics(vg, &ascender, nullptr, &lineHeight);
   const char* begin = name.c_str();
   const char* cursor = begin;
   NVGtextRow rows[8];
@@ -60,6 +62,33 @@ inline HeaderTitleLayout layoutHeaderTitle(NVGcontext* vg,
     for (int i = 0; i < count; ++i) {
       float bounds[4];
       nvgTextBounds(vg, 0, y, rows[i].start, rows[i].end, bounds);
+      // NanoVG returns line spacing vertically, including empty space above
+      // and below the letters. Fit the actual Display font outlines instead.
+      float top = INFINITY, bottom = -INFINITY;
+      for (const char* p = rows[i].start; p < rows[i].end;) {
+        uint32_t cp = static_cast<unsigned char>(*p++);
+        int continuation = cp < 0x80 ? 0 : cp < 0xe0 ? 1 : cp < 0xf0 ? 2 : 3;
+        if (continuation) cp &= (1u << (6 - continuation)) - 1;
+        for (int n = 0; n < continuation && p < rows[i].end; ++n)
+          cp = (cp << 6) | (static_cast<unsigned char>(*p++) & 0x3f);
+        if (cp == ' ' || cp == '\t' || cp == 0xa0) continue;
+        const auto& glyphs = computerscare::type::displayGlyphBounds;
+        auto* glyph = std::lower_bound(
+            std::begin(glyphs), std::end(glyphs), cp,
+            [](const computerscare::type::DisplayGlyphBounds& a, uint32_t b) {
+              return a.codepoint < b;
+            });
+        float units = layout.fontSize / computerscare::type::displayFontHeight;
+        bool known = glyph != std::end(glyphs) && glyph->codepoint == cp;
+        top = std::min(top,
+                       known ? y + ascender - glyph->top * units : bounds[1]);
+        bottom = std::max(
+            bottom, known ? y + ascender - glyph->bottom * units : bounds[3]);
+      }
+      if (top <= bottom) {
+        bounds[1] = top;
+        bounds[3] = bottom;
+      }
       minimum.x = std::min(minimum.x, bounds[0]);
       minimum.y = std::min(minimum.y, bounds[1]);
       maximum.x = std::max(maximum.x, bounds[2]);
@@ -78,11 +107,10 @@ inline void drawHeaderTitle(NVGcontext* vg, const std::string& name,
                             const HeaderTitleLayout& layout,
                             rack::math::Rect area) {
   if (layout.lines.empty()) return;
-  float stretch = std::max(
-      1.f, std::min(3.f, (area.size.y - 2) / std::max(1.f, layout.ink.size.y)));
+  float stretch = (area.size.y - 2) / std::max(1.f, layout.ink.size.y);
   nvgSave(vg);
   nvgTranslate(vg, area.pos.x + 1 - std::min(0.f, layout.ink.pos.x),
-               area.pos.y + 1 - layout.ink.pos.y * stretch);
+               area.getBottom() - 1 - layout.ink.getBottom() * stretch);
   nvgScale(vg, 1, stretch);
   nvgFontSize(vg, layout.fontSize);
   // NanoVG's font raster scale changes under stretch/zoom. Re-running its

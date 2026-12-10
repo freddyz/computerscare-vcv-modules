@@ -121,6 +121,7 @@ void capture(widget::Widget* widget, const std::string& path, float scale,
 #include "groups.hpp"
 #include "context-menus.hpp"
 #include "beekapoo.hpp"
+#include "shortcut-overlays.hpp"
 
 void checkMaxVisual(app::ModuleWidget* widget,bool& compact,const std::string& path,float scale) {
   float width=widget->box.size.x;
@@ -902,6 +903,7 @@ int main(int argc, char** argv) {
     plugin.path = argv[1];
     plugin.slug = "computerscare";
     pluginInstance = &plugin;
+    if(std::getenv("SHORTCUT_PREVIEWS")) { renderShortcutOverlays(plugin,argv[3],scale); return 0; }
     if(std::getenv("CONTEXT_MENU_PRINT")) {
       renderContextMenus(plugin,argv[3],scale);
       return 0;
@@ -1019,7 +1021,10 @@ int main(int argc, char** argv) {
       if (argc == 7 && std::string(argv[6]) == "laundry-soup")
         browserModel = modelComputerscareLaundrySoup;
       browserModel->plugin = &plugin;
-      if(browserModel==modelComputerscareVolyPector && std::getenv("VOLY_PREVIEW_CHECKS"))checkVolyKeyboard(browserModel,[&](app::ModuleWidget* widget){capture(widget,std::string(argv[3])+"/01-shortcuts.png",scale);});
+      if(browserModel==modelComputerscareVolyPector && std::getenv("VOLY_PREVIEW_CHECKS"))checkVolyKeyboard(browserModel,[&](app::ModuleWidget* widget){
+        auto* owner=static_cast<ComputerscareVolyPectorWidget*>(widget);
+        captureShortcuts(owner,std::string(argv[3])+"/01-shortcuts.png",scale,[&](const widget::Widget::DrawArgs& args){owner->drawShortcuts(args,true);});
+      });
       if(browserModel==modelComputerscareVolyPector && std::getenv("VOLY_PREVIEW_CHECKS"))checkVolyMulti(browserModel,argv[3],scale);
       auto browserWidget = std::unique_ptr<app::ModuleWidget>(
           browserModel->createModuleWidget(nullptr));

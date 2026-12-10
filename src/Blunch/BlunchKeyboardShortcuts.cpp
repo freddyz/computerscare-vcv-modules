@@ -1,6 +1,7 @@
 #include "BlunchKeyboardShortcuts.hpp"
 
 #include "../Computerscare.hpp"
+#include "components/ShortcutKeys.hpp"
 
 namespace computerscare {
 namespace blunch {
@@ -77,8 +78,8 @@ ControlCommand handleControlShortcut(int key, int mods, int action,
 bool isShortcutHelpCharacter(uint32_t codepoint) { return codepoint == '`'; }
 
 bool isShortcutHelpKey(int key, const std::string& keyName, int mods) {
-  return (key == GLFW_KEY_GRAVE_ACCENT || keyName == "`") &&
-         (mods & RACK_MOD_MASK) == 0;
+  return shortcuts::helpKey(keyName == "`" ? GLFW_KEY_GRAVE_ACCENT : key, mods,
+                            true);
 }
 
 }  // namespace blunch

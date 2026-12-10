@@ -2063,7 +2063,9 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   dispatchEditKey(GLFW_KEY_L);require(!joint->randomLockMode,"Edit shortcuts do not steal text entry");
   APP->event->setSelectedWidget(nullptr);APP->scene->removeChild(field);delete field;
   dispatchEditKey(GLFW_KEY_GRAVE_ACCENT,GLFW_MOD_SHIFT);require(joint->showKeyboard,"Tilde shows edit shortcuts");
-  dispatchEditKey(GLFW_KEY_GRAVE_ACCENT,0,GLFW_RELEASE);require(!joint->showKeyboard,"Release hides shortcuts");
+  dispatchEditKey(GLFW_KEY_F2);require(joint->showKeyboard,"F2 also shows Edit shortcuts");
+  dispatchEditKey(GLFW_KEY_GRAVE_ACCENT,0,GLFW_RELEASE);require(joint->showKeyboard,"F2 keeps help visible after releasing tilde");
+  dispatchEditKey(GLFW_KEY_F2,0,GLFW_RELEASE);require(!joint->showKeyboard,"Release hides shortcuts");
   require(joint->showMembers,"Subpatch member logos must be enabled by default");
   joint->toggleMemberMarks();
   auto* markerState=jointHost->editSessionState();

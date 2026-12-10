@@ -33,8 +33,13 @@ void testBeekKeyboard(const std::string& output, float scale, Add add, Require r
     widget::Widget::HoverKeyEvent e;
     e.context = &context; e.key = code; e.action = action; e.mods = mods;
     owner->onHoverKey(e);
+    return e.isConsumed();
   };
   require(!owner->keyboardBlocked(), "Keyboard is available over Beek");
+  for(int code:{GLFW_KEY_F2,GLFW_KEY_GRAVE_ACCENT})
+    for(int action:{GLFW_PRESS,GLFW_REPEAT,GLFW_RELEASE})
+      require(key(code,action),"Beek consumes both shortcut-help keys");
+  require(key(GLFW_KEY_GRAVE_ACCENT,GLFW_PRESS,GLFW_MOD_SHIFT),"Shift-tilde also shows Beek help");
   require(owner->shortcutButton(KeyAction::WiggleAll)==owner->actionButtons[3] && owner->shortcutButton(KeyAction::RandomAll)==owner->actionButtons[4], "W/T address all controls");
   require(owner->shortcutButton(KeyAction::WiggleExposed)==owner->actionButtons[0] && owner->shortcutButton(KeyAction::RandomExposed)==owner->actionButtons[1], "Q/R address exposed controls");
   for(auto action : {KeyAction::WiggleAll, KeyAction::WiggleExposed, KeyAction::RandomAll, KeyAction::RandomExposed}) {
@@ -109,7 +114,7 @@ void testBeekKeyboard(const std::string& output, float scale, Add add, Require r
   for(const auto& p:owner->parameters)require(p.knob->getParamQuantity()==APP->engine->getModule(p.id)->getParamQuantity(p.paramId),"Keyboard preserves native mapping targets");
   auto render=[&](const char* filename) {
     auto position=owner->box.pos;auto* parent=owner->parent;parent->removeChild(owner);
-    auto* preview=new BeekKeyboardCapture;preview->owner=owner;owner->box.pos=Vec(8,8);preview->box.size=Vec(owner->box.size.x+244,396);preview->addChild(owner);
+    auto* preview=new BeekKeyboardCapture;preview->owner=owner;owner->box.pos=Vec(12,36);preview->box.size=Vec(owner->box.size.x+440,450);preview->addChild(owner);
     capture(preview,output+filename,scale,false);
     preview->removeChild(owner);delete preview;owner->box.pos=position;parent->addChild(owner);
   };

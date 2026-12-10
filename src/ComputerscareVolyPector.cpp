@@ -3,6 +3,7 @@
 #include "ModuleHistory.hpp"
 #include "VolyPectorKeyboard.hpp"
 #include "VolyPectorRandomization.hpp"
+#include "components/ShortcutOverlay.hpp"
 
 namespace {
 
@@ -2262,52 +2263,53 @@ struct ComputerscareVolyPectorWidget : ModuleWidget {
         child->visible = original.visible && !(multi && main);
       }
     }
+    if (module && parent && !shortcutDraw) {
+      shortcutDraw = std::make_shared<std::function<void(const DrawArgs&)>>(
+          [this](const DrawArgs& args) {
+            nvgSave(args.vg);
+            auto offset = getRelativeOffset(Vec(), APP->scene->rack);
+            nvgTranslate(args.vg, offset.x, offset.y);
+            drawShortcuts(args);
+            nvgRestore(args.vg);
+          });
+      auto* overlay = new computerscare::shortcuts::Overlay;
+      overlay->paint = shortcutDraw;
+      APP->scene->rack->addChild(overlay);
+    }
     ModuleWidget::step();
   }
   bool showShortcutKeys = false;
+  computerscare::shortcuts::HelpKeys helpKeys;
+  std::shared_ptr<std::function<void(const DrawArgs&)>> shortcutDraw;
   void onLeave(const event::Leave& e) override {
     showShortcutKeys = false;
+    helpKeys.clear();
     ModuleWidget::onLeave(e);
   }
-  void drawLayer(const DrawArgs& args, int layer) override {
-    ModuleWidget::drawLayer(args, layer);
-    if (layer != 1 || !showShortcutKeys || !module) return;
-    auto font =
-        APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
-    if (!font) return;
-    nvgFontFaceId(args.vg, font->handle);
-    nvgFontSize(args.vg, 10.f);
-    nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+  void drawShortcuts(const DrawArgs& args, bool force = false) {
+    using namespace computerscare::shortcuts;
+    if (!module || (!force && (args.fb || !held() || !active(this)))) return;
     for (auto* child : children) {
       auto* button = dynamic_cast<VolyPectorLabelButton*>(child);
       if (!button) continue;
       char key = button->outputLabel
-                     ? char('a' + button->outputIndex)
+                     ? char('A' + button->outputIndex)
                      : computerscare::voly::channelKey(button->channelIndex);
-      if (!key) continue;
-      std::string text = std::string("[") + key + "]";
-      float x = button->box.pos.x + button->box.size.x - 5.f;
-      float y = button->box.pos.y + 2.f;
-      nvgBeginPath(args.vg);
-      nvgRect(args.vg, x - 10, y - 6, 20, 12);
-      nvgFillColor(args.vg, nvgRGBA(15, 25, 23, 230));
-      nvgFill(args.vg);
-      nvgFillColor(args.vg, nvgRGB(52, 220, 178));
-      nvgText(args.vg, x, y, text.c_str(), nullptr);
+      if (key)
+        badge(args, this, button, std::string(1, char(std::toupper(key))));
     }
-    nvgBeginPath(args.vg);
-    nvgRect(args.vg, 0, 368, box.size.x, 12);
-    nvgFillColor(args.vg, nvgRGBA(15, 25, 23, 250));
-    nvgFill(args.vg);
-    nvgFillColor(args.vg, nvgRGB(52, 220, 178));
-    nvgFontSize(args.vg, 8.f);
-    nvgText(args.vg, box.size.x * .5f, 375, "[z] random / [x, mod+w] wiggle",
-            nullptr);
+    guide(args, this, "Voly Pector",
+          {{"A–P", "Select output A–P"},
+           {"1–9, 0", "Select input 1–10"},
+           {"Q W R T Y U", "Select input 11–16"},
+           {"Z", "Randomize current view"},
+           {"X / Mod+W", "Wiggle current view"}},
+          !force);
   }
   void onHoverKey(const event::HoverKey& e) override {
     auto* m = dynamic_cast<ComputerscareVolyPector*>(module);
-    if (m && e.key == GLFW_KEY_GRAVE_ACCENT) {
-      showShortcutKeys = e.action != GLFW_RELEASE;
+    if (m && helpKeys.event(e.key, e.mods, e.action)) {
+      showShortcutKeys = helpKeys.any();
       e.consume(this);
       return;
     }

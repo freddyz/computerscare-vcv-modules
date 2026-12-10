@@ -36,15 +36,28 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
   }
   {
     bool sawSave=false;
-    for(int count:{1,10,100,1000})for(int width=45;width<=900;width+=15) {
-      auto h=beekapoo::Beekapoo::headerLayout(width,count,12);
+    for(bool hidden:{false,true})for(int count:{1,10,100,1000})for(int width=45;width<=900;width+=15) {
+      auto h=beekapoo::Beekapoo::headerLayout(width,count,12,hidden);
       require(std::abs(h.logo.getRight()-(width-8))<.01f,"Header logo stays on the right");
       if(h.buttons[2].pos.y<h.logo.getBottom())require(h.buttons[2].getRight()<h.logo.pos.x,"Inline menu stays inside the logo");
       require(!h.buttons[2].intersects(h.logo),"Menu must not overlap the right-aligned logo");
-      require(h.visible[0]&&h.visible[2],"Edit and menu always remain in header");
+      bool inlineButtons=h.buttons[2].pos.y<h.logo.getBottom();
+      require(h.artwork.size.y>=42,"Title has room to stretch taller");
+      if(width<=360)require(!inlineButtons,"Moderate widths keep buttons below the title");
+      if(inlineButtons) {
+        float fullTitleWidth=width-h.logo.size.x-22;
+        require(h.artwork.size.x>=240&&h.artwork.size.x>=fullTitleWidth*.7f,"Inline buttons leave ample title width");
+        require(std::abs(h.buttons[2].getBottom()-(h.artwork.getBottom()-1))<.01f,"Inline buttons align to the bottom of the title and logo");
+      }
+      require(h.visible[2] && (hidden || h.visible[0]),"Keep the menu and retain Edit when there is no header CV");
+      if(hidden) {
+        require(h.actions.pos.x>=5&&h.actions.getRight()<=width-5,"Header CV stays within the panel");
+        require(h.actions.getCenter().y==h.buttons[2].getCenter().y,"Header CV and menu share one row");
+        for(int i=0;i<3;++i)if(h.visible[i])require(!h.actions.intersects(h.buttons[i]),"Header CV never overlaps a button");
+      }
       sawSave |= h.visible[1];
       for(int i=0;i<3;++i)if(h.visible[i]) {
-        require(h.buttons[i].pos.y==h.buttons[0].pos.y,"Header buttons never wrap");
+        require(h.buttons[i].pos.y==h.buttons[2].pos.y,"Header buttons never wrap");
         require(h.buttons[i].pos.x>=5&&h.buttons[i].getRight()<=width-5,"Header buttons stay within bounds");
         for(int j=0;j<i;++j)if(h.visible[j])require(!h.buttons[i].intersects(h.buttons[j]),"Header buttons do not overlap");
       }
@@ -236,6 +249,45 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
       capture(menu,output+"/functions-menu.png",scale,false);
       overlay->addChild(menu);
       APP->scene->removeChild(overlay);delete overlay;
+    }
+    if(n==0) {
+      auto* state=owner->getModule<beekapoo::Module>();
+      state->hideControls.store(true);
+      for(int mode=0;mode<3;++mode)for(int width:{45,60,75,120,240,420,600}) {
+        owner->arrangeByModule=mode!=0;owner->groupPortsByModule=mode==2;
+        state->panelTheme.store(width==60||width==120?2:1);
+        owner->requestedWidth=width;owner->layoutControls();owner->step();
+        auto* cv=owner->getInput(beekapoo::Module::ACTIONS_INPUT);
+        require(cv->visible&&!owner->ownFrame->visible,"Hidden strip keeps Actions CV visible in the header");
+        require(cv->box.getCenter().y==owner->growButton->box.getCenter().y,"Actions CV and menu never split across rows");
+        for(auto* button:owner->managementButtons)if(button->visible) {
+          require(button->box.getCenter().y==owner->growButton->box.getCenter().y,"All visible header buttons share one row");
+          require(!button->box.intersects(cv->box),"Header buttons clear the CV jack");
+        }
+        if(owner->box.size.x==45) {
+          require(!owner->managementButtons[0]->visible,"Minimum header hides Edit instead of adding a row");
+          owner->growButton->action();
+          auto* overlay=dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
+          auto* menu=overlay?dynamic_cast<ui::Menu*>(overlay->children.front()):nullptr;
+          bool edit=false;
+          if(menu)for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child))edit|=item->text=="Edit Subpatch";
+          require(edit,"Hidden Edit remains available in the three-dot menu");
+          APP->scene->removeChild(overlay);delete overlay;
+        }
+        if(owner->box.size.x==60)require(owner->managementButtons[0]->visible&&owner->managementButtons[0]->icon==3&&!owner->managementButtons[0]->iconAndText,"Four HP shows only the eye on Edit");
+        if(mode==0) {
+          auto* parent=owner->parent;auto position=owner->box.pos;
+          parent->removeChild(owner);owner->box.pos=Vec();
+          capture(owner,output+"/header-cv-"+std::to_string(width)+".png",scale,false);
+          widget::Widget crop;
+          crop.box.size=Vec(owner->box.size.x,beekapoo::Beekapoo::headerLayout(owner->box.size.x,owner->members.size(),owner->sequence.steps.size(),true).height);
+          crop.addChild(owner);capture(&crop,output+"/header-only-"+std::to_string(width)+".png",scale,false);crop.removeChild(owner);
+          owner->box.pos=position;parent->addChild(owner);
+        }
+      }
+      owner->arrangeByModule=owner->groupPortsByModule=false;
+      state->hideControls.store(false);state->panelTheme.store(1);
+      owner->requestedWidth=c.width;owner->layoutControls();owner->step();
     }
     auto pos=owner->box.pos;rack->getModuleContainer()->removeChild(owner);
     owner->box.pos=Vec();capture(owner,output+"/compact-panel-"+std::to_string(n+1)+".png",scale,false);

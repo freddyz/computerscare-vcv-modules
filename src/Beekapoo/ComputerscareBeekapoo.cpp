@@ -49,6 +49,7 @@
 #include "ModuleHistory.hpp"
 #include "Phlooper/Block.hpp"
 #include "Phlooper/Dropdown.hpp"
+#include "components/ShortcutOverlay.hpp"
 
 // Engine modules and cables stay in Rack; only their UI layout is grouped.
 namespace beekapoo {
@@ -2200,6 +2201,10 @@ struct Beekapoo : app::ModuleWidget {
       menu->box.pos =
           growButton->getAbsoluteOffset(Vec(0, growButton->box.size.y));
       WeakPtr<Beekapoo> live = this;
+      if (!managementButtons[0]->visible)
+        menu->addChild(createMenuItem("Edit Subpatch", "", [live] {
+          if (live) live->editSubpatch();
+        }));
       menu->addChild(createMenuItem("Simplify exposed ports", "", [live] {
         if (live) live->compactSubpatch();
       }));
@@ -2707,7 +2712,7 @@ struct Beekapoo : app::ModuleWidget {
     Rect artwork, logo, selector, actions;
     std::array<Rect, 3> buttons{};
     float height = 0;
-    bool text = false, showSelector = false;
+    bool text = false, showSelector = false, editIconOnly = false;
     std::array<bool, 3> visible{{true, true, true}};
   };
   static HeaderLayout headerLayout(float width, int members, int steps = 1,
@@ -2723,29 +2728,38 @@ struct Beekapoo : app::ModuleWidget {
     float editWidth = 0, saveWidth = 0, buttonWidth = 0;
     auto measureButtons = [&](bool text) {
       result.text = text;
-      result.visible[1] = true;
+      result.visible[0] = result.visible[1] = true;
+      result.editIconOnly = false;
       editWidth = (text ? 46.f : 18.f) + (text ? 5.f : 8.f) * digits;
       editWidth = std::min(editWidth, available - menuWidth - gap);
-      editWidth = std::min(editWidth, available - cvWidth);
       saveWidth = text ? 40.f : 18.f;
-      buttonWidth = editWidth + saveWidth + menuWidth + cvWidth + 2 * gap;
-      if (buttonWidth > available) {
-        result.visible[1] = false;
-        buttonWidth -= saveWidth + gap;
+      auto rowWidth = [&] {
+        return cvWidth + menuWidth +
+               (result.visible[0] ? editWidth + gap : 0.f) +
+               (result.visible[1] ? saveWidth + gap : 0.f);
+      };
+      if (rowWidth() > available) result.visible[1] = false;
+      // Keep one button row, including Actions CV when the action strip is
+      // hidden. Prefer an eye-only Edit button before removing it.
+      if (rowWidth() > available) {
+        result.editIconOnly = true;
+        editWidth = menuWidth;
       }
+      if (rowWidth() > available) result.visible[0] = false;
+      buttonWidth = rowWidth();
       result.showSelector = !hideControls && steps > 1 &&
                             buttonWidth + selectorWidth + gap <= available;
       if (result.showSelector) buttonWidth += selectorWidth + gap;
     };
     measureButtons(width >= 210);
-    // Condense the button captions before giving up the title's row. The
-    // compact row still reserves room for a readable title and the logo.
-    if (result.text && width < buttonWidth + 150) measureButtons(false);
-    bool wrapMenu = buttonWidth > available;
-    bool beside =
-        width >= 210 && width >= buttonWidth + (result.text ? 150.f : 118.f);
-    float titleHeight = width <= 90 ? 40.f : 34.f;
+    const float titleHeight = 42.f;
     float logoWidth = std::min(38.f, available * .42f);
+    // Move controls beside the artwork only with ample title space. Do not
+    // condense button captions merely to force an inline header.
+    float fullTitleWidth = width - logoWidth - 22;
+    float inlineTitleWidth = fullTitleWidth - buttonWidth - 5;
+    bool beside = width >= 420 && inlineTitleWidth >= 240 &&
+                  inlineTitleWidth >= fullTitleWidth * .7f;
     result.logo =
         Rect(Vec(width - 8 - logoWidth, 5), Vec(logoWidth, titleHeight));
     result.artwork =
@@ -2753,7 +2767,7 @@ struct Beekapoo : app::ModuleWidget {
                                               (beside ? buttonWidth + 5 : 0)),
                             titleHeight));
     float x = beside ? result.logo.pos.x - buttonWidth - 3 : 6;
-    float y = beside ? 13 : titleHeight + 9;
+    float y = beside ? result.artwork.getBottom() - 19 : titleHeight + 9;
     if (hideControls) {
       result.actions = Rect(Vec(x, y + 1), Vec(16, 16));
       x += cvWidth;
@@ -2764,7 +2778,6 @@ struct Beekapoo : app::ModuleWidget {
         result.selector = Rect(Vec(x, y), Vec(selectorWidth, 18));
         x += selectorWidth + gap;
       }
-      if (i == 2 && wrapMenu) y += 21;
       float w = i == 0 ? editWidth : i == 1 ? saveWidth : menuWidth;
       result.buttons[i] =
           Rect(Vec(i == 2 && !beside ? width - 6 - w : x, y), Vec(w, 18));
@@ -2787,12 +2800,13 @@ struct Beekapoo : app::ModuleWidget {
                : browserName;
     if (name.empty()) return;
     name = titleText.get(name, appearance.modules);
-    Rect stackedTitle(Vec(6, 30), Vec(width - 11, 15));
+    Rect stackedTitle(Vec(6, 30),
+                      Vec(width - 11, headerArtworkArea.getBottom() - 30));
     float logoWidth = std::min(43.f, width - 20);
     Rect stackedLogo(Vec((width - logoWidth) * .5f, 4), Vec(logoWidth, 25));
     if (width > 90) {
       stackedTitle.pos.y = 25;
-      stackedTitle.size.y = 14;
+      stackedTitle.size.y = headerArtworkArea.getBottom() - 25;
       stackedLogo.pos.y = 4;
       stackedLogo.size.y = 19;
     }
@@ -2825,12 +2839,12 @@ struct Beekapoo : app::ModuleWidget {
       button->visible = plan.visible[i];
       if (!button->visible) button->clearTooltip();
       button->icon = icons[i];
-      button->iconAndText = i == 0 || plan.text;
+      button->iconAndText = i == 0 ? !plan.editIconOnly : plan.text;
       // At the narrowest widths reserve the face for the count instead of
       // squeezing the digits between the eye and the perspective border.
       int digits =
           std::to_string(module ? members.size() : browserMemberCount).size();
-      if (i == 0 && !plan.text &&
+      if (i == 0 && !plan.text && !plan.editIconOnly &&
           plan.buttons[i].size.x < 17.f + 8.f * digits) {
         button->icon = -1;
         button->iconAndText = false;

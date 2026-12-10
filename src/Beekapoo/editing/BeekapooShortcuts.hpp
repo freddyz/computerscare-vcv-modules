@@ -48,16 +48,4 @@ inline const std::vector<KeyBinding>& keyBindings() {
   };
   return bindings;
 }
-// Layer 3 follows Rack's cables. Lifetime is owned by the module's callback.
-struct ShortcutOverlay : widget::TransparentWidget {
-  std::weak_ptr<std::function<void(const DrawArgs&)>> paint;
-  void step() override {
-    if (paint.expired()) requestDelete();
-    widget::TransparentWidget::step();
-  }
-  void drawLayer(const DrawArgs& args, int layer) override {
-    if (layer == 3)
-      if (auto draw = paint.lock()) (*draw)(args);
-  }
-};
 }  // namespace beekapoo

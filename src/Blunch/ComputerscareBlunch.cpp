@@ -34,6 +34,7 @@
 #include "ClockPhase.hpp"
 #include "ControlCv.hpp"
 #include "TimeBake.hpp"
+#include "components/ShortcutOverlay.hpp"
 
 struct BlunchLineInfo {
   int begin = 0;
@@ -3587,9 +3588,8 @@ struct ComputerscareBlunch : ComputerscarePolyModule {
 };
 
 static bool blunchShortcutHelpHeld() {
-  return APP->window && APP->window->win &&
-         glfwGetKey(APP->window->win, GLFW_KEY_GRAVE_ACCENT) == GLFW_PRESS &&
-         (APP->window->getMods() & RACK_MOD_MASK) == 0;
+  return computerscare::shortcuts::held(
+      computerscare::shortcuts::textEditing());
 }
 
 std::string BlunchGateLengthParamQuantity::getString() {
@@ -4848,19 +4848,6 @@ struct BlunchPanel : Widget {
   }
 };
 
-// A rack-level light-layer overlay stays above cables without taking mouse
-// focus.
-struct BlunchShortcutOverlay : widget::TransparentWidget {
-  std::weak_ptr<std::function<void(const DrawArgs&)>> drawPopup;
-  void step() override {
-    if (drawPopup.expired()) requestDelete();
-    widget::TransparentWidget::step();
-  }
-  void drawLayer(const DrawArgs& args, int layer) override {
-    if (layer == 3)
-      if (auto draw = drawPopup.lock()) (*draw)(args);
-  }
-};
 struct BlunchLineHeightSlider : MenuParamSlider {
   ComputerscareBlunch* blunch;
   BlunchLineHeightSlider(ComputerscareBlunch* owner)
@@ -4913,62 +4900,29 @@ struct ComputerscareBlunchWidget : ModuleWidget {
     }
   }
   std::shared_ptr<std::function<void(const DrawArgs&)>> shortcutDraw;
-  void drawShortcutPopup(const DrawArgs& args) {
+  void drawShortcutPopup(const DrawArgs& args, bool force = false) {
+    using namespace computerscare::shortcuts;
     BlunchStateLock stateGuard(dynamic_cast<ComputerscareBlunch*>(module));
-    if ((settings && settings->opened) || args.fb || !module ||
-        !blunchShortcutHelpHeld())
+    if (!module || (!force && ((settings && settings->opened) || args.fb ||
+                               !blunchShortcutHelpHeld() || !active(this))))
       return;
-    auto belongs = [this](widget::Widget* widget) {
-      for (auto* current = widget; current; current = current->parent)
-        if (current == this) return true;
-      return false;
-    };
-    if (!belongs(APP->event->getHoveredWidget()) &&
-        !belongs(APP->event->getSelectedWidget()) &&
-        !belongs(APP->event->getDraggedWidget()) &&
-        !APP->scene->rack->isSelected(this))
-      return;
-    auto font =
-        APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
-    if (!font) return;
-    const char* editKeys[] = {"[Ctrl/Cmd+Enter]",  "[Esc]",
-                              "[Tab / Shift+Tab]", "[Ctrl+[ / Ctrl+]]",
-                              "[Ctrl+,]",          "[Ctrl+/]",
-                              "[Ctrl+.]",          "[Ctrl+Space]"};
-    const char* editActions[] = {"Apply / start selection",
-                                 "Cancel / back to All",
-                                 "All / channel view",
-                                 "Previous / next ch",
-                                 "Stop selection",
-                                 "Toggle Run",
-                                 "Stop all",
-                                 "Start all"};
-    const char** keys = editKeys;
-    const char** actions = editActions;
-    const int count = 11;
-    float width = std::min(288.f, box.size.x - 12.f);
-    float x = (box.size.x - width) * .5f, y = 43.f;
-    nvgSave(args.vg);
-    nvgBeginPath(args.vg);
-    nvgRoundedRect(args.vg, x, y, width, 16.f + count * 14.f, 5.f);
-    nvgFillColor(args.vg, nvgRGBA(16, 27, 25, 245));
-    nvgFill(args.vg);
-    nvgFontFaceId(args.vg, font->handle);
-    nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
-    nvgFontSize(args.vg, 10.f);
-    for (int i = 0; i < count; ++i) {
-      float row = y + 15.f + i * 14.f;
-      nvgFillColor(args.vg, nvgRGB(95, 220, 181));
-      const char* extraKeys[] = {"[Ctrl+Shift+Enter]", "[F7]", "[F8]"};
-      const char* extraActions[] = {"Stage page", "Draft / Next / Now",
-                                    "Settings"};
-      nvgText(args.vg, x + 9.f, row, i < 8 ? keys[i] : extraKeys[i - 8],
-              nullptr);
-      nvgFillColor(args.vg, nvgRGB(235, 240, 235));
-      nvgText(args.vg, x + 116.f, row, i < 8 ? actions[i] : extraActions[i - 8],
-              nullptr);
-    }
-    nvgRestore(args.vg);
+    std::vector<math::Rect> badges;
+    badge(args, this, editSettingsToggle, "F8", &badges);
+    badge(args, this, channelPlay, RACK_MOD_CTRL_NAME "+↵", &badges);
+    badge(args, this, channelStop, RACK_MOD_CTRL_NAME "+,", &badges);
+    guide(args, this, "Blunch",
+          {{"Ctrl/Cmd+Enter", "Apply / start selection"},
+           {"Ctrl/Cmd+Shift+Enter", "Stage page"},
+           {"Esc", "Cancel / back to All"},
+           {"Tab / Shift+Tab", "All / channel view"},
+           {"Ctrl+[ / Ctrl+]", "Previous / next channel"},
+           {"Ctrl/Cmd+,", "Stop selection"},
+           {"Ctrl+/", "Toggle Run"},
+           {"Ctrl+.", "Stop all"},
+           {"Ctrl/Cmd+Space", "Start all"},
+           {"F7", "Draft / Next / Now"},
+           {"F8", "Settings"}},
+          !force);
   }
   BlunchPanel* panel = nullptr;
   ComputerscareSVGPanel* artwork = nullptr;
@@ -5330,8 +5284,8 @@ struct ComputerscareBlunchWidget : ModuleWidget {
             drawShortcutPopup(args);
             nvgRestore(args.vg);
           });
-      auto* overlay = new BlunchShortcutOverlay;
-      overlay->drawPopup = shortcutDraw;
+      auto* overlay = new computerscare::shortcuts::Overlay;
+      overlay->paint = shortcutDraw;
       APP->scene->rack->addChild(overlay);
     }
     ModuleWidget::step();
