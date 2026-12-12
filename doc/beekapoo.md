@@ -14,6 +14,8 @@ To return specific modules to the main rack, select them in Edit mode, right-cli
 
 To make new Beekapoos from the module browser start empty, enable **Start new Beekapoos empty** under **Plugin settings** in the module's right-click menu.
 
+With this enabled, **Create Beekapoo** exposes only patched inputs and outputs, with no parameters.
+
 ## Exposing Controls
 
 In Edit mode, turn on **Expose** and click a param or jack to toggle its exposure on the front panel. Jacks connected to the rest of the rack stay exposed.

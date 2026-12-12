@@ -4645,8 +4645,17 @@ struct BlunchModeMenuButton : ComputerscareBlankButton {
   int menuFrame = -1;
 
   BlunchModeMenuButton() {
-    momentary = true;
+    momentary = false;
     box.size.x *= DRAW_SCALE_X;
+  }
+
+  void initParamQuantity() override {
+    ComputerscareBlankButton::initParamQuantity();
+    // Opening a mode menu must not change its reset/randomization policy.
+    if (auto* q = getParamQuantity()) {
+      q->resetEnabled = false;
+      q->randomizeEnabled = false;
+    }
   }
 
   ~BlunchModeMenuButton() { destroyHoverTooltip(); }

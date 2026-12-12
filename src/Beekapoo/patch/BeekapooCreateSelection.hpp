@@ -128,7 +128,11 @@ inline void createSelectedGroup() {
   auto* change = group->beginAction("create Beekapoo");
   group->collapse();
   controls.apply(group);
-  group->exposeSelectionDefaults();
+  if (preferences().startEmpty) {
+    group->clearExposureMappings(3);
+    group->layoutControls();
+  } else
+    group->exposeSelectionDefaults();
   group->syncInputCables(false);
   mutation.finish();
   group->step();

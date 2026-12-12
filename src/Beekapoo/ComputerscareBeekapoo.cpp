@@ -997,7 +997,8 @@ struct SelectionLogo : ActionButton {
   }
   void draw(const DrawArgs&) override {}  // The panel draws the logo last.
 };
-// Keep the source widget's switch semantics, including custom callbacks.
+// Preserve native switch callbacks. Other parameter widgets can implement
+// clicks or menus instead of switch gestures; cycle their quantity directly.
 struct ExposedSwitch : app::Switch {
   bool held = false;
   int faceNumber = -1;
@@ -1162,21 +1163,21 @@ struct ExposedSwitch : app::Switch {
   void onHover(const HoverEvent& e) override { e.consume(this); }
   void onDragStart(const DragStartEvent& e) override {
     if (e.button == GLFW_MOUSE_BUTTON_LEFT) held = true;
-    if (source)
-      source->onDragStart(e);
+    if (auto* sw = dynamic_cast<app::Switch*>(source.get()))
+      sw->onDragStart(e);
     else
       app::Switch::onDragStart(e);
   }
   void onDragEnd(const DragEndEvent& e) override {
     if (e.button == GLFW_MOUSE_BUTTON_LEFT) held = false;
-    if (source)
-      source->onDragEnd(e);
+    if (auto* sw = dynamic_cast<app::Switch*>(source.get()))
+      sw->onDragEnd(e);
     else
       app::Switch::onDragEnd(e);
   }
   void onDoubleClick(const DoubleClickEvent& e) override {
-    if (source)
-      source->onDoubleClick(e);
+    if (auto* sw = dynamic_cast<app::Switch*>(source.get()))
+      sw->onDoubleClick(e);
     else
       app::Switch::onDoubleClick(e);
   }
@@ -1585,6 +1586,10 @@ struct ActionJack : JackSmallPointingDown {
 };
 #include "Beekapoo/panel/BeekapooActionsTooltip.hpp"
 struct Beekapoo : app::ModuleWidget {
+  struct Lettering : widget::Widget {
+    Beekapoo* owner = nullptr;
+    void draw(const DrawArgs& args) override { owner->drawPanelText(args); }
+  };
   struct Member {
     int64_t id;
     Vec position;
@@ -1688,6 +1693,7 @@ struct Beekapoo : app::ModuleWidget {
   float returnHighlight = 0;
   std::vector<Port> ports;
   widget::Widget* controls = nullptr;
+  Lettering* lettering = nullptr;
   struct Parameter {
     int64_t id;
     int paramId;
@@ -1939,6 +1945,7 @@ struct Beekapoo : app::ModuleWidget {
   bool sectionPortProtected(const Port& p);
   void appendClearExposureMenu(ui::Menu* menu);
   void clearExposure(int kind);
+  bool clearExposureMappings(int kind);
   bool canClearExposure(const Port& port);
   bool addExposedControl(int kind, int64_t memberId = -1);
   bool rerollExposedControls(int kind, int64_t memberId = -1);
@@ -2329,6 +2336,10 @@ struct Beekapoo : app::ModuleWidget {
     createSequenceControls();
     controls = new widget::Widget;
     addChild(controls);
+    // Captions belong above the panel controls but below hover actions.
+    lettering = new Lettering;
+    lettering->owner = this;
+    addChild(lettering);
     for (int kind = 0; kind < 3; ++kind) {
       const std::string singular = kind == 0   ? "parameter"
                                    : kind == 1 ? "input"
@@ -3067,6 +3078,9 @@ struct Beekapoo : app::ModuleWidget {
     std::vector<widget::Widget*> active;
     std::vector<ParamLayoutItem> metadata;
     std::map<engine::Module*, int> moduleOrder;
+    for (const auto& member : members)
+      if (auto* w = find(member.id))
+        moduleOrder.emplace(w->module, int(moduleOrder.size()));
     for (auto* item : knobs) {
       if (!item) continue;
       auto* param = dynamic_cast<app::ParamWidget*>(item);
@@ -4779,7 +4793,17 @@ struct Beekapoo : app::ModuleWidget {
                : headerLogoArea;
   }
   void draw(const DrawArgs& args) override {
+    lettering->box.size = box.size;
     ModuleWidget::draw(args);
+    if (returnHighlight > 0 && !editSession) {
+      drawing::drawReturnHighlight(args.vg, box.size, returnHighlight,
+                                   COLOR_COMPUTERSCARE_GREEN);
+    }
+    auto font = computerscare::type::font();
+    if (font && module && settings::cpuMeter)
+      drawSubpatchCpu(args, font->handle);
+  }
+  void drawPanelText(const DrawArgs& args) {
     auto font = computerscare::type::font();
     if (titleFrame && titleFrame->visible) {
       Rect area = headerArtworkArea;
@@ -4947,11 +4971,6 @@ struct Beekapoo : app::ModuleWidget {
                 label.lines[line].c_str(), nullptr);
       nvgRestore(args.vg);
     }
-    if (returnHighlight > 0 && !editSession) {
-      drawing::drawReturnHighlight(args.vg, box.size, returnHighlight,
-                                   COLOR_COMPUTERSCARE_GREEN);
-    }
-    if (module && settings::cpuMeter) drawSubpatchCpu(args, font->handle);
   }
   void drawLayer(const DrawArgs& args, int layer) override {
     ModuleWidget::drawLayer(args, layer);

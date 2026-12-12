@@ -78,6 +78,8 @@ inline void routeBeekInput(beekapoo::Beekapoo* owner, beekapoo::Beekapoo::Port& 
 #include "beekapoo-print.hpp"
 #include "beekapoo-knobs.hpp"
 #include "beekapoo-buttons.hpp"
+#include "beekapoo-mode-controls.hpp"
+#include "beekapoo-selection-defaults.hpp"
 #include "beekapoo-fonts.hpp"
 #include "beekapoo-serialization-fixtures.hpp"
 #include "beekapoo-files.hpp"
@@ -304,6 +306,9 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     auto* m=model->createModule();APP->engine->addModule(m);
     auto* w=model->createModuleWidget(m);w->box.pos=pos;rack->addModule(w);return w;
   };
+  if(std::getenv("BEEKAPOO_MODE_CONTROLS")){testBeekModeControls(output,scale,add,require);return;}
+  if(std::getenv("BEEKAPOO_NUMBER_ORDER")){testBeekNumberNamespaces(output,scale,add,require);return;}
+  if(std::getenv("BEEKAPOO_SELECTION_DEFAULTS")){testBeekSelectionDefaults(output,scale,add,require,gainModel);return;}
   if (std::getenv("BEEKAPOO_LAYOUT")) {
     auto* host = static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview, RACK_OFFSET));
     const auto origin = RACK_OFFSET + Vec(0, RACK_GRID_HEIGHT);
@@ -2218,6 +2223,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
 
   testBeekSerialization(output,scale,add,require,gainModel,mapperModel);
   testBeekCombine(add,require,gainModel);
+  testBeekSelectionDefaults(output,scale,add,require,gainModel);
   testBeekPatchFiles(output,scale,add,require,gainModel);
   testBeekGenerator(output,scale,add,require);
   std::printf("Beekapoo: zero footprint, occupied-space expansion, native save/load, four-channel DSP, exposed controls, copy isolation, missing-member recovery and deletion checks passed.\n");

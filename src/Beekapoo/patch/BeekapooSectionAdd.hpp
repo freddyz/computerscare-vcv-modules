@@ -242,6 +242,16 @@ void Beekapoo::clearExposure(int kind) {
   if (!module) return;
   ScopedSubviewRack scope(homeRack);
   auto* action = beginAction("clear exposed controls");
+  if (!clearExposureMappings(kind)) {
+    delete action;
+    return;
+  }
+  layoutControls();
+  saveGroup();
+  finishAction(action);
+}
+// The caller owns layout, persistence, and the enclosing undo transaction.
+bool Beekapoo::clearExposureMappings(int kind) {
   bool changed = false;
   if ((kind == 0 || kind == 3) && !parameters.empty()) {
     releaseButtonKeys();
@@ -265,13 +275,7 @@ void Beekapoo::clearExposure(int kind) {
     it = ports.erase(it);
     changed = true;
   }
-  if (!changed) {
-    delete action;
-    return;
-  }
-  layoutControls();
-  saveGroup();
-  finishAction(action);
+  return changed;
 }
 bool Beekapoo::rerollExposedControls(int kind, int64_t memberId) {
   return changeExposedControls(kind, true, nullptr, memberId);

@@ -1167,10 +1167,19 @@ struct DebugLabelHoverButton : ComputerscareBlankButton {
   };
 
   DebugLabelHoverButton() {
+    momentary = false;
     iconUpPos = Vec(0.f, 0.f);
     iconDownOffset = Vec(0.f, 0.f);
     box.size = Vec(25.f, 13.f);
     shadow->opacity = 0.f;
+  }
+
+  void initParamQuantity() override {
+    ComputerscareBlankButton::initParamQuantity();
+    if (auto* q = getParamQuantity()) {
+      q->resetEnabled = false;
+      q->randomizeEnabled = false;
+    }
   }
 
   ~DebugLabelHoverButton() { destroyHoverTooltip(); }

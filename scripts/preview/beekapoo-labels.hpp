@@ -194,11 +194,27 @@ void testBeekNumberNamespaces(const std::string& output,float scale,Add add,Requ
     auto* first=add(model,Vec());auto* second=add(model,Vec(300,0));
     auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(600,0)));
     rack->deselectAll();rack->select(first,true);rack->select(second,true);owner->collapse();
+    owner->getModule<beekapoo::Module>()->panelTheme.store(buttons ? 2 : 1);
     // Interleave exposure in reverse order; the prefixes follow saved module order.
     for(auto* source:{second,first}) {
       for(int id:buttons?std::vector<int>{2,3}:std::vector<int>{8,9,1})owner->exposeParameter(source->module->id,id);
     }
     auto check=[&](bool grouped) {
+      if (grouped) {
+        std::vector<std::pair<Vec, int>> reading;
+        for (const auto& p : owner->parameters) {
+          if (!buttons && p.paramId == 1) continue;
+          int order = 0;
+          for (const auto& member : owner->members) { ++order; if (member.id == p.id) break; }
+          reading.push_back({p.knob->box.getCenter(), order * 1000 + p.paramId});
+        }
+        std::sort(reading.begin(), reading.end(), [](const std::pair<Vec, int>& a, const std::pair<Vec, int>& b) {
+          return a.first.y != b.first.y ? a.first.y < b.first.y : a.first.x < b.first.x;
+        });
+        for (size_t i = 1; i < reading.size(); ++i)
+          require(reading[i-1].second < reading[i].second,
+                  "Numbered groups must read module then channel, left to right and top to bottom");
+      }
       for(auto& p:owner->parameters) {
         int order=0;for(auto& member:owner->members){++order;if(member.id==p.id)break;}
         if(auto* k=dynamic_cast<beekapoo::ParametricKnob*>(p.knob)) {

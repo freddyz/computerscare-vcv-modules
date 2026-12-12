@@ -14,6 +14,10 @@
 #include "../../src/ComputerscareVolyPector.cpp"
 #undef modelComputerscareVolyPector
 
+#define modelComputerscareSlolyPit modelSlolyPreview
+#include "../../src/ComputerscareSlolyPit.cpp"
+#undef modelComputerscareSlolyPit
+
 #include "../../src/DevWatcherToolbar.hpp"
 #include "../../src/PatchSaveNaming.hpp"
 #include <stb_image_write.h>

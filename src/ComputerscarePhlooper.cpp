@@ -298,7 +298,10 @@ struct ComputerscarePhlooper : Module {
     configSwitch(EXPANSION, 0, 3, 1, "Loop expansion",
                  {"Normal", "Cycle", "Zero", "Stall"});
     getParamQuantity(EXPANSION)->randomizeEnabled = false;
-    configParam(COUNT, 1, 16, 2, "Active loops")->snapEnabled = true;
+    std::vector<std::string> loopCounts;
+    for (int count = 1; count <= 16; ++count)
+      loopCounts.push_back(std::to_string(count));
+    configSwitch(COUNT, 1, 16, 2, "Active loops", loopCounts);
     configSwitch(MODE, 0, 3, 1, "Phase mode",
                  {"Length (ms)", "Length (%)", "Speed (%)", "Beats"});
     configSwitch(SHOW_TRANSPORT, 0, 1, 0, "Per-channel controls",
@@ -2716,6 +2719,20 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
     auto* loopSelector = new widget::Widget;
     loopSelector->box = Rect(Vec(246, 9), Vec(70, 20));
     addChild(loopSelector);
+    auto addChoice = [&](widget::Widget* parent, PhlooperChoice* choice) {
+      // The all-directions menu edits 16 parameters; individual direction
+      // widgets already expose those parameters separately.
+      if (choice->param == ComputerscarePhlooper::LOOP_DIRECTION) {
+        parent->addChild(choice);
+        return;
+      }
+      auto* control =
+          createParam<app::ParamWidget>(choice->box.pos, module, choice->param);
+      control->box.size = choice->box.size;
+      choice->box.pos = Vec();
+      control->addChild(choice);
+      parent->addChild(control);
+    };
     for (int i = 0; i < 3; ++i) {
       auto* choice = new PhlooperChoice;
       choice->module = module;
@@ -2733,9 +2750,9 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
       choice->configure(choice->box.size.x, choice->box.size.y, 4.f, 4.f, 1.2f,
                         unsigned(i + 1));
       if (i == 0)
-        loopSelector->addChild(choice);
+        addChoice(loopSelector, choice);
       else
-        addChild(choice);
+        addChoice(this, choice);
     }
     auto* expansion = new PhlooperChoice;
     expansion->module = module;
@@ -2744,7 +2761,7 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
     expansion->showLabel = false;
     expansion->textSize = 10.f;
     expansion->configure(22, 20, 4.f, 3.f, 1.f, 4);
-    loopSelector->addChild(expansion);
+    addChoice(loopSelector, expansion);
     auto* zoom = createParam<PhlooperButton>(Vec(zoomX, 36), module,
                                              ComputerscarePhlooper::ZOOM);
     zoom->momentary = false;

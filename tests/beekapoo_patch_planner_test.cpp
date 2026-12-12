@@ -402,6 +402,35 @@ int main() {
     }
   }
   {
+    // Reading order follows the displayed module/channel namespace, including
+    // matrix coordinates and double-digit channels, regardless of exposure order.
+    std::vector<beekapoo::ParamLayoutItem> items{
+        {"Input 10 output 2", 1}, {"Input 2 output 10", 0},
+        {"Input 2 output 2", 0}, {"Input 2 output 1", 1},
+        {"Input 10 output 1", 0}, {"Input 1 output 1", 0}};
+    const std::vector<int> expected{5, 2, 1, 4, 3, 0};
+    auto groups = beekapoo::paramGroups(items, false);
+    assert(groups.size() == 1 && groups.front() == expected);
+    for (float width : {60.f, 150.f, 300.f, 500.f})
+      for (float height : {100.f, 240.f, 400.f})
+        for (int method = 0; method < 3; ++method) {
+          auto cells = method == 0 ? beekapoo::layoutParams(items, width, height, false)
+                     : method == 1 ? beekapoo::rowParams(items, width, height, false)
+                                   : beekapoo::compactParams(items, width, height, false);
+          assert(cells.size() == expected.size());
+          std::sort(cells.begin(), cells.end(), [](const beekapoo::ParamCell& a,
+                                                 const beekapoo::ParamCell& b) {
+            return a.y != b.y ? a.y < b.y : a.x < b.x;
+          });
+          for (size_t i = 0; i < cells.size(); ++i) assert(cells[i].index == expected[i]);
+        }
+    std::vector<beekapoo::ParamLayoutItem> ties{
+        {"Channel 02", 0}, {"Channel 2", 0}, {"Channel 10", 0}};
+    assert((beekapoo::paramGroups(ties, false).front() == std::vector<int>{0, 1, 2}));
+    std::vector<beekapoo::ParamLayoutItem> unnamed{{"Release", 1}, {"Release", 0}};
+    assert((beekapoo::paramGroups(unnamed, false).front() == std::vector<int>{1, 0}));
+  }
+  {
     std::vector<beekapoo::ParamLayoutItem> labels{{"Frequency",0},{"Pulse width",0},{"Mix",1},{"Time",1},{"Feedback",1},{"Resonance",2},{"Cutoff",2},{"Drive",2}};
     // These dense arrangements previously discarded every caption. Smaller
     // whole-word captions must fit without shrinking the main controls.

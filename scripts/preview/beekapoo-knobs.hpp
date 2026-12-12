@@ -195,8 +195,55 @@ inline void renderBeekKnobRotation(const std::string& output, float scale) {
   capture(&sheet,output+"/knob-rotation.png",scale,false);
 }
 
+inline void renderBeekCircularKnobs(const std::string& output, float scale) {
+  struct Sheet : widget::Widget {
+    void draw(const DrawArgs& args) override {
+      auto font=computerscare::type::font();
+      for(int i=0;i<25;++i) {
+        float x=(i%5)*132,y=(i/5)*132;bool dark=i%2;
+        nvgBeginPath(args.vg);nvgRect(args.vg,x,y,132,132);
+        nvgFillColor(args.vg,dark?nvgRGB(37,37,37):nvgRGB(214,214,214));nvgFill(args.vg);
+        if(font) {
+          nvgFontFaceId(args.vg,font->handle);nvgFontSize(args.vg,15);
+          nvgTextAlign(args.vg,NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
+          nvgFillColor(args.vg,dark?nvgRGB(230,230,230):nvgRGB(28,28,28));
+          nvgText(args.vg,x+66,y+115,std::to_string(i+1).c_str(),nullptr);
+        }
+      }
+      widget::Widget::draw(args);
+    }
+  } sheet;
+  sheet.box.size=Vec(660,660);
+  engine::Module module;module.config(25,0,0,0);
+  const char* names[]={"Frequency","Cutoff","Resonance","Gain","Time"};
+  const std::vector<std::string> pool={"Fundamental/LFO","Fundamental/VCF","Fundamental/Delay","Fundamental/8vert","Fundamental/ADSR","Fundamental/VCMixer","computerscare/SlolyPit","AudibleInstruments/Plaits"};
+  for(int i=0;i<25;++i) {
+    const std::string name=names[i%5],source="Fundamental/VCO";
+    beekapoo::PatchIdentity identity;bool found=false;
+    for(unsigned sample=0;sample<100000;++sample) {
+      std::vector<std::string> modules={source};auto seed=beekapoo::mixIdentity(sample,i+301);
+      for(unsigned j=0;j<2+sample%7;++j){seed=beekapoo::mixIdentity(seed,j+1);modules.push_back(pool[seed%pool.size()]);}
+      identity=beekapoo::patchIdentity(modules,{{0,int(sample%4),1,int(sample%2)}});
+      auto style=beekapoo::controlStyle(name,source,identity);
+      auto mark=beekapoo::knobMarkStyle(beekapoo::controlHash(beekapoo::paramFamily(name)),beekapoo::controlHash(source),identity);
+      // Select existing circular styles; never override production artwork.
+      bool conventional=i%5<3;
+      if(style.shape==6&&style.border==i%4&&!mark.projects()&&
+         (conventional?mark.kind==beekapoo::KnobMark::Original:mark.kind!=beekapoo::KnobMark::Original)) {found=true;break;}
+    }
+    if(!found)throw std::runtime_error("Missing circular knob sample");
+    module.configParam(i,0,1,float((i*7+4)%23)/22.f,name);
+    auto* knob=new beekapoo::ParametricKnob;knob->module=&module;knob->paramId=i;knob->initParamQuantity();
+    knob->setIdentity(name,source,identity);knob->setDark(i%2);knob->step();
+    auto* transform=new widget::TransformWidget;transform->box=Rect(Vec(i%5*132+25,i/5*132+14),Vec(82,82));
+    transform->scale(Vec(82.f/24,82.f/24));transform->addChild(knob);sheet.addChild(transform);
+  }
+  capture(&sheet,output+"/circular-knobs-25.png",scale,false);
+}
+
 inline void renderBeekKnobSpectrum(const std::string& output, float scale) {
   const char* mode=std::getenv("BEEKAPOO_KNOBS_ONLY");
+  if(mode&&std::string(mode)=="circles") {renderBeekCircularKnobs(output,scale);return;}
   if(mode&&std::string(mode)=="strokes") {renderBeekNewKnobs(output,scale,true);return;}
   if(mode&&std::string(mode)=="rotation") {renderBeekKnobRotation(output,scale);return;}
   if(mode&&std::string(mode)=="new") {renderBeekNewKnobs(output,scale);return;}
