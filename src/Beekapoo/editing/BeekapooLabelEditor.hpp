@@ -52,6 +52,7 @@ void Beekapoo::appendLabelMenu(ui::Menu* menu, LabelKey key, bool grouped) {
   WeakPtr<Beekapoo> live = this;
   menu->addChild(new ui::MenuSeparator);
   menu->addChild(createMenuLabel("Beekapoo"));
+  appendExposureItem(menu, key);
   if (key.kind == 0) appendParameterLockItem(menu, key.module, key.index);
   menu->addChild(createMenuItem("Rename control", "", [live, key] {
     if (live) live->editControlLabel(key, false);

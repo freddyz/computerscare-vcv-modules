@@ -340,6 +340,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     }
     rack->clear();APP->history->clear();return;
   }
+  if(std::getenv("BEEKAPOO_CONTROL_EXPOSURE")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_PANEL_PATCH")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_MODE_CONTROLS")){testBeekModeControls(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_NUMBER_ORDER")){testBeekNumberNamespaces(output,scale,add,require);return;}

@@ -16,6 +16,7 @@
 #include "Beekapoo/drawing/BeekapooHeaderArt.hpp"
 #include "Beekapoo/drawing/BeekapooHeaderTitle.hpp"
 #include "Beekapoo/drawing/BeekapooHighlights.hpp"
+#include "Beekapoo/drawing/BeekapooMembershipBadge.hpp"
 #include "Beekapoo/editing/BeekapooMemberLayout.hpp"
 #include "Beekapoo/editing/BeekapooRandomLocks.hpp"
 #include "Beekapoo/editing/BeekapooShortcuts.hpp"
@@ -1590,6 +1591,13 @@ struct Beekapoo : app::ModuleWidget {
     Beekapoo* owner = nullptr;
     void draw(const DrawArgs& args) override { owner->drawPanelText(args); }
   };
+  struct MappedControls : widget::Widget {
+    Beekapoo* owner = nullptr;
+    void draw(const DrawArgs& args) override {
+      owner->paintMappingHighlights(args);
+      widget::Widget::draw(args);
+    }
+  };
   struct Member {
     int64_t id;
     Vec position;
@@ -1727,6 +1735,14 @@ struct Beekapoo : app::ModuleWidget {
         return customLabels.count({p.id, p.input ? 1 : 2, p.portId});
     return false;
   }
+  bool mappingExposed(LabelKey key);
+  bool canToggleMapping(LabelKey key);
+  void toggleMapping(LabelKey key);
+  void appendExposureItem(ui::Menu* menu, LabelKey key);
+  bool mappingHovered(LabelKey key);
+  bool mappingHovered(LabelKey key, bool frontView);
+  bool mappingHoverEnabled(bool allowExpose = false);
+  void paintMappingHighlights(const DrawArgs& args);
   void appendLabelMenu(ui::Menu* menu, LabelKey key, bool grouped = false);
   void appendModuleRename(ui::Menu* menu, int64_t id);
   void editControlLabel(LabelKey key, bool grouped);
@@ -2334,7 +2350,9 @@ struct Beekapoo : app::ModuleWidget {
       }
     }
     createSequenceControls();
-    controls = new widget::Widget;
+    auto* mappedControls = new MappedControls;
+    mappedControls->owner = this;
+    controls = mappedControls;
     addChild(controls);
     // Captions belong above the panel controls but below hover actions.
     lettering = new Lettering;
@@ -5362,6 +5380,7 @@ void TopologyHistory::resetName() {
 #include "Beekapoo/editing/BeekapooModuleSetEditor.hpp"
 #include "Beekapoo/editing/BeekapooNameEditor.hpp"
 #include "Beekapoo/editing/BeekapooLabelEditor.hpp"
+#include "Beekapoo/editing/BeekapooControlExposure.hpp"
 #include "Beekapoo/patch/BeekapooPatchFile.hpp"
 #include "Beekapoo/patch/BeekapooSelectionPorts.hpp"
 #include "Beekapoo/patch/BeekapooPortable.hpp"

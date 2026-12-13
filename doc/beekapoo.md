@@ -16,7 +16,7 @@ To return specific modules to the main rack, select them in Edit mode, right-cli
 
 ## Exposing Controls
 
-In Edit mode, turn on **Expose** and click a param or jack to toggle its exposure on the front panel. Jacks connected to the rest of the rack stay exposed.
+In Edit mode, turn on **Expose** and click a param or jack to toggle its exposure on the front panel. Jacks connected to the rest of the rack stay exposed. **Expose** and **Unexpose** are also in each control's Beekapoo menu.
 
 Use **+** to expose another control, **−** to remove one, and dice to re-roll the exposed controls. Patched jacks stay exposed.
 

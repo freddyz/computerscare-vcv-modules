@@ -440,15 +440,8 @@ struct RackEditSession : widget::Widget {
         if (auto* overlay = dynamic_cast<ui::MenuOverlay*>(children.back()))
           for (auto* child : overlay->children)
             if (auto* menu = dynamic_cast<ui::Menu*>(child)) {
-              if (owner->exposed(param))
-                owner->appendLabelMenu(
-                    menu, {param->module->id, 0, param->paramId}, true);
-              else {
-                menu->addChild(new ui::MenuSeparator);
-                owner->appendParameterLockItem(menu, param->module->id,
-                                               param->paramId);
-                owner->appendModuleRename(menu, param->module->id);
-              }
+              owner->appendLabelMenu(
+                  menu, {param->module->id, 0, param->paramId}, true);
               break;
             }
       });
@@ -459,7 +452,7 @@ struct RackEditSession : widget::Widget {
         bool exposed = owner->exposed(port);
         bool input = port->type == engine::Port::INPUT;
         if (modified ? (!input || !exposed || exposeMode || randomLockMode)
-                     : (!exposed && !owner->arrangeByModule))
+                     : false)
           return;
         auto open = [&] {
           auto& children = APP->scene->children;
@@ -483,13 +476,8 @@ struct RackEditSession : widget::Widget {
                     delete item;
                   }
                 }
-                if (exposed)
-                  owner->appendLabelMenu(
-                      menu, {port->module->id, input ? 1 : 2, port->portId});
-                else {
-                  menu->addChild(new ui::MenuSeparator);
-                  owner->appendModuleRename(menu, port->module->id);
-                }
+                owner->appendLabelMenu(
+                    menu, {port->module->id, input ? 1 : 2, port->portId});
                 break;
               }
         };
@@ -544,9 +532,11 @@ struct RackEditSession : widget::Widget {
     forControls([&](Rect r, app::PortWidget* port, app::ParamWidget* param) {
       if (e.isConsumed() || !r.contains(e.pos)) return;
       if (port)
-        owner->togglePort(port);
-      else
-        owner->toggleParameter(param);
+        owner->toggleMapping({port->module->id,
+                              port->type == engine::Port::INPUT ? 1 : 2,
+                              port->portId});
+      else if (param)
+        owner->toggleMapping({param->module->id, 0, param->paramId});
       e.consume(this);
     });
   }
@@ -726,6 +716,12 @@ struct RackEditSession : widget::Widget {
     if (showKeyboard && owner && !owner->keyboardBlocked()) paintKeyboard(args);
   }
 };
+bool Beekapoo::mappingHoverEnabled(bool allowExpose) {
+  auto* session = dynamic_cast<RackEditSession*>(editSession.get());
+  return expanded && session && !session->finished &&
+         (!session->exposeMode || allowExpose) && !session->randomLockMode &&
+         !frontLockMode;
+}
 void RackEditHighlight::draw(const DrawArgs& args) {
   if (!session || session->finished || !session->owner || !sourceModule ||
       !sourceModule->module)
@@ -766,11 +762,25 @@ void RackEditHighlight::draw(const DrawArgs& args) {
                         dynamic_cast<app::ParamWidget*>(control) &&
                         group->randomLocks.count({module->module->id, index});
     bool mapped = session->exposeMode && (selected || locked);
+    LabelKey key{module->module->id, 0, index};
+    if (auto* port = dynamic_cast<app::PortWidget*>(control))
+      key = {module->module->id, port->type == engine::Port::INPUT ? 1 : 2,
+             port->portId};
+    bool linked = selected && group->mappingHoverEnabled() &&
+                  group->mappingHovered(key, true);
     hovering &= session->exposeMode || session->randomLockMode;
+    hovering |= linked;
     if (!hovering && !mapped && !randomLocked) return;
-    if (!session->exposeMode && !randomLocked &&
+    if (!session->exposeMode && !randomLocked && !linked &&
         !dynamic_cast<app::ParamWidget*>(control))
       return;
+    if (session->exposeMode && hovering && !selected && !locked) {
+      float radius =
+          std::min(10.f, std::max(6.f, std::min(r.size.x, r.size.y) * .3f));
+      drawing::drawMembershipBadge(args.vg, Vec(r.getRight() - 2, r.pos.y + 2),
+                                   radius, false, group->canToggleMapping(key));
+      return;
+    }
     // Keep the original control visible beneath a full-size mapping overlay.
     nvgBeginPath(args.vg);
     nvgMoveTo(args.vg, corners[0].x, corners[0].y);
@@ -778,7 +788,7 @@ void RackEditHighlight::draw(const DrawArgs& args) {
     nvgClosePath(args.vg);
     NVGcolor color = hovering       ? nvgRGBA(247, 214, 65, 65)
                      : randomLocked ? nvgRGBA(165, 177, 170, 90)
-                                    : nvgRGBA(31, 204, 156, 60);
+                                    : nvgRGBA(247, 214, 65, 60);
     nvgFillColor(args.vg, color);
     nvgFill(args.vg);
     color.a = .95f;
@@ -787,6 +797,13 @@ void RackEditHighlight::draw(const DrawArgs& args) {
     nvgStroke(args.vg);
     if (randomLocked)
       drawRandomLock(args.vg, Vec(r.getRight() - 1, r.pos.y + 1), 10);
+    if (session->exposeMode && hovering) {
+      float radius =
+          std::min(10.f, std::max(6.f, std::min(r.size.x, r.size.y) * .3f));
+      drawing::drawMembershipBadge(args.vg, Vec(r.getRight() - 2, r.pos.y + 2),
+                                   radius, selected,
+                                   group->canToggleMapping(key));
+    }
   };
   for (auto* p : module->getParams())
     if (p->module && p->paramId >= 0)

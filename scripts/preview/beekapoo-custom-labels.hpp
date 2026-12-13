@@ -153,7 +153,7 @@ void testBeekCustomLabels(const std::string& output, float scale, Add add, Requi
       }
     }
     require(hasMenu&&hasValueField,"Native parameter menu must retain its value field in every edit mode");
-    require(!hasRename,"Native controls must not receive Beekapoo rename items");
+    require(hasRename,"Native controls retain the Beekapoo control menu in all edit modes");
     require(toggle,"Edit menu must offer the appropriate lock or unlock action");
     if(mode==0) {
       auto* native = static_cast<ui::Menu*>(toggle->parent);

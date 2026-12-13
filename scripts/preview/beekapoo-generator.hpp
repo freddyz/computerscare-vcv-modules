@@ -65,6 +65,7 @@ inline void renderGeneratedBeekRow(beekapoo::Beekapoo* owner,const std::string& 
   for(const auto& p:portPositions)p.first->box.pos=p.second;
 }
 
+#include "beekapoo-control-exposure.hpp"
 #include "beekapoo-definition-examples.hpp"
 #include "beekapoo-feedback.hpp"
 #include "beekapoo-placement.hpp"
@@ -115,6 +116,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
       }
       APP->scene->rack->clear();APP->history->clear();plugin::plugins.erase(std::find(plugin::plugins.begin(),plugin::plugins.end(),plugin));delete plugin;dlclose(library);}
   } cleanup{fundamental,library};
+  if(std::getenv("BEEKAPOO_CONTROL_EXPOSURE")){testBeekControlExposure(output,scale,add,require);return;}
   if(const char* file=std::getenv("BEEKAPOO_PANEL_PATCH")) {
     auto* metadata=json_load_file(asset::plugin(pluginInstance,"plugin.json").c_str(),0,nullptr);
     require(metadata,"Read installed module names for the actual patch render");
