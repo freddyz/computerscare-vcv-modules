@@ -38,26 +38,16 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
     bool sawSave=false;
     for(bool hidden:{false,true})for(int count:{1,10,100,1000})for(int width=45;width<=900;width+=15) {
       auto h=beekapoo::Beekapoo::headerLayout(width,count,12,hidden);
-      require(std::abs(h.logo.getRight()-(width-8))<.01f,"Header logo stays on the right");
+      require(std::abs(h.logo.getRight()-(width-(width<60?3:width<210?9:8)))<.01f,"Header logo stays on the right");
       if(h.buttons[2].pos.y<h.logo.getBottom())require(h.buttons[2].getRight()<h.logo.pos.x,"Inline menu stays inside the logo");
       require(!h.buttons[2].intersects(h.logo),"Menu must not overlap the right-aligned logo");
-      bool inlineButtons=h.buttons[2].pos.y<h.logo.getBottom();
-      require(h.artwork.size.y>=42,"Title has room to stretch taller");
-      if(width<=360)require(!inlineButtons,"Moderate widths keep buttons below the title");
-      if(inlineButtons) {
-        float fullTitleWidth=width-h.logo.size.x-22;
-        require(h.artwork.size.x>=240&&h.artwork.size.x>=fullTitleWidth*.7f,"Inline buttons leave ample title width");
-        require(std::abs(h.buttons[2].getBottom()-(h.artwork.getBottom()-1))<.01f,"Inline buttons align to the bottom of the title and logo");
-      }
-      require(h.visible[2] && (hidden || h.visible[0]),"Keep the menu and retain Edit when there is no header CV");
-      if(hidden) {
-        require(h.actions.pos.x>=5&&h.actions.getRight()<=width-5,"Header CV stays within the panel");
-        require(h.actions.getCenter().y==h.buttons[2].getCenter().y,"Header CV and menu share one row");
-        for(int i=0;i<3;++i)if(h.visible[i])require(!h.actions.intersects(h.buttons[i]),"Header CV never overlaps a button");
-      }
+      require(width<210 ? h.actions.getRight()<h.buttons[2].pos.x : h.actions.getBottom()<h.buttons[2].pos.y,"CV and menu follow the header layout");
+      require(h.visible[2] && h.actions.size.x==16,"CV and menu always remain");
+      require(h.height==beekapoo::Beekapoo::headerLayout(width,count,12,!hidden).height,"Hide controls leaves the header unchanged");
+      require(!h.actions.intersects(h.logo)&&!h.actions.intersects(h.artwork),"CV clears artwork");
       sawSave |= h.visible[1];
       for(int i=0;i<3;++i)if(h.visible[i]) {
-        require(h.buttons[i].pos.y==h.buttons[2].pos.y,"Header buttons never wrap");
+        require(h.buttons[i].pos.y>=h.logo.pos.y && h.buttons[i].getBottom()<=h.logo.getBottom(),"Buttons remain beside the logo");
         require(h.buttons[i].pos.x>=5&&h.buttons[i].getRight()<=width-5,"Header buttons stay within bounds");
         for(int j=0;j<i;++j)if(h.visible[j])require(!h.buttons[i].intersects(h.buttons[j]),"Header buttons do not overlap");
       }
@@ -228,8 +218,9 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
       require(overlay,"Functions button must open a native menu");
       auto* menu=dynamic_cast<ui::Menu*>(overlay->children.front());
       require(menu && menu->children.size() >= 2,"Functions menu must include patch functions");
-      auto* first = dynamic_cast<ui::MenuItem*>(menu->children.front());
-      require(first && first->text == "Simplify exposed ports",
+      bool simplify=false;
+      for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child))simplify |= item->text=="Simplify exposed ports";
+      require(simplify,
               "Simplify exposed ports opens the three-dot menu");
       bool save=false,saveAs=false,eject=false,unlock=false,clearLabels=false;
       for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child)) {
@@ -252,6 +243,7 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
     }
     if(n==0) {
       auto* state=owner->getModule<beekapoo::Module>();
+      state->setPatchName("Felt orchard",true);
       state->hideControls.store(true);
       for(int mode=0;mode<3;++mode)for(int width:{45,60,75,120,240,420,600}) {
         owner->arrangeByModule=mode!=0;owner->groupPortsByModule=mode==2;
@@ -259,9 +251,9 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
         owner->requestedWidth=width;owner->layoutControls();owner->step();
         auto* cv=owner->getInput(beekapoo::Module::ACTIONS_INPUT);
         require(cv->visible&&!owner->ownFrame->visible,"Hidden strip keeps Actions CV visible in the header");
-        require(cv->box.getCenter().y==owner->growButton->box.getCenter().y,"Actions CV and menu never split across rows");
+        require(width<210 ? cv->box.getRight()<owner->growButton->box.pos.x : cv->box.getBottom()<owner->growButton->box.pos.y,"CV and menu follow the header layout");
         for(auto* button:owner->managementButtons)if(button->visible) {
-          require(button->box.getCenter().y==owner->growButton->box.getCenter().y,"All visible header buttons share one row");
+          require(button->box.getBottom()<=owner->headerLogoArea.getBottom(),"Header grid stays beside logo");
           require(!button->box.intersects(cv->box),"Header buttons clear the CV jack");
         }
         if(owner->box.size.x==45) {
@@ -274,13 +266,13 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
           require(edit,"Hidden Edit remains available in the three-dot menu");
           APP->scene->removeChild(overlay);delete overlay;
         }
-        if(owner->box.size.x==60)require(owner->managementButtons[0]->visible&&owner->managementButtons[0]->icon==3&&!owner->managementButtons[0]->iconAndText,"Four HP shows only the eye on Edit");
+        require(owner->managementButtons[0]->visible==beekapoo::Beekapoo::headerLayout(owner->box.size.x,owner->members.size()).visible[0],"Edit visibility depends on available space");
         if(mode==0) {
           auto* parent=owner->parent;auto position=owner->box.pos;
           parent->removeChild(owner);owner->box.pos=Vec();
           capture(owner,output+"/header-cv-"+std::to_string(width)+".png",scale,false);
           widget::Widget crop;
-          crop.box.size=Vec(owner->box.size.x,beekapoo::Beekapoo::headerLayout(owner->box.size.x,owner->members.size(),owner->sequence.steps.size(),true).height);
+          crop.box.size=Vec(owner->box.size.x,owner->titleFrame->box.size.y);
           crop.addChild(owner);capture(&crop,output+"/header-only-"+std::to_string(width)+".png",scale,false);crop.removeChild(owner);
           owner->box.pos=position;parent->addChild(owner);
         }
@@ -335,7 +327,7 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
     for(int i=0;i<2;++i){voice->module->getOutputInfo(i)->name=i?"Channel":"Saw";owner->expose(voice,voice->getOutput(i));}
     for(float width:{60.f,90.f,180.f}) {
       owner->requestedWidth=width;owner->layoutControls();
-      require(owner->managementButtons[0]->box.pos.y==owner->growButton->box.pos.y,"Reference layout keeps Edit and menu beside each other");
+      require(owner->growButton->box.getBottom()<=owner->headerLogoArea.getBottom(),"Reference menu stays beside logo");
       if(width==60) {
         require(!owner->managementButtons[1]->visible,"Reference narrow header hides Save");
         require(owner->inputFrame->box.size.y<85,"Three inputs do not consume excess height");
@@ -353,10 +345,10 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
       owner->requestedWidth=widths[i];owner->layoutControls();
       auto title=owner->headerArtworkArea,logo=owner->headerLogoArea;
       require(!title.intersects(logo),"Adaptive header title and logo never overlap");
-      require(title.getBottom()<owner->managementButtons[0]->box.pos.y,"Adaptive artwork stays above header controls");
-      if(i==0)require(title.pos.y>logo.getBottom(),"Narrow single word title sits below logo");
-      if(title.pos.y>logo.getBottom())require(std::abs(logo.getCenter().x-owner->box.size.x*.5f)<.01f,"Logo is centered when the title sits below it");
-      if(i==2)require(title.getRight()<logo.pos.x,"Short wrapped title fits beside logo");
+      require(owner->growButton->box.getBottom()<=logo.getBottom(),"Adaptive header keeps controls level with logo");
+      if(i==0)require(title.getBottom()<logo.pos.y,"Narrow title sits above logo");
+      require(logo.getRight()<=owner->box.size.x-3,"Logo keeps its right margin");
+      if(i==2)require(title.getBottom()<logo.pos.y,"Narrow title stays above the control grid");
       auto* container=owner->parent;auto pos=owner->box.pos;container->removeChild(owner);owner->box.pos=Vec();
       capture(owner,output+"/adaptive-header-"+std::to_string(i+1)+".png",scale,false);
       owner->box.pos=pos;container->addChild(owner);

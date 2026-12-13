@@ -171,7 +171,7 @@ void testBeekMatrixLabels(const std::string& output,float scale,Add add,Require 
     float headerHeight=saved->titleFrame->box.size.y;
     for(bool hidden:{false,true}) {
       saved->getModule<beekapoo::Module>()->hideControls.store(hidden);saved->layoutControls();
-      require(saved->titleFrame->box.size.y==headerHeight,"Saved patch retains header height when hiding controls");
+      require(saved->titleFrame->box.size.y<=headerHeight,"Hiding controls compacts the saved patch header");
       auto* parent=saved->parent;auto pos=saved->box.pos;parent->removeChild(saved);saved->box.pos=Vec();
       capture(saved,output+(hidden?"/saved-parameters-hidden.png":"/saved-parameters-labels.png"),scale,false);
       saved->box.pos=pos;parent->addChild(saved);

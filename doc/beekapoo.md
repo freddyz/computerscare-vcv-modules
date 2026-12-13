@@ -2,7 +2,7 @@
 
 **Patch Modulizer**
 
-Turn a section of a patch into a module. Modulize a working patch by selecting its modules and choosing **Create Beekapoo** from the right-click context menu. Any cables that are going into, or out of the selected modules will be automatically "exposed" on the Beekapoo front panel.
+Turn a section of a patch into a module. Modulize a working patch by selecting its modules and choosing **Create Beekapoo** from the right-click context menu. Cables going into or out of the selection are exposed on the Beekapoo front panel.
 
 The original modules are still there, running their DSP exactly as before, with all the same internal and external cable connections. Beekapoo merely hides them from view. There is no additional latency introduced by Modulizing a section of a patch.
 
@@ -12,15 +12,13 @@ More modules can be added to a Beekapoo's Subpatch, just select another set of m
 
 To return specific modules to the main rack, select them in Edit mode, right-click the selection, and choose **Beekapoo → Remove selected members**.
 
-To make new Beekapoos from the module browser start empty, enable **Start new Beekapoos empty** under **Plugin settings** in the module's right-click menu.
-
-With this enabled, **Create Beekapoo** exposes only patched inputs and outputs, with no parameters.
+**Plugin settings → Start new Beekapoos empty** skips generation when adding from the browser. When creating from a selection, it exposes only patched inputs and outputs, with no params.
 
 ## Exposing Controls
 
 In Edit mode, turn on **Expose** and click a param or jack to toggle its exposure on the front panel. Jacks connected to the rest of the rack stay exposed.
 
-The parameter section's **+** and dice buttons spread random choices across modules, with a modest preference for modules with more eligible params.
+Use **+** to expose another control, **−** to remove one, and dice to re-roll the exposed controls. Patched jacks stay exposed.
 
 Use **Clear exposed...** in the three-dot menu to clear **Params**, **Inputs**, **Outputs**, or **Everything**. Patched jacks stay exposed.
 
@@ -30,15 +28,15 @@ Right-click an exposed param or jack and choose **Rename control** to change its
 
 ## MIDI Mapping
 
-Any existing MIDI maps to a module's params should remain un-changed when the module is put inside a Beekapoo Subpatch. The Param (Knob or Button) shown on the front panel is acutally the exact same param behind-the-scenes.
+Existing MIDI maps keep working after modulizing. Exposed knobs and buttons control the original params.
 
 ## Front Panel
 
 The panel can be resized by dragging the handles on either side of the module. The params and jacks will re-arrange and re-size themselves to fit. The generated module title and visual look is completely determined by the manufacturers, modules, and internal cables of the Subpatch. So, the same patch will always have the same generated name. A name you enter yourself is kept until you clear it.
 
-Use **Hide Beekapoo controls** in the three-dot menu to free up panel space. The **Actions CV** jack moves to the left of the header buttons. At narrow widths, **Edit** becomes an eye icon or moves into the three-dot menu.
+**Hide Beekapoo controls** hides the action strip to make more room for exposed controls.
 
-Buttons with more than two options show their current value and stay raised until pressed. Clicking cycles through the options.
+Click buttons with multiple options to cycle through their values.
 
 ## Randomization and patch generation
 
@@ -49,21 +47,18 @@ More controls appear as the panel gets wider. The module's right-click menu has 
 - **Range**: Wiggle and Randomize have separate range knobs. At 100%, Wiggle moves a param by up to 20% of its full range in either direction. Randomize at 100% uses the full range; reducing it scales the result toward zero, or the nearest allowed value to zero.
 - **Probability**: the chance that each param will be changed. Wiggle and Randomize have separate probability knobs.
 - **Generate new Subpatch**: replace the Subpatch with a randomly generated one, using the selected module set. Module sets are shared between all Beekapoos; each Beekapoo chooses which set to use.
-- **Grow**: add a cable or a module to the existing Subpatch. This favors adding cables, or inserting a VCA into an existing connection.
+- **Grow**: add a cable or module to the existing Subpatch.
 
 Locked and MIDI-mapped params are not wiggled or randomized. Lock params or whole modules in Edit mode, or press **L** over the front panel to lock exposed params. With locks present, Generate new Subpatch varies and grows the unlocked parts instead of replacing the Subpatch.
 
 ## Parameter Sequencing
-
-Beekapoo can also sequence the paramaters of a Subpatch. This can be used as "presets", or to sequence. The various transport controls are:
 
 Save parameter snapshots and recall them manually or with a clock. Steps change parameter values, not modules or cables.
 
 - With one step, Beek is a live patch. Save new Sequence Step starts a sequence with two copies of the current sound.
 - **Save new Sequence Step** adds a snapshot. **Update** replaces the current snapshot. **Recall** restores it.
 - Edits affect the live patch without overwriting a snapshot. Changing steps replaces unsaved edits.
-- Delete steps or keep only the current sound.
-- Recall steps manually, by clock, or by scan CV.
+- **Delete** removes the current step. **Clear all sequence steps** keeps only the current sound.
 - Steps include all inner parameters except momentary buttons. Locked and MIDI-mapped parameters are left unchanged during recall, randomize and wiggle.
 - Saving the Rack patch preserves both the live parameter values and the snapshots.
 
@@ -94,17 +89,15 @@ A single polyphonic cable is used to control the various functions. A monophonic
 | 15      | Save current sequence step   |
 | 16      | Recall current sequence step |
 
-Amount and probability CV add to their knobs: +10 V adds 100 percentage points, negative CV subtracts. The result is limited to 0–100%. At 0 V or with no channel connected, the knob applies unchanged.
+Amount and probability CV add to their knobs: +10 V adds 100 percentage points. The result is limited to 0–100%.
 
-Grow and Save New each accept the first rising edge and rearm after one second without a rising edge on their own channel. Edges during that second restart the wait and are discarded. The panel buttons can still be used during the wait.
-
-The snapshot actions apply on the next UI update, using the step active at that time. If they arrive together, Save Current runs before Save New, then Recall.
+Grow and Save New triggers require one second without a rising edge before they can trigger again. The panel buttons work during this wait.
 
 ## Saving and Loading
 
 ### Saving
 
-A Beekapoo module can be saved for future use or sharing with the panel's **Save** button or **Quick Save Subpatch** in the three-dot or context menu. This will save as a normal `.vcv` patch file, which will include the Beekapoo instance and all the Subpatch modules.
+Use **Save** on the panel or **Quick Save Subpatch** in the menu to save a `.vcv` patch containing the Beekapoo and its Subpatch modules.
 
 Files go in `patches/Beek_Presets` in the Rack user folder. The filename uses your custom module name if you have set one, otherwise the generated patch name. Each save makes a new file: `name-1.vcv`, `name-2.vcv`, etc. Existing files are not overwritten. To choose a filename and folder yourself, use **Save Subpatch...** in the three-dot menu.
 

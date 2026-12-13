@@ -2754,82 +2754,77 @@ struct Beekapoo : app::ModuleWidget {
     std::array<bool, 3> visible{{true, true, true}};
   };
   static HeaderLayout headerLayout(float width, int members, int steps = 1,
-                                   bool hideControls = false) {
+                                   bool /*hideControls*/ = false) {
     HeaderLayout result;
-    const float gap = width < 75 ? 2.f : 3.f;
-    const float available = width - 12;
+    const float gap = 3, available = width - 12;
     const float menuWidth = width < 75 ? 14.f : 18.f;
-    const float cvWidth = hideControls ? 16.f + gap : 0.f;
-    const float digits = std::to_string(members).size();
+    const float columnWidth = std::max(16.f, menuWidth);
+    const bool stacked = width < 210;
+    if (stacked) {
+      result.visible = {{false, false, true}};
+      result.artwork = Rect(Vec(6, 5), Vec(available, 24));
+      const float rowTop = 32, rowHeight = 28;
+      const float left = width < 60 ? 1.f : 6.f;
+      const float controlGap = width < 60 ? 1.f : 3.f;
+      const float rightMargin = width < 60 ? 3.f : 9.f;
+      result.actions =
+          Rect(Vec(left, rowTop + (rowHeight - 16) * .5f), Vec(16, 16));
+      result.buttons[2] = Rect(Vec(result.actions.getRight() + controlGap,
+                                   rowTop + (rowHeight - 18) * .5f),
+                               Vec(menuWidth, 18));
+      const float logoWidth = std::min(
+          56.f, std::max(5.f, width - rightMargin -
+                                  result.buttons[2].getRight() - controlGap));
+      result.logo = Rect(Vec(width - rightMargin - logoWidth, rowTop),
+                         Vec(logoWidth, rowHeight));
+      result.height = result.logo.getBottom() + 8;
+      return result;
+    }
+    const float height = stacked ? 37.f : 42.f;
+    const float logoWidth = std::min(52.f, available - columnWidth - 5);
+    result.logo = Rect(Vec(width - 8 - logoWidth, 5), Vec(logoWidth, height));
+    result.visible = {{width >= 120, width >= 120, true}};
+    result.text = width >= 240;
+    const float editWidth = result.text
+                                ? 46.f + 5.f * std::to_string(members).size()
+                                : 18.f + 8.f * std::to_string(members).size();
+    if (stacked && 6 + editWidth + gap + columnWidth + 1 > result.logo.pos.x)
+      result.visible[0] = result.visible[1] = false;
+    const float leftWidth =
+        result.visible[0] ? std::max(editWidth, result.text ? 40.f : 18.f) : 0;
+    const float gridWidth = columnWidth + (leftWidth > 0 ? leftWidth + gap : 0);
+    const float gridX = stacked ? 6.f : result.logo.pos.x - 1 - gridWidth;
+    const float rightX = gridX + gridWidth - columnWidth;
+    const float bottom = result.logo.getBottom() - 18;
+    result.actions =
+        Rect(Vec(rightX + (columnWidth - 16) * .5f, 5), Vec(16, 16));
+    result.buttons[2] =
+        Rect(Vec(rightX + (columnWidth - menuWidth) * .5f, bottom),
+             Vec(menuWidth, 18));
+    if (result.visible[0]) {
+      result.buttons[0] = Rect(Vec(gridX, 5), Vec(leftWidth, 18));
+      result.buttons[1] = Rect(Vec(gridX, bottom), Vec(leftWidth, 18));
+    }
+    result.artwork =
+        stacked ? Rect(Vec(6, 5), Vec(available, 20))
+                : Rect(Vec(6, 5), Vec(std::max(1.f, gridX - 10), height));
     const float selectorWidth =
         std::max(34.f, 22.f + 10.f * std::to_string(std::max(1, steps)).size());
-    float editWidth = 0, saveWidth = 0, buttonWidth = 0;
-    auto measureButtons = [&](bool text) {
-      result.text = text;
-      result.visible[0] = result.visible[1] = true;
-      result.editIconOnly = false;
-      editWidth = (text ? 46.f : 18.f) + (text ? 5.f : 8.f) * digits;
-      editWidth = std::min(editWidth, available - menuWidth - gap);
-      saveWidth = text ? 40.f : 18.f;
-      auto rowWidth = [&] {
-        return cvWidth + menuWidth +
-               (result.visible[0] ? editWidth + gap : 0.f) +
-               (result.visible[1] ? saveWidth + gap : 0.f);
-      };
-      if (rowWidth() > available) result.visible[1] = false;
-      // Keep one button row, including Actions CV when the action strip is
-      // hidden. Prefer an eye-only Edit button before removing it.
-      if (rowWidth() > available) {
-        result.editIconOnly = true;
-        editWidth = menuWidth;
-      }
-      if (rowWidth() > available) result.visible[0] = false;
-      buttonWidth = rowWidth();
-      result.showSelector =
-          steps > 1 && buttonWidth + selectorWidth + gap <= available;
-      if (result.showSelector) buttonWidth += selectorWidth + gap;
-    };
-    measureButtons(width >= 210);
-    const float titleHeight = 42.f;
-    // Reserve enough width for a proportional logo at the title's height.
-    float logoWidth = std::min(60.f, available * .42f);
-    // Move controls beside the artwork only with ample title space. Do not
-    // condense button captions merely to force an inline header.
-    float fullTitleWidth = width - logoWidth - 22;
-    float inlineTitleWidth = fullTitleWidth - buttonWidth - 5;
-    bool beside = width >= 420 && inlineTitleWidth >= 240 &&
-                  inlineTitleWidth >= fullTitleWidth * .7f;
-    if (hideControls) {
-      const auto shown = headerLayout(width, members, steps, false);
-      beside = shown.buttons[2].pos.y < shown.artwork.getBottom();
-      if (beside &&
-          (inlineTitleWidth < 240 || inlineTitleWidth < fullTitleWidth * .7f))
-        measureButtons(false);
+    result.showSelector = !stacked && steps > 1 &&
+                          result.artwork.size.x >= 90 + selectorWidth + gap;
+    if (result.showSelector) {
+      result.selector = Rect(Vec(gridX - gap - selectorWidth, bottom),
+                             Vec(selectorWidth, 18));
+      result.artwork.size.x -= selectorWidth + gap;
     }
-    result.logo =
-        Rect(Vec(width - 8 - logoWidth, 5), Vec(logoWidth, titleHeight));
-    result.artwork =
-        Rect(Vec(6, 5), Vec(std::max(1.f, result.logo.pos.x - 8 -
-                                              (beside ? buttonWidth + 5 : 0)),
-                            titleHeight));
-    float x = beside ? result.logo.pos.x - buttonWidth - 3 : 6;
-    float y = beside ? result.artwork.getBottom() - 19 : titleHeight + 9;
-    if (hideControls) {
-      result.actions = Rect(Vec(x, y + 1), Vec(16, 16));
-      x += cvWidth;
+    if (stacked) {
+      result.logo.pos.y += 23;
+      result.actions.pos.y += 23;
+      for (int i = 0; i < 3; ++i)
+        if (result.visible[i]) result.buttons[i].pos.y += 23;
     }
-    for (int i = 0; i < 3; ++i) {
-      if (!result.visible[i]) continue;
-      if (i == 2 && result.showSelector) {
-        result.selector = Rect(Vec(x, y), Vec(selectorWidth, 18));
-        x += selectorWidth + gap;
-      }
-      float w = i == 0 ? editWidth : i == 1 ? saveWidth : menuWidth;
-      result.buttons[i] =
-          Rect(Vec(i == 2 && !beside ? width - 6 - w : x, y), Vec(w, 18));
-      x += w + gap;
-    }
-    result.height = std::max(result.artwork.getBottom(), y + 18) + 8;
+    result.height =
+        std::max(result.logo.getBottom(), result.artwork.getBottom()) + 8;
     return result;
   }
   static float fitHeaderTitle(NVGcontext* vg, const std::string& name,
@@ -2837,46 +2832,22 @@ struct Beekapoo : app::ModuleWidget {
     return drawing::fitHeaderTitle(vg, name, size);
   }
 
-  void adaptHeaderArtwork(float width) {
-    // Evaluate both arrangements using the actual title and font. Keep the
-    // controls row fixed; only divide the artwork area differently.
-    if (width > 180 || !APP->window) return;
-    std::string name =
-        module ? getModule<Module>()->displayPatchName(appearance.modules)
-               : browserName;
-    if (name.empty()) return;
-    name = titleText.get(name, appearance.modules);
-    Rect stackedTitle(Vec(6, 30),
-                      Vec(width - 11, headerArtworkArea.getBottom() - 30));
-    float logoWidth = std::min(43.f, width - 20);
-    Rect stackedLogo(Vec((width - logoWidth) * .5f, 4), Vec(logoWidth, 25));
-    if (width > 90) {
-      stackedTitle.pos.y = 25;
-      stackedTitle.size.y = headerArtworkArea.getBottom() - 25;
-      stackedLogo.pos.y = 4;
-      stackedLogo.size.y = 19;
-    }
-    auto* vg = APP->window->vg;
-    nvgSave(vg);
-    nvgFontFaceId(
-        vg, computerscare::type::handle(computerscare::type::Face::Display));
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-    float side = fitHeaderTitle(vg, name, headerArtworkArea.size);
-    float stacked = fitHeaderTitle(vg, name, stackedTitle.size);
-    nvgRestore(vg);
-    if (side < 8 || stacked > side * 1.2f) {
-      headerArtworkArea = stackedTitle;
-      headerLogoArea = stackedLogo;
-    }
-  }
   float layoutHeaderControls(float width) {
     addSelectionButton->setAvailable(canAddSelection());
     auto plan =
         headerLayout(width, module ? members.size() : browserMemberCount,
                      int(sequence.steps.size()), controlsHidden);
+    if (width < 210 && (module ? getModule<Module>()->getPatchName().empty()
+                               : browserName.empty())) {
+      plan.artwork.size.y = 0;
+      plan.logo.pos.y -= 27;
+      plan.actions.pos.y -= 27;
+      for (int i = 0; i < 3; ++i)
+        if (plan.visible[i]) plan.buttons[i].pos.y -= 27;
+      plan.height = plan.logo.getBottom() + 8;
+    }
     headerArtworkArea = plan.artwork;
     headerLogoArea = plan.logo;
-    adaptHeaderArtwork(width);
     addSelectionButton->box = logoTarget();
     editShowsText = plan.text;
     const int icons[] = {3, 12};
@@ -2885,6 +2856,7 @@ struct Beekapoo : app::ModuleWidget {
       button->visible = plan.visible[i];
       if (!button->visible) button->clearTooltip();
       button->icon = icons[i];
+      button->iconMagnification = i == 1 && !plan.text ? .65f : 1.f;
       button->iconAndText = i == 0 ? !plan.editIconOnly : plan.text;
       // At the narrowest widths reserve the face for the count instead of
       // squeezing the digits between the eye and the perspective border.
@@ -2914,8 +2886,7 @@ struct Beekapoo : app::ModuleWidget {
         uint32_t(appearance.types ^ appearance.manufacturers);
     growButton->box = plan.buttons[2];
     growButton->visible = true;
-    if (controlsHidden)
-      getInput(Module::ACTIONS_INPUT)->box.pos = plan.actions.pos;
+    getInput(Module::ACTIONS_INPUT)->box.pos = plan.actions.pos;
     return plan.height;
   }
   struct OwnControlLayout {
@@ -2940,13 +2911,12 @@ struct Beekapoo : app::ModuleWidget {
     float gap = width < 60 ? 1.f : 2.f;
     constexpr float groupGap = 4.f;
     constexpr float probabilityKnobExtra = 3.f;
-    r.inlineRow = width >= 2 * margin + StripControlCount * (18 + gap) + 16 +
+    r.inlineRow = width >= 2 * margin + StripControlCount * (18 + gap) +
                                3 * groupGap + 2 * probabilityKnobExtra;
     r.twoRows = width >= 255 && !r.inlineRow;
-    int count = r.inlineRow || r.twoRows
-                    ? StripControlCount
-                    : clamp(int((width - 2 * margin - 16) / 20), 2,
-                            int(StripControlCount));
+    int count = r.inlineRow || r.twoRows ? StripControlCount
+                                         : clamp(int((width - 2 * margin) / 20),
+                                                 2, int(StripControlCount));
     float x = margin, y = 3;
     for (int i = 0; i < count; ++i) {
       int id = r.inlineRow ? inlineControlStripOrder[i] : controlStripOrder[i];
@@ -2989,7 +2959,6 @@ struct Beekapoo : app::ModuleWidget {
         ++r.sequenceCount;
       }
     }
-    if (!r.twoRows && x + 16 > width - margin) y += 21;
     r.positions[5] = Vec(width - margin - 16, r.twoRows ? 5 : y + 1);
     r.height = r.twoRows ? 50 : y + 23;
     return r;
@@ -3036,7 +3005,6 @@ struct Beekapoo : app::ModuleWidget {
     }
     auto* jack = getInput(Module::ACTIONS_INPUT);
     jack->visible = true;
-    if (!controlsHidden) jack->box.pos = plan.positions[5] + Vec(0, top);
     twoRowControls = plan.twoRows;
     for (int i = 0; i < 7; ++i) {
       auto* button = sequenceButtons[i];
@@ -4785,13 +4753,7 @@ struct Beekapoo : app::ModuleWidget {
     if (presentationChanged) saveGroup();
     ModuleWidget::step();
   }
-  Rect logoTarget() {
-    bool unnamed = module ? getModule<Module>()->getPatchName().empty()
-                          : browserName.empty();
-    return box.size.x <= 90 && unnamed
-               ? Rect(Vec(6, 5), Vec(box.size.x - 14, headerArtworkArea.size.y))
-               : headerLogoArea;
-  }
+  Rect logoTarget() { return headerLogoArea; }
   void draw(const DrawArgs& args) override {
     lettering->box.size = box.size;
     ModuleWidget::draw(args);
@@ -4810,7 +4772,8 @@ struct Beekapoo : app::ModuleWidget {
       std::string name =
           module ? getModule<Module>()->displayPatchName(appearance.modules)
                  : browserName;
-      bool logoOnly = box.size.x <= 90 && name.empty();
+      bool logoOnly =
+          name.empty() && (box.size.x <= 90 || headerArtworkArea.size.y == 0);
       if (name.empty() && !logoOnly) name = "Beekapoo";
       name = titleText.get(name, appearance.modules);
       Rect logoArea = logoTarget();
@@ -4831,7 +4794,8 @@ struct Beekapoo : app::ModuleWidget {
         auto layout = drawing::layoutHeaderTitle(args.vg, name, textArea.size);
         nvgFillColor(args.vg,
                      darkPanel() ? nvgRGB(235, 235, 235) : nvgRGB(25, 25, 25));
-        drawing::drawHeaderTitle(args.vg, name, layout, textArea);
+        drawing::drawHeaderTitle(args.vg, name, layout, textArea,
+                                 box.size.x < 210);
         nvgRestore(args.vg);
       } else if (!logoOnly)
         drawHeaderArt(titleArtwork, area);

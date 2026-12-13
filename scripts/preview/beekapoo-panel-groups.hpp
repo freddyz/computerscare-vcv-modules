@@ -133,12 +133,7 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
     m->panelTheme.store(width == 150 || width == 300 || width == 660 ? 2 : 1);
     owner->layoutControls();
     auto header = beekapoo::Beekapoo::headerLayout(width, 7, 2);
-    if (width < 660)
-      require(header.buttons[0].pos.y > header.logo.getBottom(),
-              "Narrow and medium headers preserve title space with a lower button row");
-    else
-      require(header.text && header.buttons[0].getBottom() == header.logo.getBottom()-1 && header.artwork.size.x >= 240,
-              "Wide headers retain full captions and bottom-align inline buttons");
+    for(int i=0;i<3;++i)if(header.visible[i])require(header.buttons[i].getBottom()<=header.logo.getBottom(),"Header grid stays beside logo");
     auto* parent = owner->parent; auto pos = owner->box.pos;
     parent->removeChild(owner); owner->box.pos = Vec();
     capture(owner, output + string::f("/grouped-header-%.0f.png", width), scale, false);
@@ -406,7 +401,6 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
               !owner->sectionRerollButtons[0]->visible &&
               !owner->sectionRemoveButtons[0]->visible,
           "Locked exposure hides all section hover controls");
-  auto* actions = owner->getInput(beekapoo::Module::ACTIONS_INPUT);
   std::vector<widget::Widget*> strip;
   for (int channel = 0; channel < 4; ++channel)
     strip.push_back(owner->actionButtons[beekapoo::Module::polyAction(channel)]);
@@ -416,11 +410,10 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   strip.push_back(owner->regenerateButton);
   strip.push_back(owner->growPatchButton);
   for (auto* step : owner->sequenceButtons) strip.push_back(step);
-  strip.push_back(actions);
   float right = 0;
   for (auto* control : strip) {
     require(control->visible && control->box.pos.x >= right &&
-                std::abs(control->box.getCenter().y - actions->box.getCenter().y) < 2.f,
+                std::abs(control->box.getCenter().y - strip.front()->box.getCenter().y) < 2.f,
             "Wide Controls strip fits in one row in its display order");
     right = control->box.getRight();
   }
@@ -431,19 +424,14 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   capture(owner, output + "/controls-single-row.png", scale, false);
   owner->box.pos = pos;
   parent->addChild(owner);
-  auto narrowHeader = beekapoo::Beekapoo::headerLayout(45, 10, 1, true);
-  require(!narrowHeader.visible[0] && !narrowHeader.visible[1] &&
-              narrowHeader.actions.getRight() < narrowHeader.buttons[2].pos.x &&
-              narrowHeader.actions.getCenter().y == narrowHeader.buttons[2].getCenter().y,
-          "The smallest header keeps CV and menu on one row, hiding Edit");
-  auto eyeHeader = beekapoo::Beekapoo::headerLayout(60, 10, 1, true);
-  require(eyeHeader.visible[0] && eyeHeader.editIconOnly,
-          "An eye-only Edit button fits beside CV and menu at four HP");
   for(float width=45;width<=900;width+=15)for(int steps:{1,2,12}) {
     auto shown=beekapoo::Beekapoo::headerLayout(width,9,steps,false);
     auto hidden=beekapoo::Beekapoo::headerLayout(width,9,steps,true);
-    require(shown.height==hidden.height,"Hiding the strip must never change header height");
-    if(width>=150)require(shown.showSelector==hidden.showSelector,"Roomy header keeps its sequence selector when the strip is hidden");
+    require(hidden.height==shown.height,"Hidden controls uses no extra header height");
+    require(hidden.visible==shown.visible,"Hide controls leaves header buttons unchanged");
+    require(width<210 ? hidden.actions.getRight()<hidden.buttons[2].pos.x : hidden.actions.getBottom()<hidden.buttons[2].pos.y,
+            "Narrow headers use one row; wide headers use a grid");
+
   }
   m->hideControls.store(true);
   for (float width : {60.f, 240.f, 420.f}) {
@@ -455,10 +443,7 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
                 width,owner->members.size(),owner->sequence.steps.size(),true).showSelector,
             "The sequence selector remains in the header when it fits");
     Rect cv = owner->getInput(beekapoo::Module::ACTIONS_INPUT)->box;
-    Rect edit = owner->managementButtons[0]->box;
-    require(cv.getRight() < edit.pos.x &&
-                cv.getCenter().y == edit.getCenter().y,
-            "Actions CV remains visible immediately to the left of Edit");
+    require(cv.getRight() < owner->headerLogoArea.pos.x,"Header CV stays left of logo");
     for (auto* button : owner->managementButtons)
       require(!button->visible || !cv.intersects(button->box),
               "The header CV jack must clear all other header controls");

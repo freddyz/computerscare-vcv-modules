@@ -105,8 +105,28 @@ inline HeaderTitleLayout layoutHeaderTitle(NVGcontext* vg,
 }
 inline void drawHeaderTitle(NVGcontext* vg, const std::string& name,
                             const HeaderTitleLayout& layout,
-                            rack::math::Rect area) {
+                            rack::math::Rect area, bool centered = false) {
   if (layout.lines.empty()) return;
+  if (centered) {
+    float sx = std::min((area.size.x - 2) / std::max(1.f, layout.ink.size.x),
+                        (area.size.y - 2) / std::max(1.f, layout.ink.size.y));
+    float sy = std::min((area.size.y - 2) / std::max(1.f, layout.ink.size.y),
+                        sx * 1.2f);
+    nvgSave(vg);
+    nvgTranslate(vg, area.getCenter().x,
+                 area.getCenter().y - layout.ink.getCenter().y * sy);
+    nvgScale(vg, sx, sy);
+    nvgFontSize(vg, layout.fontSize);
+    for (const auto& line : layout.lines) {
+      float bounds[4];
+      nvgTextBounds(vg, 0, line.y, name.c_str() + line.start,
+                    name.c_str() + line.end, bounds);
+      nvgText(vg, -(bounds[0] + bounds[2]) * .5f, line.y,
+              name.c_str() + line.start, name.c_str() + line.end);
+    }
+    nvgRestore(vg);
+    return;
+  }
   float stretch = (area.size.y - 2) / std::max(1.f, layout.ink.size.y);
   nvgSave(vg);
   nvgTranslate(vg, area.pos.x + 1 - std::min(0.f, layout.ink.pos.x),

@@ -306,6 +306,30 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     auto* m=model->createModule();APP->engine->addModule(m);
     auto* w=model->createModuleWidget(m);w->box.pos=pos;rack->addModule(w);return w;
   };
+  if(std::getenv("BEEKAPOO_HIDDEN_HEADER_EXAMPLES")) {
+    const float widths[]={60,120,180,300};
+    const char* names[]={"Pond4","Felt orchard","Porcine DC3.a","Xejov Geef"};
+    for(int i=0;i<4;++i) {
+      rack->clear();APP->history->clear();
+      auto* a=add(gainModel,Vec());auto* b=add(gainModel,Vec(90,0));
+      auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(400,0)));
+      rack->deselectAll();rack->select(a,true);rack->select(b,true);owner->collapse();
+      owner->exposeParameter(a->module->id,0);owner->exposeParameter(b->module->id,3);
+      owner->expose(a,a->getInput(0));owner->expose(b,b->getOutput(0));
+      auto* state=owner->getModule<beekapoo::Module>();
+      state->setPatchName(names[i],true);state->hideControls.store(true);state->panelTheme.store(i%2+1);
+      owner->requestedWidth=widths[i];owner->layoutControls();owner->step();
+      require(owner->managementButtons[0]->visible==(widths[i]>=210),"Header buttons depend on width");
+      auto cv=owner->getInput(beekapoo::Module::ACTIONS_INPUT)->box;
+      require(widths[i]<210 ? cv.getRight()<owner->growButton->box.pos.x : cv.getBottom()<owner->growButton->box.pos.y,"CV and menu follow the header layout");
+
+      auto* parent=owner->parent;auto pos=owner->box.pos;parent->removeChild(owner);owner->box.pos=Vec();
+      capture(owner,output+"/hidden-header-"+std::to_string(int(widths[i]))+".png",scale,false);
+      owner->box.pos=pos;parent->addChild(owner);
+    }
+    rack->clear();APP->history->clear();return;
+  }
+  if(std::getenv("BEEKAPOO_PANEL_PATCH")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_MODE_CONTROLS")){testBeekModeControls(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_NUMBER_ORDER")){testBeekNumberNamespaces(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_SELECTION_DEFAULTS")){testBeekSelectionDefaults(output,scale,add,require,gainModel);return;}
