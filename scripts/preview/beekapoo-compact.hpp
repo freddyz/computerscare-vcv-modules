@@ -38,7 +38,7 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
     bool sawSave=false;
     for(bool hidden:{false,true})for(int count:{1,10,100,1000})for(int width=45;width<=900;width+=15) {
       auto h=beekapoo::Beekapoo::headerLayout(width,count,12,hidden);
-      require(std::abs(h.logo.getRight()-(width-(width<60?3:width<210?9:8)))<.01f,"Header logo stays on the right");
+      require(width<=90 ? h.logo.getRight()<=width : std::abs(h.logo.getRight()-(width-(width<210?9:8)))<.01f,"Header logo stays within its right-hand space");
       if(h.buttons[2].pos.y<h.logo.getBottom())require(h.buttons[2].getRight()<h.logo.pos.x,"Inline menu stays inside the logo");
       require(!h.buttons[2].intersects(h.logo),"Menu must not overlap the right-aligned logo");
       require(width<210 ? h.actions.getRight()<h.buttons[2].pos.x : h.actions.getBottom()<h.buttons[2].pos.y,"CV and menu follow the header layout");

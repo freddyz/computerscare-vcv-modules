@@ -2754,7 +2754,8 @@ struct Beekapoo : app::ModuleWidget {
     std::array<bool, 3> visible{{true, true, true}};
   };
   static HeaderLayout headerLayout(float width, int members, int steps = 1,
-                                   bool /*hideControls*/ = false) {
+                                   bool /*hideControls*/ = false,
+                                   bool compact = false) {
     HeaderLayout result;
     const float gap = 3, available = width - 12;
     const float menuWidth = width < 75 ? 14.f : 18.f;
@@ -2777,17 +2778,69 @@ struct Beekapoo : app::ModuleWidget {
                                   result.buttons[2].getRight() - controlGap));
       result.logo = Rect(Vec(width - rightMargin - logoWidth, rowTop),
                          Vec(logoWidth, rowHeight));
-      result.height = result.logo.getBottom() + 8;
+      if (width > 90) {
+        const float digits = std::to_string(members).size();
+        const float minLogo = 28;
+        auto fits = [&](float edit, float save) {
+          return result.buttons[2].getRight() + controlGap + edit +
+                     (save > 0 ? controlGap + save : 0) + controlGap + minLogo +
+                     rightMargin <=
+                 width;
+        };
+        float edit = 0, save = 0;
+        if (fits(46 + 5 * digits, 40)) {
+          result.text = true;
+          edit = 46 + 5 * digits;
+          save = 40;
+        } else if (fits(18 + 8 * digits, 18)) {
+          edit = 18 + 8 * digits;
+          save = 18;
+        } else if (fits(18 + 8 * digits, 0)) {
+          edit = 18 + 8 * digits;
+        }
+        float end = result.buttons[2].getRight();
+        for (int i = 0; i < 2; ++i) {
+          const float size = i == 0 ? edit : save;
+          result.visible[i] = size > 0;
+          if (size > 0) {
+            result.buttons[i] =
+                Rect(Vec(end + controlGap, rowTop + (rowHeight - 18) * .5f),
+                     Vec(size, 18));
+            end = result.buttons[i].getRight();
+          }
+        }
+        result.logo.size.x =
+            std::min(56.f, width - rightMargin - end - controlGap);
+        result.logo.pos.x = width - rightMargin - result.logo.size.x;
+      }
+      if (width <= 90) {
+        const float margin = width < 60 ? 0.f : 2.f;
+        const float cell = (width - (width < 60 ? 0.f : 10.f)) / 3;
+        const float centerY = 41;
+        result.actions =
+            Rect(Vec(std::max(0.f, margin + cell * .5f - 8), centerY - 8),
+                 Vec(16, 16));
+        result.buttons[2] =
+            Rect(Vec(margin + cell * 1.5f - menuWidth * .5f, centerY - 9),
+                 Vec(menuWidth, 18));
+        const float logoSize = std::min(24.f, cell - 1);
+        result.logo =
+            Rect(Vec(margin + cell * 2.5f - logoSize * .5f, centerY - 10),
+                 Vec(logoSize, 20));
+      }
+      result.height = result.logo.getBottom() + (width <= 90 ? 6 : 8);
       return result;
     }
     const float height = stacked ? 37.f : 42.f;
     const float logoWidth = std::min(52.f, available - columnWidth - 5);
     result.logo = Rect(Vec(width - 8 - logoWidth, 5), Vec(logoWidth, height));
     result.visible = {{width >= 120, width >= 120, true}};
-    result.text = width >= 240;
-    const float editWidth = result.text
-                                ? 46.f + 5.f * std::to_string(members).size()
-                                : 18.f + 8.f * std::to_string(members).size();
+    result.text = width >= 240 && !compact;
+    result.editIconOnly = compact;
+    const float editWidth =
+        result.text ? 46.f + 5.f * std::to_string(members).size()
+        : compact   ? 18.f
+                    : 18.f + 8.f * std::to_string(members).size();
     if (stacked && 6 + editWidth + gap + columnWidth + 1 > result.logo.pos.x)
       result.visible[0] = result.visible[1] = false;
     const float leftWidth =
@@ -2837,6 +2890,28 @@ struct Beekapoo : app::ModuleWidget {
     auto plan =
         headerLayout(width, module ? members.size() : browserMemberCount,
                      int(sequence.steps.size()), controlsHidden);
+    if (width >= 210 && APP->window) {
+      std::string name =
+          module ? getModule<Module>()->displayPatchName(appearance.modules)
+                 : browserName;
+      name = titleText.get(name, appearance.modules);
+      auto* vg = APP->window->vg;
+      nvgSave(vg);
+      nvgFontFaceId(
+          vg, computerscare::type::handle(computerscare::type::Face::Display));
+      nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+      auto full = drawing::layoutHeaderTitle(vg, name, plan.artwork.size);
+      auto compactPlan =
+          headerLayout(width, module ? members.size() : browserMemberCount,
+                       int(sequence.steps.size()), controlsHidden, true);
+      auto compactTitle =
+          drawing::layoutHeaderTitle(vg, name, compactPlan.artwork.size);
+      if ((full.fontSize < 18 || full.lines.size() > 1) &&
+          ((plan.text && full.lines.size() > 1) ||
+           compactTitle.fontSize > full.fontSize + .5f))
+        plan = compactPlan;
+      nvgRestore(vg);
+    }
     if (width < 210 && (module ? getModule<Module>()->getPatchName().empty()
                                : browserName.empty())) {
       plan.artwork.size.y = 0;
@@ -4778,10 +4853,10 @@ struct Beekapoo : app::ModuleWidget {
       name = titleText.get(name, appearance.modules);
       Rect logoArea = logoTarget();
       auto drawHeaderArt = [&](widget::SvgWidget& svg, Rect target) {
-        drawing::drawHeaderArt(args, svg, target, &svg == &titleArtwork,
-                               titleInk,
-                               appearance.types ^ appearance.manufacturers,
-                               area.pos.y > target.getBottom());
+        drawing::drawHeaderArt(
+            args, svg, target, &svg == &titleArtwork, titleInk,
+            appearance.types ^ appearance.manufacturers,
+            box.size.x <= 90 || area.pos.y > target.getBottom());
       };
       if (!name.empty() && font) {
         Rect textArea = area;

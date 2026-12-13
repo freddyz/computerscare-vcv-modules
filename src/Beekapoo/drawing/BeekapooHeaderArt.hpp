@@ -45,7 +45,6 @@ inline void drawHeaderArt(const rack::widget::Widget::DrawArgs& args,
                     std::abs(std::sin(tilt) * shear + std::cos(tilt)) * hy;
     float fit = std::min(target.size.x / (2 * extentX),
                          (target.size.y - 2) / (2 * extentY));
-    if (stacked) fit *= .82f;
     scale *= fit;
     nvgTranslate(
         args.vg,

@@ -307,8 +307,19 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     auto* w=model->createModuleWidget(m);w->box.pos=pos;rack->addModule(w);return w;
   };
   if(std::getenv("BEEKAPOO_HIDDEN_HEADER_EXAMPLES")) {
-    const float widths[]={60,120,180,300};
-    const char* names[]={"Pond4","Felt orchard","Porcine DC3.a","Xejov Geef"};
+    auto* vg=APP->window->vg;nvgSave(vg);
+    nvgFontFaceId(vg,computerscare::type::handle(computerscare::type::Face::Display));
+    nvgFontSize(vg,20);nvgTextAlign(vg,NVG_ALIGN_LEFT|NVG_ALIGN_TOP);
+    float breakWidth=nvgTextBounds(vg,0,0,"ROOOTATOR-",nullptr,nullptr)+1;
+    auto rows=beekapoo::drawing::headerTitleRows(vg,"ROOOTATOR-VASICLE",breakWidth);
+    require(rows.size()==2&&rows[0].end==10&&rows[1].start==10,"Title wraps after the hyphen and keeps it visible");
+    auto mapped=computerscare::type::alternates("ROOOTATOR-VASICLE",42);
+    auto mappedRows=beekapoo::drawing::headerTitleRows(vg,mapped,breakWidth);
+    require(mappedRows.size()==2&&mappedRows[0].end==30&&mappedRows[1].start==30,"Custom font aliases retain separator wrapping");
+    for(const auto& word:{"2.4","don't"})require(beekapoo::drawing::headerTitleRows(vg,word,1).size()==1,"Decimals and apostrophes stay intact");
+    nvgRestore(vg);
+    const float widths[]={180,225,225,300};
+    const char* names[]={"ROOOTATOR-VASICLE","ROOOTATOR-VASICLE","ROOOTATORVASICLE","ROOOTATORVASICLE"};
     for(int i=0;i<4;++i) {
       rack->clear();APP->history->clear();
       auto* a=add(gainModel,Vec());auto* b=add(gainModel,Vec(90,0));
@@ -319,12 +330,12 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
       auto* state=owner->getModule<beekapoo::Module>();
       state->setPatchName(names[i],true);state->hideControls.store(true);state->panelTheme.store(i%2+1);
       owner->requestedWidth=widths[i];owner->layoutControls();owner->step();
-      require(owner->managementButtons[0]->visible==(widths[i]>=210),"Header buttons depend on width");
+      require(owner->managementButtons[0]->visible==beekapoo::Beekapoo::headerLayout(widths[i],2).visible[0],"Header buttons depend on available space");
       auto cv=owner->getInput(beekapoo::Module::ACTIONS_INPUT)->box;
       require(widths[i]<210 ? cv.getRight()<owner->growButton->box.pos.x : cv.getBottom()<owner->growButton->box.pos.y,"CV and menu follow the header layout");
 
       auto* parent=owner->parent;auto pos=owner->box.pos;parent->removeChild(owner);owner->box.pos=Vec();
-      capture(owner,output+"/hidden-header-"+std::to_string(int(widths[i]))+".png",scale,false);
+      capture(owner,output+"/hidden-header-"+std::to_string(i+1)+"-"+std::to_string(int(widths[i]))+".png",scale,false);
       owner->box.pos=pos;parent->addChild(owner);
     }
     rack->clear();APP->history->clear();return;
