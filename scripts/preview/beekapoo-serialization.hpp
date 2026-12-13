@@ -120,6 +120,79 @@ void testBeekSerialization(const std::string& output, float scale, Add add,
     checkBeekCablePresentation(require);
   };
 
+  // Enter through EventState, so Scene's selection shortcut runs before its
+  // children. Calling the Beek/hook handler directly cannot test this path.
+  auto* events = APP->event;
+  auto* previousRoot = events->rootWidget;
+  DEFER({ events->rootWidget = previousRoot; });
+  events->rootWidget = APP->scene;
+  for (int count : {1, 2}) {
+    clear();
+    std::vector<Owner*> sources;
+    for (int i = 0; i < count; ++i)
+      sources.push_back(fixture("Keyboard selection " + std::to_string(i), true));
+    auto* outside = add(gainModel, Vec(900, 0));
+    for (auto* source : sources)
+      connect(source->findPort(source->ports.back()), outside->getInput(1));
+    settle();
+    const auto beforeModules = ids(APP->engine->getModuleIds());
+    const auto beforeCables = ids(APP->engine->getCableIds());
+    rack->deselectAll();
+    for (auto* source : sources) rack->select(source, true);
+    rack->select(outside, true);
+    events->setSelectedWidget(nullptr);
+    events->setHoveredWidget(rack);
+    auto key = [&](int k, int mods = RACK_MOD_CTRL) {
+      bool handled = events->handleKey(Vec(40, 80), k, 0, GLFW_PRESS, mods);
+      events->handleKey(Vec(40, 80), k, 0, GLFW_RELEASE, mods);
+      require(handled, "Native keyboard command was handled");
+    };
+    key(GLFW_KEY_C);
+    auto* copied = json_loads(glfwGetClipboardString(APP->window->win), 0, nullptr);
+    require(copied, "Selection Cmd+C writes JSON to the clipboard");
+    DEFER({ json_decref(copied); });
+    int packaged = 0;
+    auto* nodes = json_object_get(copied, "modules");
+    for (size_t i = 0; i < json_array_size(nodes); ++i) {
+      auto* node = json_array_get(nodes, i);
+      if (!beekapoo::isBeekPatchModule(node)) continue;
+      auto* payload = json_object_get(json_object_get(node, "data"), "contents");
+      require(json_array_size(json_object_get(payload, "modules")) == 2,
+              "Actual selection Cmd+C packages every Beek's children");
+      ++packaged;
+    }
+    require(packaged == count, "Clipboard contains every selected Beek");
+    require(ids(APP->engine->getModuleIds()) == beforeModules &&
+                ids(APP->engine->getCableIds()) == beforeCables &&
+                rack->getSelected().size() == size_t(count + 1),
+            "Keyboard Copy leaves live contents, cables and selection unchanged");
+    key(GLFW_KEY_V);
+    settle();
+    require(owners().size() == size_t(2 * count), "Cmd+V restores all copied Beeks");
+    for (auto* owner : owners()) verify(owner, true);
+    const auto pastedModules = ids(APP->engine->getModuleIds());
+    const auto pastedCables = ids(APP->engine->getCableIds());
+    require(pastedModules.size() == 2 * beforeModules.size() &&
+                pastedCables.size() == 2 * beforeCables.size(),
+            "Keyboard paste preserves children, internal and boundary cables exactly once");
+    key(GLFW_KEY_Z); settle();
+    require(ids(APP->engine->getModuleIds()) == beforeModules &&
+                ids(APP->engine->getCableIds()) == beforeCables,
+            "Keyboard Undo removes the complete pasted selection and leaves originals untouched");
+    key(GLFW_KEY_Z, RACK_MOD_CTRL | GLFW_MOD_SHIFT); settle();
+    require(ids(APP->engine->getModuleIds()) == pastedModules &&
+                ids(APP->engine->getCableIds()) == pastedCables,
+            "Keyboard Redo restores the same complete selection identities");
+    for (auto* owner : owners()) verify(owner, true);
+    ui::TextField text;
+    text.setText("Copy this text"); text.selectAll();
+    events->setSelectedWidget(&text);
+    key(GLFW_KEY_C);
+    require(std::string(glfwGetClipboardString(APP->window->win)) == "Copy this text",
+            "Focused text keeps native Cmd+C even with Beeks selected");
+    events->setSelectedWidget(nullptr);
+    events->setHoveredWidget(nullptr);
+  }
   clear();
   auto* first = fixture("Serialization first", false);
   auto* second = fixture("Serialization second", true);

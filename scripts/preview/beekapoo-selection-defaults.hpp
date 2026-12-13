@@ -63,11 +63,28 @@ void testBeekSelectionDefaults(const std::string& output, float scale, Add add,
       if (auto* group = dynamic_cast<beekapoo::Beekapoo*>(w)) owner = group;
     require(owner && owner->members.size() == 2,
             "Create must contain both selected modules");
+    require(owner->box.size.x == 8 * RACK_GRID_WIDTH &&
+                owner->getModule<beekapoo::Module>()->panelWidth.load() ==
+                    8 * RACK_GRID_WIDTH,
+            "Create from selection starts at 8 HP without a resize");
+    require(!owner->getModule<beekapoo::Module>()->getPatchName().empty() &&
+                owner->headerArtworkArea.size.y > 0,
+            "The generated title has visible space immediately after creation");
+    if (scenario < 2) {
+      auto* parent = owner->parent;
+      auto pos = owner->box.pos;
+      parent->removeChild(owner); owner->box.pos = Vec();
+      capture(owner, output + (scenario ? "/created-empty.png" : "/created-default.png"), scale, false);
+      owner->box.pos = pos; parent->addChild(owner);
+    }
     auto ownerId = owner->module->id;
     auto verify = [&] {
       owner = dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(ownerId));
       require(owner, "Created owner must exist");
       owner->step();
+      require(owner->box.size.x == 8 * RACK_GRID_WIDTH &&
+                  owner->headerArtworkArea.size.y > 0,
+              "Initial width and visible title survive stepping, Undo/Redo and reload");
       require(APP->engine->getModule(aId)->params[0].getValue() == 1.25f &&
                   APP->engine->getModule(bId)->params[0].getValue() == .5f,
               "Changing initial exposure must not change source parameters");

@@ -2816,7 +2816,7 @@ struct Beekapoo : app::ModuleWidget {
         } else if (fits(18 + 8 * digits, 0)) {
           edit = 18 + 8 * digits;
         }
-        float end = result.buttons[2].getRight();
+        float end = result.actions.getRight();
         for (int i = 0; i < 2; ++i) {
           const float size = i == 0 ? edit : save;
           result.visible[i] = size > 0;
@@ -2827,6 +2827,8 @@ struct Beekapoo : app::ModuleWidget {
             end = result.buttons[i].getRight();
           }
         }
+        result.buttons[2].pos.x = end + controlGap;
+        end = result.buttons[2].getRight();
         result.logo.size.x =
             std::min(56.f, width - rightMargin - end - controlGap);
         result.logo.pos.x = width - rightMargin - result.logo.size.x;
