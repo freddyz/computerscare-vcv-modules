@@ -19,12 +19,18 @@ struct Output {
   std::vector<Requirement> requirements;
   int priority;
   std::vector<int> exposeParameters;
+  // Optional JSON preferences (0..1000, default 1). Zero disables that use.
+  // Strong modulation preference also reduces selection as a serial processor.
+  int exposeWeight = 1, modulationWeight = 1;
   Output(int port, std::vector<Requirement> requirements, int priority = 0,
-         std::vector<int> exposeParameters = {})
+         std::vector<int> exposeParameters = {}, int exposeWeight = 1,
+         int modulationWeight = 1)
       : port(port),
         requirements(requirements),
         priority(priority),
-        exposeParameters(std::move(exposeParameters)) {}
+        exposeParameters(std::move(exposeParameters)),
+        exposeWeight(exposeWeight),
+        modulationWeight(modulationWeight) {}
 };
 struct Range {
   int param;
@@ -56,9 +62,15 @@ struct Control {
   int id;
   std::vector<Requirement> prerequisites;
   std::vector<Requirement> affectedOutputs;
+  // Preference for optional return cables; zero leaves this input out of that
+  // pass without prohibiting ordinary modulation or required connections.
+  int feedbackWeight = 1;
   Control(int id, std::vector<Requirement> prerequisites = {},
-          std::vector<Requirement> outputs = {})
-      : id(id), prerequisites(prerequisites), affectedOutputs(outputs) {}
+          std::vector<Requirement> outputs = {}, int feedbackWeight = 1)
+      : id(id),
+        prerequisites(prerequisites),
+        affectedOutputs(outputs),
+        feedbackWeight(feedbackWeight) {}
 };
 // Required input groups are ANDed; each group's input choices are ORed.
 // affectedOutputs uses the same AND-of-OR groups for used outputs.

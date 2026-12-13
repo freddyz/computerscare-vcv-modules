@@ -163,6 +163,9 @@ struct ComputerscareBlank : ComputerscareMenuParamModule {
     nextFileDescriptions.push_back("Load Random File from Directory");
 
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
+    // Preserve unused IDs so saved parameter mappings keep their indices.
+    configParam(END_BEHAVIOR, 0.f, 0.f, 0.f, "Unused")->randomizeEnabled =
+        false;
 
     configMenuParam(ANIMATION_SPEED, -1.f, 1.f, 0.f, "Animation Speed", 2, "x",
                     20.f);

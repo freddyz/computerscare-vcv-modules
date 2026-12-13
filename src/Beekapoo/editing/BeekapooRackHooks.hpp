@@ -116,8 +116,12 @@ struct GroupPortableMenuItem : ui::MenuItem {
     disabled = item->disabled;
   }
   void onAction(const ActionEvent& e) override {
-    PortableSelectionScope scope;
-    original->onAction(e);
+    try {
+      PortableSelectionScope scope;
+      original->onAction(e);
+    } catch (const std::exception& error) {
+      osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, error.what());
+    }
   }
 };
 // Insert the contained removals in the same native delete action. Restoring
@@ -139,7 +143,9 @@ inline bool attachContainedRemoval(history::Action* action, int64_t owner,
   }
   return false;
 }
+#include "Beekapoo/editing/BeekapooSelectionEvents.hpp"
 struct BeekapooRackHooks : widget::Widget {
+  BeekapooSelectionEvents selectionEvents;
   std::vector<std::pair<int64_t, std::vector<int64_t>>> pendingRemovals;
   void deleteSubpatches() {
     auto pending = std::move(pendingRemovals);
@@ -381,14 +387,19 @@ void installRackHooks() {
     return;
   }
   static WeakPtr<BeekapooRackHooks> installed;
-  if (installed && installed->parent == APP->scene) return;
+  if (installed && installed->parent == APP->scene) {
+    installed->selectionEvents.install();
+    return;
+  }
   for (auto* child : APP->scene->children)
     if (auto* hooks = dynamic_cast<BeekapooRackHooks*>(child)) {
       installed = hooks;
+      hooks->selectionEvents.install();
       return;
     }
   auto* hooks = new BeekapooRackHooks;
   APP->scene->addChild(hooks);
+  hooks->selectionEvents.install();
   installed = hooks;
 }
 

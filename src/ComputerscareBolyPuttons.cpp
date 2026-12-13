@@ -27,6 +27,9 @@ struct ComputerscareBolyPuttons : ComputerscarePolyModule {
 
   ComputerscareBolyPuttons() {
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
+    // Preserve unused IDs so saved parameter mappings keep their indices.
+    configParam(MOMENTARY_MODE, 0.f, 0.f, 0.f, "Unused")->randomizeEnabled =
+        false;
 
     for (int i = 0; i < numToggles; i++) {
       configSwitch(TOGGLE + i, 0.f, 1.f, 0.f,

@@ -237,6 +237,20 @@ inline void renderModuleGroups(rack::plugin::Plugin& plugin,
       portal->setSourceImage(1, portalSource);
     }
     capture(group.get(), output + "/" + name + ".png", scale);
+    if (family && std::getenv("MODULE_CATALOG")) {
+      bool previousTheme = settings::preferDarkPanels;
+      size_t index = 0;
+      for (const auto& row : widgets) for (auto* widget : row) {
+        settings::preferDarkPanels = index++ % 2;
+        auto position = widget->box.pos;
+        group->removeChild(widget);
+        widget->box.pos = Vec();
+        capture(widget, output + "/" + widget->model->slug + ".png", scale);
+        widget->box.pos = position;
+        group->addChild(widget);
+      }
+      settings::preferDarkPanels = previousTheme;
+    }
   };
   std::vector<std::vector<M*>> family = {
       {modelBeekapooPreview, modelPhlooperPreview, modelBlunchPreview,
@@ -252,6 +266,7 @@ inline void renderModuleGroups(rack::plugin::Plugin& plugin,
        modelComputerscarePortaloof, modelComputerscareBlank,
        modelComputerscareBlankExpander}};
   render("family", family, true, true, output + "/family-source.png");
+  if (std::getenv("MODULE_CATALOG")) return;
   render("basic-poly-utilities",
          {{modelComputerscareKnolyPobs, modelComputerscareBolyPuttons,
            modelComputerscareRolyPouter, modelComputerscareTolyPoolsV2,

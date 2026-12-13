@@ -63,7 +63,7 @@ While the mouse is over Voly Pector:
 
 Focus CV overrides keyboard selection while patched. Focus shortcuts are ignored while editing a value or using Control, Alt or Command modifiers. Button tooltips include the key in brackets.
 
-Hold **~** over the module to show letter/channel shortcut badges. **Z** randomizes the current view; **X** or **Mod+W** (Cmd+W on macOS, Ctrl+W elsewhere) wiggles it. Both preserve scale and offset and support Undo.
+Hold **~** or **F2** over the module to show shortcut badges and the keyboard guide. **Z** randomizes the current view; **X** or **Mod+W** (Cmd+W on macOS, Ctrl+W elsewhere) wiggles it. Both preserve scale and offset and support Undo.
 
 ### Multiple selections
 

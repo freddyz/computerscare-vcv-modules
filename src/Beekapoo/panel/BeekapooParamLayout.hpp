@@ -46,6 +46,29 @@ inline std::string paramFamily(const std::string& label) {
       key += char(c >= 128 ? c : std::tolower(c));
   return key.empty() ? label : key;
 }
+inline int paramNumberCount(const std::string& label) {
+  int count = 0;
+  bool previousDigit = false;
+  for (unsigned char c : label) {
+    bool digit = std::isdigit(c);
+    if (digit && !previousDigit) ++count;
+    previousDigit = digit;
+  }
+  return count;
+}
+inline std::string paramNumberPattern(const std::string& label) {
+  std::string pattern;
+  bool previousDigit = false;
+  for (unsigned char c : label) {
+    bool digit = std::isdigit(c);
+    if (!digit)
+      pattern += char(c);
+    else if (!previousDigit)
+      pattern += '#';
+    previousDigit = digit;
+  }
+  return pattern;
+}
 inline int paramNumber(const std::string& label) {
   int number = 0;
   for (size_t i = 0; i < label.size(); ++i)
@@ -55,6 +78,36 @@ inline int paramNumber(const std::string& label) {
       break;
     }
   return number;
+}
+// Compare every numeric component, including matrix coordinates, without
+// interpreting a channel label such as 2.10 as a decimal number.
+inline std::vector<std::string> paramNumbers(const std::string& label) {
+  std::vector<std::string> numbers;
+  for (size_t i = 0; i < label.size();) {
+    if (!std::isdigit(static_cast<unsigned char>(label[i]))) {
+      ++i;
+      continue;
+    }
+    size_t begin = i;
+    while (i < label.size() &&
+           std::isdigit(static_cast<unsigned char>(label[i])))
+      ++i;
+    while (begin + 1 < i && label[begin] == '0') ++begin;
+    numbers.push_back(label.substr(begin, i - begin));
+  }
+  return numbers;
+}
+inline std::string paramFamilyCaption(const std::string& label) {
+  std::string common;
+  for (unsigned char c : label)
+    if (!std::isdigit(c)) common += char(c);
+  for (size_t duplicate = common.find("  "); duplicate != std::string::npos;
+       duplicate = common.find("  "))
+    common.erase(duplicate, 1);
+  while (!common.empty() &&
+         (common.back() == ' ' || common.back() == '-' || common.back() == '#'))
+    common.pop_back();
+  return common;
 }
 struct ParamCell {
   int index;
@@ -104,9 +157,14 @@ inline std::vector<std::vector<int>> paramGroups(
         auto fa = paramFamily(items[a].label), fb = paramFamily(items[b].label);
         if (fa != fb) return fa < fb;
       }
-      int na = paramNumber(items[a].label), nb = paramNumber(items[b].label);
-      if (na != nb) return na < nb;
-      return items[a].module < items[b].module;
+      if (items[a].module != items[b].module)
+        return items[a].module < items[b].module;
+      auto na = paramNumbers(items[a].label), nb = paramNumbers(items[b].label);
+      return std::lexicographical_compare(
+          na.begin(), na.end(), nb.begin(), nb.end(),
+          [](const std::string& a, const std::string& b) {
+            return a.size() != b.size() ? a.size() < b.size() : a < b;
+          });
     });
   }
   return groups;

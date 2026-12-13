@@ -100,7 +100,10 @@ struct ComputerscareSlolyPit : Module {
   ComputerscareSlolyPit() {
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
 
-    configButton<RoutingModeParamQuantity>(MODE_BUTTON_PARAM, "Routing Mode");
+    configSwitch<RoutingModeParamQuantity>(
+        MODE_BUTTON_PARAM, ROUTING_SINGLE, ROUTING_CUSTOM,
+        ROUTING_DYNAMIC_BELOW, "Routing Mode",
+        {"Single", "Dynamic Below", "Dynamic Above", "Custom"});
     configInput(POLY_INPUT, "Poly");
     configInput(RANDOMIZE_INPUT, "Randomize Trigger");
     for (int i = 0; i < 16; i++) {
@@ -108,6 +111,7 @@ struct ComputerscareSlolyPit : Module {
     }
 
     getParamQuantity(MODE_BUTTON_PARAM)->randomizeEnabled = false;
+    getParamQuantity(MODE_BUTTON_PARAM)->resetEnabled = false;
 
     resetRouting();
     outputChannelCounts.fill(-1);
@@ -142,7 +146,10 @@ struct ComputerscareSlolyPit : Module {
       json_array_append_new(routingJ, outputRoutingJ);
     }
     json_object_set_new(rootJ, "routing", routingJ);
+    // Save the applied mode alongside routing state, including a pending
+    // parameter change that has not reached the audio thread yet.
     json_object_set_new(rootJ, "routingMode", json_integer(routingMode));
+    json_object_set_new(rootJ, "routingModeParam", json_true());
     json_object_set_new(rootJ, "editingOutputIndex",
                         json_integer(editingOutputIndex));
     json_object_set_new(rootJ, "customRoutingInitialized",
@@ -167,6 +174,9 @@ struct ComputerscareSlolyPit : Module {
       if (loadedRoutingMode >= ROUTING_SINGLE &&
           loadedRoutingMode <= ROUTING_CUSTOM) {
         routingMode = loadedRoutingMode;
+        // Older patches stored the mode only in data; param 0 opened a menu.
+        if (!json_is_true(json_object_get(rootJ, "routingModeParam")))
+          params[MODE_BUTTON_PARAM].setValue(float(routingMode));
       }
     }
 
@@ -288,7 +298,9 @@ struct ComputerscareSlolyPit : Module {
       customRoutingInitialized = true;
     }
 
-    routingMode = newRoutingMode;
+    routingMode =
+        clamp(newRoutingMode, int(ROUTING_SINGLE), int(ROUTING_CUSTOM));
+    params[MODE_BUTTON_PARAM].setValue(float(routingMode));
   }
 
   void setCustomRoutingToMode(int mode) {
@@ -705,6 +717,10 @@ struct ComputerscareSlolyPit : Module {
   }
 
   void process(const ProcessArgs& args) override {
+    int requestedMode =
+        clamp(int(std::round(params[MODE_BUTTON_PARAM].getValue())),
+              int(ROUTING_SINGLE), int(ROUTING_CUSTOM));
+    if (requestedMode != routingMode) setRoutingMode(requestedMode);
     processRandomizeTriggers();
 
     int inputChannels = inputs[POLY_INPUT].getChannels();
@@ -831,8 +847,9 @@ struct ComputerscareSlolyPit : Module {
 std::string ComputerscareSlolyPit::RoutingModeParamQuantity::getString() {
   ComputerscareSlolyPit* slolyPit =
       dynamic_cast<ComputerscareSlolyPit*>(module);
-  int mode = slolyPit ? slolyPit->routingMode
-                      : ComputerscareSlolyPit::ROUTING_DYNAMIC_BELOW;
+  int mode =
+      slolyPit ? int(std::round(slolyPit->params[MODE_BUTTON_PARAM].getValue()))
+               : ComputerscareSlolyPit::ROUTING_DYNAMIC_BELOW;
   if (mode < 0 || mode >= 4) {
     mode = ComputerscareSlolyPit::ROUTING_DYNAMIC_BELOW;
   }
@@ -843,8 +860,9 @@ std::string ComputerscareSlolyPit::RoutingModeParamQuantity::getString() {
 std::string ComputerscareSlolyPit::RoutingModeParamQuantity::getDescription() {
   ComputerscareSlolyPit* slolyPit =
       dynamic_cast<ComputerscareSlolyPit*>(module);
-  int mode = slolyPit ? slolyPit->routingMode
-                      : ComputerscareSlolyPit::ROUTING_DYNAMIC_BELOW;
+  int mode =
+      slolyPit ? int(std::round(slolyPit->params[MODE_BUTTON_PARAM].getValue()))
+               : ComputerscareSlolyPit::ROUTING_DYNAMIC_BELOW;
   if (mode < 0 || mode >= 4) {
     mode = ComputerscareSlolyPit::ROUTING_DYNAMIC_BELOW;
   }
@@ -2094,6 +2112,7 @@ struct SlolyPitModeButton : ComputerscareBlankButton {
   int displayedRoutingMode = -1;
 
   SlolyPitModeButton() {
+    momentary = false;
     box.size.x *= 0.6f;
     routingIcons[ComputerscareSlolyPit::ROUTING_SINGLE] = APP->window->loadSvg(
         asset::plugin(pluginInstance,

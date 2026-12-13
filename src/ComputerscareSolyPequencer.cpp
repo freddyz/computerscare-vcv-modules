@@ -39,6 +39,11 @@ struct ComputerscareSolyPequencer : ComputerscarePolyModule {
 
   ComputerscareSolyPequencer() {
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
+    // Preserve unused IDs so saved parameter mappings keep their indices.
+    for (int id : {MANUAL_RUN_BUTTON, NUM_STEPS_AUTO_BUTTON, NUM_STEPS_KNOB}) {
+      configParam(id, 0.f, 0.f, 0.f, "Unused")->randomizeEnabled = false;
+    }
+
     configButton(MANUAL_CLOCK_BUTTON, "Manual Clock Advance");
     configButton(MANUAL_RESET_BUTTON, "Manual Reset");
     configSwitch(POLY_CHANNELS, 0.f, 16.f, 16.f, "Poly Channels",

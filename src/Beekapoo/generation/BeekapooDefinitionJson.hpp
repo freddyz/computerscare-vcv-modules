@@ -102,6 +102,14 @@ inline Control condition(int param, json_t* rule, const std::set<int>& ins,
           groups(json_object_get(rule, "requiresOutputs"), outs,
                  where + "/requiresOutputs")};
 }
+inline int preference(json_t* rule, const char* key, const std::string& where) {
+  auto* value = json_object_get(rule, key);
+  if (!value) return 1;
+  if (!json_is_integer(value) || json_integer_value(value) < 0 ||
+      json_integer_value(value) > 1000)
+    fail(where + "/" + key, "expected an integer from 0 to 1000");
+  return int(json_integer_value(value));
+}
 inline Table parse(json_t* root) {
   fields(root, {"version", "manufacturer", "modules"}, "definition");
   auto* version = json_object_get(root, "version");
@@ -161,7 +169,9 @@ inline Table parse(json_t* root) {
       }
     }
     json_object_foreach(outputs, key, rule) {
-      fields(rule, {"label", "requiresInputs", "exposeParameters"},
+      fields(rule,
+             {"label", "requiresInputs", "exposeParameters", "exposeWeight",
+              "modulationWeight"},
              where + "/outputs/" + key);
       auto requirements = groups(json_object_get(rule, "requiresInputs"), ins,
                                  where + "/outputs/" + key);
@@ -173,14 +183,17 @@ inline Table parse(json_t* root) {
           {id(key, where), requirements,
            priorities.count(id(key, where)) ? 1 : 0,
            references(json_object_get(rule, "exposeParameters"),
-                      ids(json_object_get(module, "parameters"), where),
-                      where)});
+                      ids(json_object_get(module, "parameters"), where), where),
+           preference(rule, "exposeWeight", where),
+           preference(rule, "modulationWeight", where)});
     }
     json_object_foreach(inputs, key, rule) {
-      fields(rule, {"label", "requiresInputs", "requiresOutputs"},
+      fields(rule,
+             {"label", "requiresInputs", "requiresOutputs", "feedbackWeight"},
              where + "/inputs/" + key);
       auto control =
           condition(id(key, where), rule, ins, outs, where + "/inputs/" + key);
+      control.feedbackWeight = preference(rule, "feedbackWeight", where);
       spec.inputRules.push_back(control);
       if (!required.count(control.id)) spec.modulationInputs.push_back(control);
     }
@@ -330,7 +343,8 @@ inline Table parse(json_t* root) {
   }
   return result;
 }
-inline Table load(const std::string& path) {
+using Records = std::map<Key, std::string>;
+inline Table load(const std::string& path, Records* records = nullptr) {
   json_error_t error;
   auto* root = json_load_file(path.c_str(), JSON_REJECT_DUPLICATES, &error);
   if (!root)
@@ -338,6 +352,14 @@ inline Table load(const std::string& path) {
          std::string(error.text) + " at line " + std::to_string(error.line));
   try {
     auto result = parse(root);
+    if (records)
+      for (const auto& entry : result) {
+        auto* rule = json_object_get(json_object_get(root, "modules"),
+                                     entry.first.second.c_str());
+        char* text = json_dumps(rule, JSON_COMPACT | JSON_SORT_KEYS);
+        (*records)[entry.first] = text;
+        free(text);
+      }
     json_decref(root);
     return result;
   } catch (...) {

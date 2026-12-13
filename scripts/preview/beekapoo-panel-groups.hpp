@@ -95,6 +95,51 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
     owner->expose(voices[i],voices[i]->getOutput(0));
   }
   auto* m=owner->getModule<beekapoo::Module>();m->setPatchName("Rowan kettle",true);
+  // Measure the same sequence-aware header that is actually drawn, including
+  // widths at which the step selector changes the preferred header row.
+  owner->appendSequenceStep();
+  for (int steps : {1, 2, 12}) {
+    owner->sequence.steps.resize(steps);
+    for (int width = 60; width <= 480; width += 15) for (int mode : {1, 2}) {
+      owner->arrangeByModule = true; owner->groupPortsByModule = mode == 2;
+      owner->requestedWidth = width; owner->layoutControls();
+      const auto header = beekapoo::Beekapoo::headerLayout(owner->box.size.x, owner->members.size(), steps);
+      require(owner->ownFrame->box.pos.y >= header.height,
+              "Grouped action strip starts below the actual sequence-aware header");
+      for (auto* block : owner->memberFrames) if (block->visible)
+        require(block->box.pos.y >= owner->ownFrame->box.getBottom(),
+                "Grouped module blocks clear both action-control rows at every width");
+      float firstBlock = INFINITY;
+      for (auto* block : owner->memberFrames) if (block->visible)
+        firstBlock = std::min(firstBlock, block->box.pos.y);
+      auto fitsStrip = [&](widget::Widget* control) {
+        if (control->visible)
+          require(control->box.getBottom() < firstBlock,
+                  "Every action button and range/probability knob clears the module headings");
+      };
+      for (auto* button : owner->actionButtons) fitsStrip(button);
+      for (auto* button : owner->sequenceButtons) fitsStrip(button);
+      fitsStrip(owner->regenerateButton); fitsStrip(owner->growPatchButton);
+      fitsStrip(owner->getInput(beekapoo::Module::ACTIONS_INPUT));
+      for (int id : {beekapoo::Module::WIGGLE_RANGE, beekapoo::Module::WIGGLE_PROBABILITY,
+                     beekapoo::Module::RANDOM_RANGE, beekapoo::Module::RANDOM_PROBABILITY})
+        fitsStrip(owner->getParam(id));
+    }
+  }
+  owner->sequence.steps.resize(2);
+  for (float width : {150.f, 240.f, 300.f, 420.f, 600.f, 660.f}) {
+    owner->arrangeByModule = owner->groupPortsByModule = true;
+    owner->requestedWidth = width; owner->rename("Beekapoo");
+    m->panelTheme.store(width == 150 || width == 300 || width == 660 ? 2 : 1);
+    owner->layoutControls();
+    auto header = beekapoo::Beekapoo::headerLayout(width, 7, 2);
+    for(int i=0;i<3;++i)if(header.visible[i])require(header.buttons[i].getBottom()<=header.logo.getBottom(),"Header grid stays beside logo");
+    auto* parent = owner->parent; auto pos = owner->box.pos;
+    parent->removeChild(owner); owner->box.pos = Vec();
+    capture(owner, output + string::f("/grouped-header-%.0f.png", width), scale, false);
+    owner->box.pos = pos; parent->addChild(owner);
+  }
+  owner->clearSequenceSteps();
   std::vector<float> values;
   for(auto* voice:voices)for(auto& p:voice->module->params)values.push_back(p.getValue());
   auto unchanged=[&] {
@@ -214,6 +259,8 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
                 button->box.getBottom() > block.pos.y &&
                 button->box.getRight() <= block.getRight(),
             "Section actions must align to the hovered module's top edge");
+    require(std::abs(button->box.pos.y - (block.pos.y - button->box.size.y * .4f)) < .01f,
+            "Grouped section controls use the same vertical inset as controls grouped by type");
   };
   for (auto& port : owner->ports)
     if (port.id == portOnlyId) {
@@ -354,7 +401,6 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
               !owner->sectionRerollButtons[0]->visible &&
               !owner->sectionRemoveButtons[0]->visible,
           "Locked exposure hides all section hover controls");
-  auto* actions = owner->getInput(beekapoo::Module::ACTIONS_INPUT);
   std::vector<widget::Widget*> strip;
   for (int channel = 0; channel < 4; ++channel)
     strip.push_back(owner->actionButtons[beekapoo::Module::polyAction(channel)]);
@@ -364,11 +410,10 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   strip.push_back(owner->regenerateButton);
   strip.push_back(owner->growPatchButton);
   for (auto* step : owner->sequenceButtons) strip.push_back(step);
-  strip.push_back(actions);
   float right = 0;
   for (auto* control : strip) {
     require(control->visible && control->box.pos.x >= right &&
-                std::abs(control->box.getCenter().y - actions->box.getCenter().y) < 2.f,
+                std::abs(control->box.getCenter().y - strip.front()->box.getCenter().y) < 2.f,
             "Wide Controls strip fits in one row in its display order");
     right = control->box.getRight();
   }
@@ -379,22 +424,26 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
   capture(owner, output + "/controls-single-row.png", scale, false);
   owner->box.pos = pos;
   parent->addChild(owner);
-  auto narrowHeader = beekapoo::Beekapoo::headerLayout(45, 10, 1, true);
-  require(narrowHeader.actions.getRight() < narrowHeader.buttons[0].pos.x &&
-              narrowHeader.buttons[0].getRight() <= 39.f,
-          "The smallest header fits Actions CV to the left of Edit");
+  for(float width=45;width<=900;width+=15)for(int steps:{1,2,12}) {
+    auto shown=beekapoo::Beekapoo::headerLayout(width,9,steps,false);
+    auto hidden=beekapoo::Beekapoo::headerLayout(width,9,steps,true);
+    require(hidden.height==shown.height,"Hidden controls uses no extra header height");
+    require(hidden.visible==shown.visible,"Hide controls leaves header buttons unchanged");
+    require(width<210 ? hidden.actions.getRight()<hidden.buttons[2].pos.x : hidden.actions.getBottom()<hidden.buttons[2].pos.y,
+            "Narrow headers use one row; wide headers use a grid");
+
+  }
   m->hideControls.store(true);
   for (float width : {60.f, 240.f, 420.f}) {
     owner->requestedWidth = width;
     owner->layoutControls();
-    require(!owner->ownFrame->visible && !owner->stepSelector->visible &&
-                !owner->regenerateButton->visible,
-            "Hiding controls removes the strip and step selector");
+    require(!owner->ownFrame->visible && !owner->regenerateButton->visible,
+            "Hiding controls removes the action strip");
+    require(owner->stepSelector->visible == beekapoo::Beekapoo::headerLayout(
+                width,owner->members.size(),owner->sequence.steps.size(),true).showSelector,
+            "The sequence selector remains in the header when it fits");
     Rect cv = owner->getInput(beekapoo::Module::ACTIONS_INPUT)->box;
-    Rect edit = owner->managementButtons[0]->box;
-    require(cv.getRight() < edit.pos.x &&
-                cv.getCenter().y == edit.getCenter().y,
-            "Actions CV remains visible immediately to the left of Edit");
+    require(cv.getRight() < owner->headerLogoArea.pos.x,"Header CV stays left of logo");
     for (auto* button : owner->managementButtons)
       require(!button->visible || !cv.intersects(button->box),
               "The header CV jack must clear all other header controls");

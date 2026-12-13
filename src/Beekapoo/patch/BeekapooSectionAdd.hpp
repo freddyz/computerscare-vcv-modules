@@ -57,8 +57,7 @@ void Beekapoo::updateSectionAddButtons(Vec mouse) {
     float right =
         inGroup ? area.getRight() - 2.f
                 : std::min(box.size.x - 5.f, area.getRight() + size * .3f);
-    Vec origin(std::max(5.f, right - size * 3 - 2),
-               area.pos.y - size * (inGroup ? .8f : .4f));
+    Vec origin(std::max(5.f, right - size * 3 - 2), area.pos.y - size * .4f);
     // Only adjacent input/output blocks anchor inputs to the left.
     bool beside = inputFrame->visible && outputFrame->visible &&
                   std::abs(inputFrame->box.pos.y - outputFrame->box.pos.y) < 1;
@@ -160,7 +159,13 @@ bool Beekapoo::addExposedControl(int kind, int64_t memberId) {
   }
   auto* change = beginAction("expose another control");
   if (kind == 0) {
-    auto* p = choices.parameters[random::u32() % choices.parameters.size()];
+    std::map<int64_t, size_t> exposedCounts;
+    for (const auto& p : parameters) ++exposedCounts[p.id];
+    std::mt19937 rng(random::u32());
+    auto* p = beekapoo_selection::parameters(
+                  choices.parameters, 1, exposedCounts,
+                  [](app::ParamWidget* p) { return p->module->id; }, rng)
+                  .front();
     exposeParameter(p->module->id, p->paramId);
   } else {
     auto& ports = kind == 1 ? choices.inputs : choices.outputs;
@@ -237,6 +242,16 @@ void Beekapoo::clearExposure(int kind) {
   if (!module) return;
   ScopedSubviewRack scope(homeRack);
   auto* action = beginAction("clear exposed controls");
+  if (!clearExposureMappings(kind)) {
+    delete action;
+    return;
+  }
+  layoutControls();
+  saveGroup();
+  finishAction(action);
+}
+// The caller owns layout, persistence, and the enclosing undo transaction.
+bool Beekapoo::clearExposureMappings(int kind) {
   bool changed = false;
   if ((kind == 0 || kind == 3) && !parameters.empty()) {
     releaseButtonKeys();
@@ -260,13 +275,7 @@ void Beekapoo::clearExposure(int kind) {
     it = ports.erase(it);
     changed = true;
   }
-  if (!changed) {
-    delete action;
-    return;
-  }
-  layoutControls();
-  saveGroup();
-  finishAction(action);
+  return changed;
 }
 bool Beekapoo::rerollExposedControls(int kind, int64_t memberId) {
   return changeExposedControls(kind, true, nullptr, memberId);
@@ -383,6 +392,10 @@ bool Beekapoo::changeExposedControls(int kind, bool reroll,
   std::shuffle(removable.begin(), removable.end(), rng);
   auto choices =
       reroll ? sectionCandidates(false, memberId) : SectionCandidates{};
+  // Like manual +, re-roll can expose other controls once the preferred
+  // candidates are exhausted. Exposure changes mappings, not source values.
+  if (reroll && kind == 0 && choices.parameters.empty())
+    choices = sectionCandidates(true, memberId);
   auto& portChoices = kind == 1 ? choices.inputs : choices.outputs;
   size_t count =
       reroll ? std::min(removable.size(), kind == 0 ? choices.parameters.size()
@@ -392,7 +405,14 @@ bool Beekapoo::changeExposedControls(int kind, bool reroll,
     status = "No different eligible controls in this section";
     return false;
   }
-  std::shuffle(choices.parameters.begin(), choices.parameters.end(), rng);
+  if (kind == 0 && reroll) {
+    std::map<int64_t, size_t> exposedCounts;
+    for (const auto& p : parameters) ++exposedCounts[p.id];
+    for (size_t i = 0; i < count; ++i) --exposedCounts[removable[i].first];
+    choices.parameters = beekapoo_selection::parameters(
+        choices.parameters, count, exposedCounts,
+        [](app::ParamWidget* p) { return p->module->id; }, rng);
+  }
   std::shuffle(portChoices.begin(), portChoices.end(), rng);
   auto* change = beginAction(reroll ? "re-roll exposed controls"
                                     : "remove exposed control");

@@ -17,6 +17,7 @@
 #include "Phlooper/Wav.hpp"
 #include "Phlooper/Waveform.hpp"
 #include "Phlooper/Zoom.hpp"
+#include "components/ShortcutOverlay.hpp"
 #include "components/VisualPanelMode.hpp"
 
 struct PhlooperRecordMixQuantity : ParamQuantity {
@@ -34,7 +35,7 @@ struct PhlooperOutputMixQuantity : ParamQuantity {
 struct PhlooperClockQuantity : ParamQuantity {
   std::string getDisplayValueString() override {
     int setting = int(std::round(getValue()));
-    return string::f("%s%d", setting < 0 ? "÷" : "×",
+    return string::f("%s%d", setting < 0 ? "/" : "×",
                      phlooper::RecordClock::factor(setting));
   }
 };
@@ -269,6 +270,11 @@ struct ComputerscarePhlooper : Module {
   std::string error;
   ComputerscarePhlooper() {
     config(PARAMS, INPUTS, OUTPUTS, LIGHTS);
+    // Preserve unused IDs so saved parameter mappings keep their indices.
+    for (int id : {UNUSED_VISUAL_MODE, UNUSED_INPUT_VCA}) {
+      configParam(id, 0.f, 0.f, 0.f, "Unused")->randomizeEnabled = false;
+    }
+
     waveformRange = packRange({});
     for (auto& length : beatLengthVisual) length = packRange({-1.f, 1.f});
     configSwitch(OUTPUT_MODE, 0, 1, 0, "Output mode", {"Mix", "Polyphonic"});
@@ -292,10 +298,13 @@ struct ComputerscarePhlooper : Module {
     configSwitch(EXPANSION, 0, 3, 1, "Loop expansion",
                  {"Normal", "Cycle", "Zero", "Stall"});
     getParamQuantity(EXPANSION)->randomizeEnabled = false;
-    configParam(COUNT, 1, 16, 2, "Active loops")->snapEnabled = true;
+    std::vector<std::string> loopCounts;
+    for (int count = 1; count <= 16; ++count)
+      loopCounts.push_back(std::to_string(count));
+    configSwitch(COUNT, 1, 16, 2, "Active loops", loopCounts);
     configSwitch(MODE, 0, 3, 1, "Phase mode",
                  {"Length (ms)", "Length (%)", "Speed (%)", "Beats"});
-    configSwitch(SHOW_TRANSPORT, 0, 1, 1, "Per-channel controls",
+    configSwitch(SHOW_TRANSPORT, 0, 1, 0, "Per-channel controls",
                  {"Hidden", "Visible"});
     configSwitch(SPEED_OFFSET_CURVE, 0, 1, 0, "Speed offset curve",
                  {"Linear", "Multiplicative"});
@@ -2333,19 +2342,6 @@ struct PhlooperBackplate : widget::TransparentWidget {
     widget::TransparentWidget::draw(args);
   }
 };
-// Rack draws cables on layer 3 after module lights. A rack-level sibling
-// placed after the cable container keeps shortcut badges above the cables.
-struct PhlooperShortcutOverlay : widget::TransparentWidget {
-  std::weak_ptr<std::function<void(const DrawArgs&)>> drawShortcuts;
-  void step() override {
-    if (drawShortcuts.expired()) requestDelete();
-    widget::TransparentWidget::step();
-  }
-  void drawLayer(const DrawArgs& args, int layer) override {
-    if (layer == 3)
-      if (auto draw = drawShortcuts.lock()) (*draw)(args);
-  }
-};
 struct PhlooperViewButton : computerscare::ReturnToNormalButton {
   std::string caption;
   bool pressed = false;
@@ -2395,69 +2391,28 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
   SmoothKnob* previewKnobs[3]{};
   ComputerscareMeterSignal previewMeters[2];
   std::shared_ptr<std::function<void(const DrawArgs&)>> shortcutDraw;
-  void drawShortcuts(const DrawArgs& args) {
-    if (args.fb || !module || !APP->window->win ||
-        glfwGetKey(APP->window->win, GLFW_KEY_GRAVE_ACCENT) != GLFW_PRESS)
-      return;
-    auto belongsToModule = [this](widget::Widget* widget) {
-      for (auto* current = widget; current; current = current->parent)
-        if (current == this) return true;
-      return false;
-    };
-    bool active = belongsToModule(APP->event->getHoveredWidget()) ||
-                  belongsToModule(APP->event->getSelectedWidget()) ||
-                  belongsToModule(APP->event->getDraggedWidget()) ||
-                  APP->scene->rack->isSelected(this);
-    if (!active) return;
-    auto font =
-        APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
-    if (!font) return;
-    if (static_cast<ComputerscarePhlooper*>(module)->compactUi) {
-      nvgSave(args.vg);
-      nvgBeginPath(args.vg);
-      nvgRect(args.vg, 36, 35, 225, 146);
-      nvgFillColor(args.vg, nvgRGBA(13, 29, 28, 235));
-      nvgFill(args.vg);
-      nvgFontFaceId(args.vg, font->handle);
-      nvgFontSize(args.vg, 12);
-      nvgFillColor(args.vg, nvgRGB(220, 243, 228));
-      nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-      const char* lines[] = {"[space] Stop   [m] Mute   [h] Hold",
-                             "[r] Record   [e] Erase   [t] Restart",
-                             "[z] Zoom   [c] Per-loop controls",
-                             "[w] Monitor input (hold)", "[escape] Small view"};
-      for (int i = 0; i < 5; ++i)
-        nvgText(args.vg, 44, 46 + i * 25, lines[i], nullptr);
-      nvgRestore(args.vg);
-      return;
-    }
+  void drawShortcuts(const DrawArgs& args, bool force = false) {
+    using namespace computerscare::shortcuts;
+    if (!module || (!force && (args.fb || !held() || !active(this)))) return;
     const int ids[] = {
         ComputerscarePhlooper::STOP,  ComputerscarePhlooper::MUTE,
         ComputerscarePhlooper::HOLD,  ComputerscarePhlooper::RECORD,
         ComputerscarePhlooper::ERASE, ComputerscarePhlooper::RESTART,
         ComputerscarePhlooper::ZOOM,  ComputerscarePhlooper::SHOW_TRANSPORT,
         ComputerscarePhlooper::MIX};
-    const char* keys[] = {"[space]", "[m]", "[h]", "[r]", "[e]",
-                          "[t]",     "[z]", "[c]", "[w]"};
-    nvgSave(args.vg);
-    nvgFontFaceId(args.vg, font->handle);
-    nvgFontSize(args.vg, 12.f);
-    nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-    for (int i = 0; i < 9; ++i) {
-      auto* control = getParam(ids[i]);
-      if (!control || !control->visible) continue;
-      float x = control->box.pos.x + control->box.size.x - 2.f;
-      float y = control->box.pos.y + 1.f;
-      float width =
-          nvgTextBounds(args.vg, 0, 0, keys[i], nullptr, nullptr) + 8.f;
-      nvgBeginPath(args.vg);
-      nvgRoundedRect(args.vg, x - width * .5f, y - 8.f, width, 16.f, 3.f);
-      nvgFillColor(args.vg, nvgRGBA(13, 29, 28, 185));
-      nvgFill(args.vg);
-      nvgFillColor(args.vg, nvgRGB(220, 243, 228));
-      nvgText(args.vg, x, y, keys[i], nullptr);
-    }
-    nvgRestore(args.vg);
+    const std::vector<Entry> entries{{"Space", "Stop"},
+                                     {"M", "Mute"},
+                                     {"H", "Hold"},
+                                     {"R", "Record"},
+                                     {"E", "Erase (hold)"},
+                                     {"T", "Restart"},
+                                     {"Z", "Zoom"},
+                                     {"C", "Per-loop controls"},
+                                     {"W", "Monitor input (hold)"},
+                                     {"Esc", "Small view"}};
+    for (int i = 0; i < 9; ++i)
+      badge(args, this, getParam(ids[i]), entries[i].key);
+    guide(args, this, "Phlooper", entries, !force);
   }
   bool monitorKeyHeld = false;
   float monitorPreviousMix = 0.f;
@@ -2484,8 +2439,8 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
             drawShortcuts(args);
             nvgRestore(args.vg);
           });
-      auto* overlay = new PhlooperShortcutOverlay;
-      overlay->drawShortcuts = shortcutDraw;
+      auto* overlay = new computerscare::shortcuts::Overlay;
+      overlay->paint = shortcutDraw;
       APP->scene->rack->addChild(overlay);
     }
     if (module && APP->window->win) {
@@ -2522,6 +2477,10 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
     }
   }
   void onHoverKey(const event::HoverKey& e) override {
+    if (module && computerscare::shortcuts::helpKey(e.key, e.mods)) {
+      e.consume(this);
+      return;
+    }
     if (module && e.key == GLFW_KEY_W && e.action == GLFW_RELEASE &&
         monitorKeyHeld) {
       releaseMonitorKey();
@@ -2636,12 +2595,19 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
                         nvgRGB(grey, grey, grey));
       backplate->addChild(plaque);
     };
-    block(Rect(Vec(9, 3), Vec(156, 31)), 4.f, .9f, 11, 205);
-    block(Rect(Vec(174, 3), Vec(147, 31)), 4.f, 1.3f, 12, 210);
-    block(Rect(Vec(9, 176), Vec(312, 78)), 4.f, 2.5f, 13, 236);
-    block(Rect(Vec(9, 256), Vec(312, 62)), 4.f, 1.7f, 14, 210);
-    block(Rect(Vec(9, 318), Vec(145, 58)), 4.f, 1.8f, 15, 232);
-    block(Rect(Vec(160, 318), Vec(169, 58)), 4.f, 2.2f, 16, 175);
+    // Match the display surround's outer edges, allowing for plaque warping
+    // and the display's opposite-facing perspective wall.
+    const float outerLeft = 1.f, outerRight = 326.f;
+    block(Rect(Vec(outerLeft, 3), Vec(165 - outerLeft, 31)), 4.f, .9f, 11, 205);
+    block(Rect(Vec(174, 3), Vec(outerRight - 174, 31)), 4.f, 1.3f, 12, 210);
+    block(Rect(Vec(outerLeft, 176), Vec(outerRight - outerLeft, 78)), 4.f, 2.5f,
+          13, 236);
+    block(Rect(Vec(outerLeft, 256), Vec(140 - outerLeft, 62)), 4.f, 1.7f, 14,
+          210);
+    block(Rect(Vec(144, 256), Vec(outerRight - 144, 62)), 4.f, 1.7f, 19, 210);
+    block(Rect(Vec(outerLeft, 318), Vec(154 - outerLeft, 58)), 4.f, 1.8f, 15,
+          232);
+    block(Rect(Vec(160, 318), Vec(outerRight - 160, 58)), 4.f, 2.2f, 16, 175);
     for (int i = 0; i < 2; ++i)
       block(Rect(Vec(i == 0 ? 18.f : 169.f, 321),
                  Vec(i == 0 ? 127.f : 143.f, 18)),
@@ -2753,6 +2719,20 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
     auto* loopSelector = new widget::Widget;
     loopSelector->box = Rect(Vec(246, 9), Vec(70, 20));
     addChild(loopSelector);
+    auto addChoice = [&](widget::Widget* parent, PhlooperChoice* choice) {
+      // The all-directions menu edits 16 parameters; individual direction
+      // widgets already expose those parameters separately.
+      if (choice->param == ComputerscarePhlooper::LOOP_DIRECTION) {
+        parent->addChild(choice);
+        return;
+      }
+      auto* control =
+          createParam<app::ParamWidget>(choice->box.pos, module, choice->param);
+      control->box.size = choice->box.size;
+      choice->box.pos = Vec();
+      control->addChild(choice);
+      parent->addChild(control);
+    };
     for (int i = 0; i < 3; ++i) {
       auto* choice = new PhlooperChoice;
       choice->module = module;
@@ -2770,9 +2750,9 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
       choice->configure(choice->box.size.x, choice->box.size.y, 4.f, 4.f, 1.2f,
                         unsigned(i + 1));
       if (i == 0)
-        loopSelector->addChild(choice);
+        addChoice(loopSelector, choice);
       else
-        addChild(choice);
+        addChoice(this, choice);
     }
     auto* expansion = new PhlooperChoice;
     expansion->module = module;
@@ -2781,7 +2761,7 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
     expansion->showLabel = false;
     expansion->textSize = 10.f;
     expansion->configure(22, 20, 4.f, 3.f, 1.f, 4);
-    loopSelector->addChild(expansion);
+    addChoice(loopSelector, expansion);
     auto* zoom = createParam<PhlooperButton>(Vec(zoomX, 36), module,
                                              ComputerscarePhlooper::ZOOM);
     zoom->momentary = false;
@@ -2842,7 +2822,7 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
         ComputerscarePhlooper::RESTART_TRIG, ComputerscarePhlooper::STOP_GATE,
         ComputerscarePhlooper::MUTE_GATE,    ComputerscarePhlooper::HOLD_GATE};
     for (int i = 0; i < 6; ++i) {
-      float x = i == 0 ? 35.f : 113.f + (i - 1) * 44.5f;
+      float x = i == 0 ? 35.f : i == 1 ? 86.f : 167.f + (i - 2) * 44.f;
       auto* b =
           createParamCentered<PhlooperButton>(Vec(x, 271), module, buttons[i]);
       if (i > 0) {
@@ -2862,9 +2842,9 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
                                                             controlInputs[i]));
     }
     addParam(createParamCentered<PhlooperClockKnob>(
-        Vec(78, 269), module, ComputerscarePhlooper::CLOCK_RATIO));
+        Vec(122, 269), module, ComputerscarePhlooper::CLOCK_RATIO));
     addInput(createInputCentered<JackSmallPointingDown>(
-        Vec(78, 299), module, ComputerscarePhlooper::WRITE_CLOCK));
+        Vec(122, 299), module, ComputerscarePhlooper::WRITE_CLOCK));
     auto* recordIndicator = new PhlooperRecordIndicator;
     recordIndicator->module = module;
     recordIndicator->box.pos = Vec(53, 261);

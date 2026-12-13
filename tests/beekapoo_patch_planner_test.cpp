@@ -22,7 +22,97 @@ struct TestPlanner : beekapoo_patch::Planner {
   explicit TestPlanner(uint32_t seed) : beekapoo_patch::Planner(seed,library()) {}
   TestPlanner(uint32_t seed, const std::vector<Spec>& specs) : beekapoo_patch::Planner(seed,specs) {}
 };
+void testGenerationPreferences() {
+  auto cyclic=[](const Plan& p) {
+    std::vector<std::set<int>> reachable(p.modules.size());
+    for(auto c:p.cables)reachable[c.from.node].insert(c.to.node);
+    for(size_t pass=0;pass<p.modules.size();++pass)
+      for(auto c:p.cables)reachable[c.from.node].insert(reachable[c.to.node].begin(),reachable[c.to.node].end());
+    for(size_t i=0;i<reachable.size();++i)if(reachable[i].count(int(i)))return true;
+    return false;
+  };
+  Spec source{"untyped source", {{0,{}, {},0},{1,{}, {},0}},
+              {{0,{},0,{},0,1},{1,{},0,{},1,1}}, {}, {}, {{0},{1}}};
+  ExposureCounts one{0,1,0};
+  for(unsigned seed=0;seed<100;++seed) {
+    std::vector<Spec> specs{source};auto p=Planner(seed,specs).make(3,&one);
+    assert(p.modules.size()==3&&!cyclic(p));
+    assert(p.outputs.size()==1&&p.outputs[0].port==1);
+  }
+  auto feedback=source;
+  for(auto& in:feedback.modulationInputs)in.feedbackWeight=10;
+  int loops=0;
+  for(unsigned seed=0;seed<100;++seed) {
+    std::vector<Spec> specs{feedback};Planner planner(seed,specs);auto p=planner.make(3,&one);
+    assert(planner.validate(p).empty());loops+=cyclic(p);
+    assert(p.outputs[0].port==1);
+  }
+  assert(loops>40);
+  source.outputs[1].exposeWeight=0;
+  std::vector<Spec> excluded{source};
+  assert(Planner(1,excluded).make(3).modules.empty());
+  // No model names or signal types are needed to insert a dependent modulator.
+  source.outputs[1].exposeWeight=1;
+  Spec dependent{"dependent", {{1,{}, {},0}}, {{0,{{{0}}},0,{},0,20}}, {}, {}, {{0},{1}}};
+  Spec processor{"processor", {{1,{}, {},0}}, {{0,{{{0}}},0,{},5,1}}, {}, {}, {{0},{1}}};
+  std::vector<Spec> specs{source,dependent,processor};int returns=0;
+  for(unsigned seed=0;seed<200;++seed) {
+    Planner planner(seed,specs);auto p=planner.make(5,&one);assert(planner.validate(p).empty());
+    for(auto e:p.outputs)assert(p.modules[e.node]!=1);
+    for(auto c:p.cables)if(p.modules[c.from.node]==1) {
+      bool driven=false;for(auto d:p.cables)driven|=d.to==Endpoint{c.from.node,0};assert(driven);
+      returns+=c.to.port==1;
+    }
+    // Same seed and recipes reproduce the plan.
+    auto again=Planner(seed,specs).make(5,&one);
+    assert(again.modules==p.modules&&again.outputs==p.outputs&&again.cables.size()==p.cables.size());
+    for(size_t i=0;i<p.cables.size();++i)assert(p.cables[i].from==again.cables[i].from&&p.cables[i].to==again.cables[i].to);
+  }
+  assert(returns>40);
+}
+void testBalancedParameterSelection() {
+  std::vector<Endpoint> pool;
+  for (int i = 0; i < 100; ++i) pool.push_back({0, i});
+  for (int i = 0; i < 4; ++i) pool.push_back({1, i});
+  auto key = [](Endpoint p) { return int64_t(p.node); };
+  std::mt19937 rng(726);
+  int large = 0, crowded = 0;
+  std::vector<int> small(4);
+  for (int trial = 0; trial < 12000; ++trial) {
+    auto choice = beekapoo_selection::parameters(pool, 1, {}, key, rng).front();
+    if (choice.node == 0) ++large; else ++small[choice.port];
+    choice = beekapoo_selection::parameters(pool, 1, {{0, 8}}, key, rng).front();
+    if (choice.node == 0) ++crowded;
+  }
+  // 100 candidates versus 4 has weights 4:2, not 100:4.
+  assert(large > 7600 && large < 8400);
+  for (int count : small) assert(count > 850 && count < 1150);
+  assert(crowded > 1900 && crowded < 2500);
+  std::mt19937 first(91), second(91);
+  auto batch = beekapoo_selection::parameters(pool, 12, {}, key, first);
+  assert(batch == beekapoo_selection::parameters(pool, 12, {}, key, second));
+  std::set<std::pair<int,int>> unique;
+  for (auto e : batch) unique.insert({e.node, e.port});
+  assert(batch.size() == 12 && unique.size() == 12);
+  auto all = beekapoo_selection::parameters(pool, 200, {}, key, first);
+  unique.clear(); for (auto e : all) unique.insert({e.node, e.port});
+  assert(all.size() == pool.size() && unique.size() == pool.size());
+  assert(beekapoo_selection::parameters(std::vector<Endpoint>{}, 10, {}, key, first).empty());
+  assert(beekapoo_selection::parameters(pool, 0, {}, key, first).empty());
+  std::vector<Endpoint> equal;
+  for (int node = 0; node < 4; ++node) for (int i = 0; i < 100; ++i) equal.push_back({node, i});
+  int maximum = 0;
+  for (int trial = 0; trial < 1000; ++trial) {
+    int counts[4] = {};
+    for (auto e : beekapoo_selection::parameters(equal, 12, {}, key, rng)) ++counts[e.node];
+    maximum += *std::max_element(counts, counts + 4);
+  }
+  assert(maximum < 4600); // Repeated picks reduce each chosen module's weight.
+  std::cout << "Balanced parameter selection: capped size weights, existing exposure, diversity, uniqueness and seeded repeatability passed\n";
+}
 int main() {
+  testBalancedParameterSelection();
+  testGenerationPreferences();
   {
     auto logic=portLibrary().at({"Fundamental","Logic"});
     Spec source{"Source",{},{{0,{}},{1,{}}}};
@@ -312,6 +402,35 @@ int main() {
     }
   }
   {
+    // Reading order follows the displayed module/channel namespace, including
+    // matrix coordinates and double-digit channels, regardless of exposure order.
+    std::vector<beekapoo::ParamLayoutItem> items{
+        {"Input 10 output 2", 1}, {"Input 2 output 10", 0},
+        {"Input 2 output 2", 0}, {"Input 2 output 1", 1},
+        {"Input 10 output 1", 0}, {"Input 1 output 1", 0}};
+    const std::vector<int> expected{5, 2, 1, 4, 3, 0};
+    auto groups = beekapoo::paramGroups(items, false);
+    assert(groups.size() == 1 && groups.front() == expected);
+    for (float width : {60.f, 150.f, 300.f, 500.f})
+      for (float height : {100.f, 240.f, 400.f})
+        for (int method = 0; method < 3; ++method) {
+          auto cells = method == 0 ? beekapoo::layoutParams(items, width, height, false)
+                     : method == 1 ? beekapoo::rowParams(items, width, height, false)
+                                   : beekapoo::compactParams(items, width, height, false);
+          assert(cells.size() == expected.size());
+          std::sort(cells.begin(), cells.end(), [](const beekapoo::ParamCell& a,
+                                                 const beekapoo::ParamCell& b) {
+            return a.y != b.y ? a.y < b.y : a.x < b.x;
+          });
+          for (size_t i = 0; i < cells.size(); ++i) assert(cells[i].index == expected[i]);
+        }
+    std::vector<beekapoo::ParamLayoutItem> ties{
+        {"Channel 02", 0}, {"Channel 2", 0}, {"Channel 10", 0}};
+    assert((beekapoo::paramGroups(ties, false).front() == std::vector<int>{0, 1, 2}));
+    std::vector<beekapoo::ParamLayoutItem> unnamed{{"Release", 1}, {"Release", 0}};
+    assert((beekapoo::paramGroups(unnamed, false).front() == std::vector<int>{1, 0}));
+  }
+  {
     std::vector<beekapoo::ParamLayoutItem> labels{{"Frequency",0},{"Pulse width",0},{"Mix",1},{"Time",1},{"Feedback",1},{"Resonance",2},{"Cutoff",2},{"Drive",2}};
     // These dense arrangements previously discarded every caption. Smaller
     // whole-word captions must fit without shrinking the main controls.
@@ -498,6 +617,7 @@ int main() {
     assert(p.inputs.size()<=3 && p.outputs.size()>=1 && p.outputs.size()<=3);
     exposedCounts.insert({int(p.inputs.size()),int(p.outputs.size())});
     counts.insert(int(p.modules.size()));
+    for(auto e:p.outputs)for(const auto& out:library()[p.modules[e.node]].outputs)if(out.port==e.port)assert(out.exposeWeight>0);
     for(auto e:p.inputs) destinations.insert(std::string(library()[p.modules[e.node]].slug)+":"+std::to_string(e.port));
     for(auto c:p.cables) {
       if(p.modules[c.from.node]==7) mixerOutputs.insert(c.from.port);

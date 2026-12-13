@@ -16,6 +16,7 @@
 #include "Beekapoo/drawing/BeekapooHeaderArt.hpp"
 #include "Beekapoo/drawing/BeekapooHeaderTitle.hpp"
 #include "Beekapoo/drawing/BeekapooHighlights.hpp"
+#include "Beekapoo/drawing/BeekapooMembershipBadge.hpp"
 #include "Beekapoo/editing/BeekapooMemberLayout.hpp"
 #include "Beekapoo/editing/BeekapooRandomLocks.hpp"
 #include "Beekapoo/editing/BeekapooShortcuts.hpp"
@@ -24,6 +25,7 @@
 #include "Beekapoo/generation/BeekapooModuleSets.hpp"
 #include "Beekapoo/generation/BeekapooNameJson.hpp"
 #include "Beekapoo/generation/BeekapooPatchPlanner.hpp"
+#include "Beekapoo/generation/BeekapooProvenance.hpp"
 #include "Beekapoo/panel/BeekapooAddCursor.hpp"
 #include "Beekapoo/panel/BeekapooButton.hpp"
 #include "Beekapoo/panel/BeekapooCompactLayout.hpp"
@@ -48,6 +50,7 @@
 #include "ModuleHistory.hpp"
 #include "Phlooper/Block.hpp"
 #include "Phlooper/Dropdown.hpp"
+#include "components/ShortcutOverlay.hpp"
 
 // Engine modules and cables stay in Rack; only their UI layout is grouped.
 namespace beekapoo {
@@ -691,13 +694,17 @@ struct Holder : app::ModuleWidget {
   }
   ~Holder() override {
     // Native Rack removal sees this wrapper, whereas the touched control's
-    // nearest ModuleWidget ancestor is the original nested widget.
-    if (APP && APP->scene) {
+    // nearest ModuleWidget ancestor is the original nested widget. Compare
+    // against live descendants without dereferencing Rack's non-owning pointer.
+    // An unwrapped original is no longer a child and keeps its touch target.
+    if (APP && APP->scene && APP->scene->rack) {
       auto* rack = APP->scene->rack;
-      if (rack->touchedParam &&
-          rack->touchedParam->getAncestorOfType<app::ModuleWidget>() ==
-              original)
-        rack->touchedParam = nullptr;
+      if (rack->touchedParam)
+        for (auto* param : getParams())
+          if (rack->touchedParam == param) {
+            rack->touchedParam = nullptr;
+            break;
+          }
     }
     // Only the original widget owns the engine module.
     module = nullptr;
@@ -991,8 +998,16 @@ struct SelectionLogo : ActionButton {
   }
   void draw(const DrawArgs&) override {}  // The panel draws the logo last.
 };
-// Keep the source widget's switch semantics, including custom callbacks.
+// Preserve native switch callbacks. Other parameter widgets can implement
+// clicks or menus instead of switch gestures; cycle their quantity directly.
 struct ExposedSwitch : app::Switch {
+  bool held = false;
+  int faceNumber = -1;
+  int faceModuleOrdinal = 0;
+  bool multipleOptions() {
+    auto* q = getParamQuantity();
+    return !momentary && q && q->getRange() > 1.f;
+  }
   ToggleWords words;
   std::function<std::string()> customCaption;
   ControlStyle skin = controlStyle("Parameter", "Module");
@@ -1006,6 +1021,11 @@ struct ExposedSwitch : app::Switch {
     std::string label() override {
       auto* q = control->getParamQuantity();
       if (!q) return "";
+      if (control->faceNumber >= 0)
+        return (control->faceModuleOrdinal > 0
+                    ? std::to_string(control->faceModuleOrdinal) + "."
+                    : "") +
+               std::to_string(control->faceNumber);
       if (control->momentary)
         return control->customCaption ? control->customCaption()
                                       : q->getLabel();
@@ -1085,6 +1105,7 @@ struct ExposedSwitch : app::Switch {
       return fittedText;
     }
     bool isPressed() override {
+      if (control->multipleOptions()) return control->held;
       auto* q = control->getParamQuantity();
       return q && q->getValue() > q->getMinValue();
     }
@@ -1105,6 +1126,22 @@ struct ExposedSwitch : app::Switch {
   }
   void setIdentity(const std::string& label, const std::string& source,
                    const PatchIdentity& patch, bool dark, NVGcolor background) {
+    faceNumber = -1;
+    // Numbered siblings identify a channel family even if only one is exposed.
+    // Use parameter names, never source artwork or internal parameter IDs.
+    if (module && !multipleOptions() && paramNumberCount(label) == 1) {
+      const auto family = paramNumberPattern(label);
+      int number = paramNumber(label);
+      for (auto* q : module->paramQuantities) {
+        if (!q) continue;
+        const auto sibling = q->getLabel();
+        if (paramNumberPattern(sibling) == family &&
+            paramNumberCount(sibling) == 1 && paramNumber(sibling) != number) {
+          faceNumber = number;
+          break;
+        }
+      }
+    }
     skin = controlStyle(label, source, patch);
     words = toggleWords(patch);
     auto style = momentary ? momentaryButtonStyle(label, source, patch)
@@ -1126,20 +1163,22 @@ struct ExposedSwitch : app::Switch {
   }
   void onHover(const HoverEvent& e) override { e.consume(this); }
   void onDragStart(const DragStartEvent& e) override {
-    if (source)
-      source->onDragStart(e);
+    if (e.button == GLFW_MOUSE_BUTTON_LEFT) held = true;
+    if (auto* sw = dynamic_cast<app::Switch*>(source.get()))
+      sw->onDragStart(e);
     else
       app::Switch::onDragStart(e);
   }
   void onDragEnd(const DragEndEvent& e) override {
-    if (source)
-      source->onDragEnd(e);
+    if (e.button == GLFW_MOUSE_BUTTON_LEFT) held = false;
+    if (auto* sw = dynamic_cast<app::Switch*>(source.get()))
+      sw->onDragEnd(e);
     else
       app::Switch::onDragEnd(e);
   }
   void onDoubleClick(const DoubleClickEvent& e) override {
-    if (source)
-      source->onDoubleClick(e);
+    if (auto* sw = dynamic_cast<app::Switch*>(source.get()))
+      sw->onDoubleClick(e);
     else
       app::Switch::onDoubleClick(e);
   }
@@ -1158,13 +1197,16 @@ struct ParamVisual {
 template <class Base>
 struct MappedParam : Base, ParamVisual {
   Vec naturalSize;
+  WeakPtr<app::RackWidget> touchRack;
   float visualScale = 1;
   std::function<void(ui::Menu*)> extendMenu;
   void appendContextMenu(ui::Menu* menu) override {
     Base::appendContextMenu(menu);
     if (extendMenu) extendMenu(menu);
   }
-  MappedParam() : naturalSize(this->box.size) {}
+  MappedParam() : naturalSize(this->box.size) {
+    if (APP && APP->scene) touchRack = APP->scene->rack;
+  }
   // This is another view of an existing parameter, not its defining widget.
   // Rack's Knob/Switch initializers change the source quantity's behavior.
   void initParamQuantity() override {}
@@ -1207,7 +1249,14 @@ struct MappedParam : Base, ParamVisual {
       tip = nullptr;
     }
   }
-  ~MappedParam() override { clearTip(); }
+  ~MappedParam() override {
+    // These controls can disappear while their Beek stays in Rack, so native
+    // removeModule() cannot clear the last-touched parameter on their behalf.
+    // Browser previews may outlive the rack during Scene teardown.
+    if (auto* rack = touchRack.get())
+      if (rack->touchedParam == this) rack->touchedParam = nullptr;
+    clearTip();
+  }
   void onEnter(const widget::Widget::EnterEvent&) override {
     if (!settings::tooltips || tip) return;
     auto* created = new MappingTooltip;
@@ -1538,6 +1587,17 @@ struct ActionJack : JackSmallPointingDown {
 };
 #include "Beekapoo/panel/BeekapooActionsTooltip.hpp"
 struct Beekapoo : app::ModuleWidget {
+  struct Lettering : widget::Widget {
+    Beekapoo* owner = nullptr;
+    void draw(const DrawArgs& args) override { owner->drawPanelText(args); }
+  };
+  struct MappedControls : widget::Widget {
+    Beekapoo* owner = nullptr;
+    void draw(const DrawArgs& args) override {
+      owner->paintMappingHighlights(args);
+      widget::Widget::draw(args);
+    }
+  };
   struct Member {
     int64_t id;
     Vec position;
@@ -1580,6 +1640,8 @@ struct Beekapoo : app::ModuleWidget {
           face(face) {}
   };
   void ensureInputEndpoints(int slot);
+  void restoreSelectionCables(json_t* contents,
+                              const std::map<int64_t, int64_t>& ids);
   void attachInput(Port& p, int preferred, int64_t bridge);
   void detachInput(Port& p);
   void pruneSharedInputs(const std::set<int64_t>& removed);
@@ -1639,6 +1701,7 @@ struct Beekapoo : app::ModuleWidget {
   float returnHighlight = 0;
   std::vector<Port> ports;
   widget::Widget* controls = nullptr;
+  Lettering* lettering = nullptr;
   struct Parameter {
     int64_t id;
     int paramId;
@@ -1672,6 +1735,14 @@ struct Beekapoo : app::ModuleWidget {
         return customLabels.count({p.id, p.input ? 1 : 2, p.portId});
     return false;
   }
+  bool mappingExposed(LabelKey key);
+  bool canToggleMapping(LabelKey key);
+  void toggleMapping(LabelKey key);
+  void appendExposureItem(ui::Menu* menu, LabelKey key);
+  bool mappingHovered(LabelKey key);
+  bool mappingHovered(LabelKey key, bool frontView);
+  bool mappingHoverEnabled(bool allowExpose = false);
+  void paintMappingHighlights(const DrawArgs& args);
   void appendLabelMenu(ui::Menu* menu, LabelKey key, bool grouped = false);
   void appendModuleRename(ui::Menu* menu, int64_t id);
   void editControlLabel(LabelKey key, bool grouped);
@@ -1781,6 +1852,7 @@ struct Beekapoo : app::ModuleWidget {
         }));
   }
   uint64_t namedTopology = 0;
+  GenerationRecord generation;
   bool namedTopologyReady = false;
   void refreshGeneratedName();
   void resetNameTopology() {
@@ -1836,6 +1908,8 @@ struct Beekapoo : app::ModuleWidget {
     float width;
     std::string text;
     std::string abbreviation;
+    std::string sizingGroup;
+    mutable std::string preparedText;
     bool output;
     bool required;
     bool preserveCase;
@@ -1887,6 +1961,7 @@ struct Beekapoo : app::ModuleWidget {
   bool sectionPortProtected(const Port& p);
   void appendClearExposureMenu(ui::Menu* menu);
   void clearExposure(int kind);
+  bool clearExposureMappings(int kind);
   bool canClearExposure(const Port& port);
   bool addExposedControl(int kind, int64_t memberId = -1);
   bool rerollExposedControls(int kind, int64_t memberId = -1);
@@ -2182,6 +2257,10 @@ struct Beekapoo : app::ModuleWidget {
       menu->box.pos =
           growButton->getAbsoluteOffset(Vec(0, growButton->box.size.y));
       WeakPtr<Beekapoo> live = this;
+      if (!managementButtons[0]->visible)
+        menu->addChild(createMenuItem("Edit Subpatch", "", [live] {
+          if (live) live->editSubpatch();
+        }));
       menu->addChild(createMenuItem("Simplify exposed ports", "", [live] {
         if (live) live->compactSubpatch();
       }));
@@ -2262,9 +2341,23 @@ struct Beekapoo : app::ModuleWidget {
           ensureInputEndpoints(json_integer_value(route));
       }
     }
+    if (m) {
+      auto* entries = json_object_get(m->pendingContents, "selectionPorts");
+      for (size_t i = 0; i < json_array_size(entries); ++i) {
+        auto* slot = json_object_get(json_array_get(entries, i), "slot");
+        if (json_is_integer(slot))
+          ensureInputEndpoints(json_integer_value(slot));
+      }
+    }
     createSequenceControls();
-    controls = new widget::Widget;
+    auto* mappedControls = new MappedControls;
+    mappedControls->owner = this;
+    controls = mappedControls;
     addChild(controls);
+    // Captions belong above the panel controls but below hover actions.
+    lettering = new Lettering;
+    lettering->owner = this;
+    addChild(lettering);
     for (int kind = 0; kind < 3; ++kind) {
       const std::string singular = kind == 0   ? "parameter"
                                    : kind == 1 ? "input"
@@ -2375,12 +2468,14 @@ struct Beekapoo : app::ModuleWidget {
   void saveGroup() {
     auto* m = getModule<Module>();
     if (!m) return;
-    if (members.empty() && !editSession) {
+    if (members.empty() && !editSession && generation.version == 0) {
       m->publishSequence(SequenceBank());
       m->saveGroup(nullptr);
       return;
     }
     auto* root = json_object();
+    if (auto* record = generation.toJson())
+      json_object_set_new(root, "generation", record);
     for (auto it = customLabels.begin(); it != customLabels.end();) {
       auto* child = find(it->first.module);
       if (!child || !contains(child->module))
@@ -2621,10 +2716,6 @@ struct Beekapoo : app::ModuleWidget {
     block->cornerOffsets[(block->shapeSeed & 1u) ? 0 : 1].y += topSlope;
     block->cornerOffsets[(block->shapeSeed & 2u) ? 2 : 3].y -= bottomSlope;
     block->depth = (memberBlock ? 2.5f : 3.6f) + inset(9);
-    if (!memberBlock && section->skin.profile <= 1) {
-      block->cornerOffsets = {};
-      block->screwup = 0;
-    }
   }
   void finishFrames() {
     // Tile the whole face without changing the control grid. Empty space
@@ -2667,9 +2758,7 @@ struct Beekapoo : app::ModuleWidget {
     for (auto* block : {titleFrame, ownFrame, frame, inputFrame, outputFrame}) {
       stylePackedBlock(block, role++);
       if (block == ownFrame) {
-        block->cornerOffsets = {};
         block->depth = 1.2f;
-        block->screwup = .4f;
         block->faceColor = nvgRGB(214, 214, 214);
       }
     }
@@ -2679,62 +2768,136 @@ struct Beekapoo : app::ModuleWidget {
     Rect artwork, logo, selector, actions;
     std::array<Rect, 3> buttons{};
     float height = 0;
-    bool text = false, showSelector = false;
+    bool text = false, showSelector = false, editIconOnly = false;
     std::array<bool, 3> visible{{true, true, true}};
   };
   static HeaderLayout headerLayout(float width, int members, int steps = 1,
-                                   bool hideControls = false) {
+                                   bool /*hideControls*/ = false,
+                                   bool compact = false) {
     HeaderLayout result;
-    result.text = width >= 210;
-    const float gap = width < 75 ? 2.f : 3.f;
-    const float available = width - 12;
+    const float gap = 3, available = width - 12;
     const float menuWidth = width < 75 ? 14.f : 18.f;
-    const float cvWidth = hideControls ? 16.f + gap : 0.f;
-    const float digits = std::to_string(members).size();
-    float editWidth =
-        (result.text ? 46.f : 18.f) + (result.text ? 5.f : 8.f) * digits;
-    editWidth = std::min(editWidth, available - menuWidth - gap);
-    editWidth = std::min(editWidth, available - cvWidth);
+    const float columnWidth = std::max(16.f, menuWidth);
+    const bool stacked = width < 210;
+    if (stacked) {
+      result.visible = {{false, false, true}};
+      result.artwork = Rect(Vec(6, 5), Vec(available, 24));
+      const float rowTop = 32, rowHeight = 28;
+      const float left = width < 60 ? 1.f : 6.f;
+      const float controlGap = width < 60 ? 1.f : 3.f;
+      const float rightMargin = width < 60 ? 3.f : 9.f;
+      result.actions =
+          Rect(Vec(left, rowTop + (rowHeight - 16) * .5f), Vec(16, 16));
+      result.buttons[2] = Rect(Vec(result.actions.getRight() + controlGap,
+                                   rowTop + (rowHeight - 18) * .5f),
+                               Vec(menuWidth, 18));
+      const float logoWidth = std::min(
+          56.f, std::max(5.f, width - rightMargin -
+                                  result.buttons[2].getRight() - controlGap));
+      result.logo = Rect(Vec(width - rightMargin - logoWidth, rowTop),
+                         Vec(logoWidth, rowHeight));
+      if (width > 90) {
+        const float digits = std::to_string(members).size();
+        const float minLogo = 28;
+        auto fits = [&](float edit, float save) {
+          return result.buttons[2].getRight() + controlGap + edit +
+                     (save > 0 ? controlGap + save : 0) + controlGap + minLogo +
+                     rightMargin <=
+                 width;
+        };
+        float edit = 0, save = 0;
+        if (fits(46 + 5 * digits, 40)) {
+          result.text = true;
+          edit = 46 + 5 * digits;
+          save = 40;
+        } else if (fits(18 + 8 * digits, 18)) {
+          edit = 18 + 8 * digits;
+          save = 18;
+        } else if (fits(18 + 8 * digits, 0)) {
+          edit = 18 + 8 * digits;
+        }
+        float end = result.actions.getRight();
+        for (int i = 0; i < 2; ++i) {
+          const float size = i == 0 ? edit : save;
+          result.visible[i] = size > 0;
+          if (size > 0) {
+            result.buttons[i] =
+                Rect(Vec(end + controlGap, rowTop + (rowHeight - 18) * .5f),
+                     Vec(size, 18));
+            end = result.buttons[i].getRight();
+          }
+        }
+        result.buttons[2].pos.x = end + controlGap;
+        end = result.buttons[2].getRight();
+        result.logo.size.x =
+            std::min(56.f, width - rightMargin - end - controlGap);
+        result.logo.pos.x = width - rightMargin - result.logo.size.x;
+      }
+      if (width <= 90) {
+        const float margin = width < 60 ? 0.f : 2.f;
+        const float cell = (width - (width < 60 ? 0.f : 10.f)) / 3;
+        const float centerY = 41;
+        result.actions =
+            Rect(Vec(std::max(0.f, margin + cell * .5f - 8), centerY - 8),
+                 Vec(16, 16));
+        result.buttons[2] =
+            Rect(Vec(margin + cell * 1.5f - menuWidth * .5f, centerY - 9),
+                 Vec(menuWidth, 18));
+        const float logoSize = std::min(24.f, cell - 1);
+        result.logo =
+            Rect(Vec(margin + cell * 2.5f - logoSize * .5f, centerY - 10),
+                 Vec(logoSize, 20));
+      }
+      result.height = result.logo.getBottom() + (width <= 90 ? 6 : 8);
+      return result;
+    }
+    const float height = stacked ? 37.f : 42.f;
+    const float logoWidth = std::min(52.f, available - columnWidth - 5);
+    result.logo = Rect(Vec(width - 8 - logoWidth, 5), Vec(logoWidth, height));
+    result.visible = {{width >= 120, width >= 120, true}};
+    result.text = width >= 240 && !compact;
+    result.editIconOnly = compact;
+    const float editWidth =
+        result.text ? 46.f + 5.f * std::to_string(members).size()
+        : compact   ? 18.f
+                    : 18.f + 8.f * std::to_string(members).size();
+    if (stacked && 6 + editWidth + gap + columnWidth + 1 > result.logo.pos.x)
+      result.visible[0] = result.visible[1] = false;
+    const float leftWidth =
+        result.visible[0] ? std::max(editWidth, result.text ? 40.f : 18.f) : 0;
+    const float gridWidth = columnWidth + (leftWidth > 0 ? leftWidth + gap : 0);
+    const float gridX = stacked ? 6.f : result.logo.pos.x - 1 - gridWidth;
+    const float rightX = gridX + gridWidth - columnWidth;
+    const float bottom = result.logo.getBottom() - 18;
+    result.actions =
+        Rect(Vec(rightX + (columnWidth - 16) * .5f, 5), Vec(16, 16));
+    result.buttons[2] =
+        Rect(Vec(rightX + (columnWidth - menuWidth) * .5f, bottom),
+             Vec(menuWidth, 18));
+    if (result.visible[0]) {
+      result.buttons[0] = Rect(Vec(gridX, 5), Vec(leftWidth, 18));
+      result.buttons[1] = Rect(Vec(gridX, bottom), Vec(leftWidth, 18));
+    }
+    result.artwork =
+        stacked ? Rect(Vec(6, 5), Vec(available, 20))
+                : Rect(Vec(6, 5), Vec(std::max(1.f, gridX - 10), height));
     const float selectorWidth =
         std::max(34.f, 22.f + 10.f * std::to_string(std::max(1, steps)).size());
-    const float saveWidth = result.text ? 40.f : 18.f;
-    float buttonWidth = editWidth + saveWidth + menuWidth + cvWidth + 2 * gap;
-    if (buttonWidth > available) {
-      result.visible[1] = false;
-      buttonWidth -= saveWidth + gap;
+    result.showSelector = !stacked && steps > 1 &&
+                          result.artwork.size.x >= 90 + selectorWidth + gap;
+    if (result.showSelector) {
+      result.selector = Rect(Vec(gridX - gap - selectorWidth, bottom),
+                             Vec(selectorWidth, 18));
+      result.artwork.size.x -= selectorWidth + gap;
     }
-    bool wrapMenu = buttonWidth > available;
-    result.showSelector = !hideControls && steps > 1 &&
-                          buttonWidth + selectorWidth + gap <= available;
-    if (result.showSelector) buttonWidth += selectorWidth + gap;
-    bool beside = width >= buttonWidth + 150;
-    float titleHeight = width <= 90 ? 40.f : 34.f;
-    float logoWidth = std::min(38.f, available * .42f);
-    result.logo =
-        Rect(Vec(width - 8 - logoWidth, 5), Vec(logoWidth, titleHeight));
-    result.artwork =
-        Rect(Vec(6, 5), Vec(std::max(1.f, result.logo.pos.x - 8 -
-                                              (beside ? buttonWidth + 5 : 0)),
-                            titleHeight));
-    float x = beside ? result.logo.pos.x - buttonWidth - 3 : 6;
-    float y = beside ? 13 : titleHeight + 9;
-    if (hideControls) {
-      result.actions = Rect(Vec(x, y + 1), Vec(16, 16));
-      x += cvWidth;
+    if (stacked) {
+      result.logo.pos.y += 23;
+      result.actions.pos.y += 23;
+      for (int i = 0; i < 3; ++i)
+        if (result.visible[i]) result.buttons[i].pos.y += 23;
     }
-    for (int i = 0; i < 3; ++i) {
-      if (!result.visible[i]) continue;
-      if (i == 2 && result.showSelector) {
-        result.selector = Rect(Vec(x, y), Vec(selectorWidth, 18));
-        x += selectorWidth + gap;
-      }
-      if (i == 2 && wrapMenu) y += 21;
-      float w = i == 0 ? editWidth : i == 1 ? saveWidth : menuWidth;
-      result.buttons[i] =
-          Rect(Vec(i == 2 && !beside ? width - 6 - w : x, y), Vec(w, 18));
-      x += w + gap;
-    }
-    result.height = std::max(result.artwork.getBottom(), y + 18) + 8;
+    result.height =
+        std::max(result.logo.getBottom(), result.artwork.getBottom()) + 8;
     return result;
   }
   static float fitHeaderTitle(NVGcontext* vg, const std::string& name,
@@ -2742,45 +2905,44 @@ struct Beekapoo : app::ModuleWidget {
     return drawing::fitHeaderTitle(vg, name, size);
   }
 
-  void adaptHeaderArtwork(float width) {
-    // Evaluate both arrangements using the actual title and font. Keep the
-    // controls row fixed; only divide the artwork area differently.
-    if (width > 180 || !APP->window) return;
-    std::string name =
-        module ? getModule<Module>()->displayPatchName(appearance.modules)
-               : browserName;
-    if (name.empty()) return;
-    name = titleText.get(name, appearance.modules);
-    Rect stackedTitle(Vec(6, 30), Vec(width - 11, 15));
-    float logoWidth = std::min(43.f, width - 20);
-    Rect stackedLogo(Vec((width - logoWidth) * .5f, 4), Vec(logoWidth, 25));
-    if (width > 90) {
-      stackedTitle.pos.y = 25;
-      stackedTitle.size.y = 14;
-      stackedLogo.pos.y = 4;
-      stackedLogo.size.y = 19;
-    }
-    auto* vg = APP->window->vg;
-    nvgSave(vg);
-    nvgFontFaceId(
-        vg, computerscare::type::handle(computerscare::type::Face::Display));
-    nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
-    float side = fitHeaderTitle(vg, name, headerArtworkArea.size);
-    float stacked = fitHeaderTitle(vg, name, stackedTitle.size);
-    nvgRestore(vg);
-    if (side < 8 || stacked > side * 1.2f) {
-      headerArtworkArea = stackedTitle;
-      headerLogoArea = stackedLogo;
-    }
-  }
   float layoutHeaderControls(float width) {
     addSelectionButton->setAvailable(canAddSelection());
     auto plan =
         headerLayout(width, module ? members.size() : browserMemberCount,
                      int(sequence.steps.size()), controlsHidden);
+    if (width >= 210 && APP->window) {
+      std::string name =
+          module ? getModule<Module>()->displayPatchName(appearance.modules)
+                 : browserName;
+      name = titleText.get(name, appearance.modules);
+      auto* vg = APP->window->vg;
+      nvgSave(vg);
+      nvgFontFaceId(
+          vg, computerscare::type::handle(computerscare::type::Face::Display));
+      nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+      auto full = drawing::layoutHeaderTitle(vg, name, plan.artwork.size);
+      auto compactPlan =
+          headerLayout(width, module ? members.size() : browserMemberCount,
+                       int(sequence.steps.size()), controlsHidden, true);
+      auto compactTitle =
+          drawing::layoutHeaderTitle(vg, name, compactPlan.artwork.size);
+      if ((full.fontSize < 18 || full.lines.size() > 1) &&
+          ((plan.text && full.lines.size() > 1) ||
+           compactTitle.fontSize > full.fontSize + .5f))
+        plan = compactPlan;
+      nvgRestore(vg);
+    }
+    if (width < 210 && (module ? getModule<Module>()->getPatchName().empty()
+                               : browserName.empty())) {
+      plan.artwork.size.y = 0;
+      plan.logo.pos.y -= 27;
+      plan.actions.pos.y -= 27;
+      for (int i = 0; i < 3; ++i)
+        if (plan.visible[i]) plan.buttons[i].pos.y -= 27;
+      plan.height = plan.logo.getBottom() + 8;
+    }
     headerArtworkArea = plan.artwork;
     headerLogoArea = plan.logo;
-    adaptHeaderArtwork(width);
     addSelectionButton->box = logoTarget();
     editShowsText = plan.text;
     const int icons[] = {3, 12};
@@ -2789,12 +2951,13 @@ struct Beekapoo : app::ModuleWidget {
       button->visible = plan.visible[i];
       if (!button->visible) button->clearTooltip();
       button->icon = icons[i];
-      button->iconAndText = i == 0 || plan.text;
+      button->iconMagnification = i == 1 && !plan.text ? .65f : 1.f;
+      button->iconAndText = i == 0 ? !plan.editIconOnly : plan.text;
       // At the narrowest widths reserve the face for the count instead of
       // squeezing the digits between the eye and the perspective border.
       int digits =
           std::to_string(module ? members.size() : browserMemberCount).size();
-      if (i == 0 && !plan.text &&
+      if (i == 0 && !plan.text && !plan.editIconOnly &&
           plan.buttons[i].size.x < 17.f + 8.f * digits) {
         button->icon = -1;
         button->iconAndText = false;
@@ -2818,8 +2981,7 @@ struct Beekapoo : app::ModuleWidget {
         uint32_t(appearance.types ^ appearance.manufacturers);
     growButton->box = plan.buttons[2];
     growButton->visible = true;
-    if (controlsHidden)
-      getInput(Module::ACTIONS_INPUT)->box.pos = plan.actions.pos;
+    getInput(Module::ACTIONS_INPUT)->box.pos = plan.actions.pos;
     return plan.height;
   }
   struct OwnControlLayout {
@@ -2844,13 +3006,12 @@ struct Beekapoo : app::ModuleWidget {
     float gap = width < 60 ? 1.f : 2.f;
     constexpr float groupGap = 4.f;
     constexpr float probabilityKnobExtra = 3.f;
-    r.inlineRow = width >= 2 * margin + StripControlCount * (18 + gap) + 16 +
+    r.inlineRow = width >= 2 * margin + StripControlCount * (18 + gap) +
                                3 * groupGap + 2 * probabilityKnobExtra;
     r.twoRows = width >= 255 && !r.inlineRow;
-    int count = r.inlineRow || r.twoRows
-                    ? StripControlCount
-                    : clamp(int((width - 2 * margin - 16) / 20), 2,
-                            int(StripControlCount));
+    int count = r.inlineRow || r.twoRows ? StripControlCount
+                                         : clamp(int((width - 2 * margin) / 20),
+                                                 2, int(StripControlCount));
     float x = margin, y = 3;
     for (int i = 0; i < count; ++i) {
       int id = r.inlineRow ? inlineControlStripOrder[i] : controlStripOrder[i];
@@ -2893,7 +3054,6 @@ struct Beekapoo : app::ModuleWidget {
         ++r.sequenceCount;
       }
     }
-    if (!r.twoRows && x + 16 > width - margin) y += 21;
     r.positions[5] = Vec(width - margin - 16, r.twoRows ? 5 : y + 1);
     r.height = r.twoRows ? 50 : y + 23;
     return r;
@@ -2940,7 +3100,6 @@ struct Beekapoo : app::ModuleWidget {
     }
     auto* jack = getInput(Module::ACTIONS_INPUT);
     jack->visible = true;
-    if (!controlsHidden) jack->box.pos = plan.positions[5] + Vec(0, top);
     twoRowControls = plan.twoRows;
     for (int i = 0; i < 7; ++i) {
       auto* button = sequenceButtons[i];
@@ -2982,6 +3141,9 @@ struct Beekapoo : app::ModuleWidget {
     std::vector<widget::Widget*> active;
     std::vector<ParamLayoutItem> metadata;
     std::map<engine::Module*, int> moduleOrder;
+    for (const auto& member : members)
+      if (auto* w = find(member.id))
+        moduleOrder.emplace(w->module, int(moduleOrder.size()));
     for (auto* item : knobs) {
       if (!item) continue;
       auto* param = dynamic_cast<app::ParamWidget*>(item);
@@ -3054,7 +3216,7 @@ struct Beekapoo : app::ModuleWidget {
     // the action strip grow to occupy the whole panel when nothing is mapped.
     if (!region) frame->visible = available > 0 && (!expanded || editPreview);
     struct Caption {
-      std::string text;
+      std::string text, sizingGroup;
       float left = INFINITY, right = -INFINITY, bottom = 0, size = 0, row = -1,
             height = 0;
       int count = 0;
@@ -3078,8 +3240,12 @@ struct Beekapoo : app::ModuleWidget {
     std::map<std::string, std::set<std::string>> variants;
     for (const auto& cell : cells)
       variants[sourceCaptionKey(cell)].insert(displayName(cell));
+    auto compoundLabel = [&](const ParamCell& cell) {
+      auto name = names.find(active[cell.index]);
+      return name != names.end() && paramNumberCount(name->second.first) > 1;
+    };
     auto splitCaption = [&](const ParamCell& cell) {
-      return variants[sourceCaptionKey(cell)].size() > 1;
+      return compoundLabel(cell) || variants[sourceCaptionKey(cell)].size() > 1;
     };
     std::map<int, std::string> splitKeys;
     std::string previousSource, previousName, runKey;
@@ -3096,6 +3262,9 @@ struct Beekapoo : app::ModuleWidget {
       previousRow = cell.y;
     }
     auto captionKey = [&](const ParamCell& cell) {
+      // Multiple numeric components belong to the label, not a one-dimensional
+      // channel badge. Keep a separate caption inside the existing layout cell.
+      if (compoundLabel(cell)) return "compound:" + std::to_string(cell.index);
       return splitCaption(cell) ? splitKeys.at(cell.index)
                                 : sourceCaptionKey(cell);
     };
@@ -3105,19 +3274,70 @@ struct Beekapoo : app::ModuleWidget {
       if (!name.empty()) displayCaptions[captionKey(cell)] = name;
     }
     std::map<std::string, int> captionCounts;
+    std::map<std::string, std::map<int64_t, int>> captionModules,
+        captionModuleCounts;
+    std::map<std::pair<std::string, int64_t>, int> localOrdinals;
     std::map<std::string, bool> captionNeeded, captionHasKnob;
     std::map<std::string, float> buttonCaptionBottom;
     for (const auto& cell : cells) {
       auto key = captionKey(cell);
       ++captionCounts[key];
+      auto* parameter = static_cast<app::ParamWidget*>(active[cell.index]);
+      captionModules[key].emplace(parameter->module->id, 0);
+      ++captionModuleCounts[key][parameter->module->id];
       auto* button = dynamic_cast<ExposedSwitch*>(active[cell.index]);
-      captionNeeded[key] = captionNeeded[key] || !button || !button->momentary;
+      captionNeeded[key] = captionNeeded[key] || !button ||
+                           !button->momentary || button->faceNumber >= 0;
       captionHasKnob[key] = captionHasKnob[key] || !button;
+    }
+    // Namespace only shared captions with more than one source module.
+    // Use the saved member order, independent of resize and exposure order.
+    for (auto& entry : captionModules) {
+      std::set<plugin::Model*> models;
+      for (auto* item : active) {
+        auto* parameter = static_cast<app::ParamWidget*>(item);
+        if (entry.second.count(parameter->module->id))
+          models.insert(parameter->module->model);
+      }
+      int ordinal = 0;
+      for (const auto& member : members) {
+        auto found = entry.second.find(member.id);
+        auto* source = find(member.id);
+        bool sameModel =
+            models.size() == 1 && source && source->model == *models.begin();
+        if (sameModel || found != entry.second.end()) ++ordinal;
+        if (found != entry.second.end()) found->second = ordinal;
+      }
+      for (auto* item : active) {
+        auto* parameter = static_cast<app::ParamWidget*>(item);
+        auto found = entry.second.find(parameter->module->id);
+        if (found != entry.second.end() && !found->second)
+          found->second = ++ordinal;
+      }
     }
     for (const auto& cell : cells) {
       auto* item = active[cell.index];
-      if (auto* knob = dynamic_cast<ParametricKnob*>(item))
-        knob->setGroupedNumber(captionCounts[captionKey(cell)] > 1);
+      auto* parameter = static_cast<app::ParamWidget*>(item);
+      const auto& sources = captionModules.at(captionKey(cell));
+      int moduleOrdinal =
+          sources.size() > 1 ? sources.at(parameter->module->id) : 0;
+      if (auto* knob = dynamic_cast<ParametricKnob*>(item)) {
+        bool repeatedWithinModule = false;
+        for (const auto& count : captionModuleCounts.at(captionKey(cell)))
+          repeatedWithinModule |= count.second > 1;
+        int localOrdinal =
+            ++localOrdinals[{captionKey(cell), parameter->module->id}];
+        int ordinal =
+            !knob->numberedLabel
+                ? (moduleOrdinal > 0 && !repeatedWithinModule ? moduleOrdinal
+                                                              : localOrdinal)
+                : 0;
+        knob->setGroupedNumber(
+            captionCounts[captionKey(cell)] > 1, ordinal,
+            (knob->numberedLabel || repeatedWithinModule) ? moduleOrdinal : 0);
+      }
+      if (auto* button = dynamic_cast<ExposedSwitch*>(item))
+        button->faceModuleOrdinal = moduleOrdinal;
       if (auto* visual = dynamic_cast<ParamVisual*>(item))
         visual->setVisualSize(cell.diameter);
       Vec center(inset + cell.x, top + 5 + cell.y);
@@ -3153,6 +3373,17 @@ struct Beekapoo : app::ModuleWidget {
       }
       if (!captionNeeded[key] || cell.labelWidth <= 0) continue;
       auto label = metadata[cell.index].label;
+      auto* button = dynamic_cast<ExposedSwitch*>(active[cell.index]);
+      bool numberedButton = button && button->faceNumber >= 0;
+      const auto sizingGroup =
+          std::string("param:") +
+          (arrangeByModule ? std::to_string(static_cast<app::ParamWidget*>(
+                                                active[cell.index])
+                                                ->module->id) +
+                                 ":"
+                           : "") +
+          paramFamily(metadata[cell.index].label);
+      if (numberedButton) label = paramFamilyCaption(label);
       Vec center(inset + cell.x, top + 5 + cell.y);
       bool buttonsOnly = !captionHasKnob[key];
       if (cell.block >= 0) {
@@ -3161,28 +3392,20 @@ struct Beekapoo : app::ModuleWidget {
                                                     : top + 5 + cell.captionY),
              cell.labelWidth,
              displayCaptions.count(key) ? displayCaptions.at(key)
+             : numberedButton           ? paramFamilyCaption(cell.captionText)
                                         : cell.captionText,
              false, NVG_ALIGN_CENTER, 14 * cell.labelScale, cell.labelHeight,
              false, displayCaptions.count(key) != 0});
+        controlLabels.back().sizingGroup = sizingGroup;
         continue;
       }
       auto& caption = captions[key];
+      caption.sizingGroup = sizingGroup;
       if (!caption.count)
         caption.text = label;
       else if (caption.text != label) {
-        // A numbered family has one common caption; the individual number
-        // is retained on each generated knob rather than repeating the name.
-        std::string common;
-        for (unsigned char c : caption.text)
-          if (!std::isdigit(c)) common += char(c);
-        for (size_t duplicate = common.find("  ");
-             duplicate != std::string::npos; duplicate = common.find("  "))
-          common.erase(duplicate, 1);
-        while (!common.empty() &&
-               (common.back() == ' ' || common.back() == '-' ||
-                common.back() == '#'))
-          common.pop_back();
-        caption.text = common;
+        // The control face identifies each member of the shared caption.
+        caption.text = paramFamilyCaption(caption.text);
       }
       // A family spanning rows has one caption under its final row. Bounds
       // from earlier rows must not cover a neighbour's caption on that row.
@@ -3216,6 +3439,7 @@ struct Beekapoo : app::ModuleWidget {
                                               : caption.text,
            false, NVG_ALIGN_CENTER, caption.size, caption.height, false,
            displayCaptions.count(entry.first) != 0});
+      controlLabels.back().sizingGroup = caption.sizingGroup;
     }
   }
   void layoutPortBlock(const std::vector<widget::Widget*>& items,
@@ -3584,6 +3808,8 @@ struct Beekapoo : app::ModuleWidget {
     if (!json_is_array(list)) return;
     if (json_array_size(list) == 0) {
       endAbstraction();
+      generation =
+          GenerationRecord::fromJson(json_object_get(root, "generation"));
       if (auto* editing = json_object_get(root, "editing")) {
         if (json_is_object(editing)) {
           expanded = true;
@@ -3595,6 +3821,8 @@ struct Beekapoo : app::ModuleWidget {
     }
     endAbstraction();
     sequence.steps.clear();
+    generation =
+        GenerationRecord::fromJson(json_object_get(root, "generation"));
     customLabels = readCustomLabels(json_object_get(root, "customLabels"));
     arrangeByModule = json_is_true(json_object_get(root, "arrangeByModule"));
     groupPortsByModule = arrangeByModule && json_is_true(json_object_get(
@@ -3828,6 +4056,7 @@ struct Beekapoo : app::ModuleWidget {
     if (!expanded) revealMembers(true, true);
   }
   void endAbstraction() {
+    generation = {};
     closeView();
     if (!APP || !APP->scene) return;
     if (!expanded && !members.empty()) revealMembers(true);
@@ -4619,30 +4848,35 @@ struct Beekapoo : app::ModuleWidget {
     if (presentationChanged) saveGroup();
     ModuleWidget::step();
   }
-  Rect logoTarget() {
-    bool unnamed = module ? getModule<Module>()->getPatchName().empty()
-                          : browserName.empty();
-    return box.size.x <= 90 && unnamed
-               ? Rect(Vec(6, 5), Vec(box.size.x - 14, headerArtworkArea.size.y))
-               : headerLogoArea;
-  }
+  Rect logoTarget() { return headerLogoArea; }
   void draw(const DrawArgs& args) override {
+    lettering->box.size = box.size;
     ModuleWidget::draw(args);
+    if (returnHighlight > 0 && !editSession) {
+      drawing::drawReturnHighlight(args.vg, box.size, returnHighlight,
+                                   COLOR_COMPUTERSCARE_GREEN);
+    }
+    auto font = computerscare::type::font();
+    if (font && module && settings::cpuMeter)
+      drawSubpatchCpu(args, font->handle);
+  }
+  void drawPanelText(const DrawArgs& args) {
     auto font = computerscare::type::font();
     if (titleFrame && titleFrame->visible) {
       Rect area = headerArtworkArea;
       std::string name =
           module ? getModule<Module>()->displayPatchName(appearance.modules)
                  : browserName;
-      bool logoOnly = box.size.x <= 90 && name.empty();
+      bool logoOnly =
+          name.empty() && (box.size.x <= 90 || headerArtworkArea.size.y == 0);
       if (name.empty() && !logoOnly) name = "Beekapoo";
       name = titleText.get(name, appearance.modules);
       Rect logoArea = logoTarget();
       auto drawHeaderArt = [&](widget::SvgWidget& svg, Rect target) {
-        drawing::drawHeaderArt(args, svg, target, &svg == &titleArtwork,
-                               titleInk,
-                               appearance.types ^ appearance.manufacturers,
-                               area.pos.y > target.getBottom());
+        drawing::drawHeaderArt(
+            args, svg, target, &svg == &titleArtwork, titleInk,
+            appearance.types ^ appearance.manufacturers,
+            box.size.x <= 90 || area.pos.y > target.getBottom());
       };
       if (!name.empty() && font) {
         Rect textArea = area;
@@ -4655,7 +4889,8 @@ struct Beekapoo : app::ModuleWidget {
         auto layout = drawing::layoutHeaderTitle(args.vg, name, textArea.size);
         nvgFillColor(args.vg,
                      darkPanel() ? nvgRGB(235, 235, 235) : nvgRGB(25, 25, 25));
-        drawing::drawHeaderTitle(args.vg, name, layout, textArea);
+        drawing::drawHeaderTitle(args.vg, name, layout, textArea,
+                                 box.size.x < 210);
         nvgRestore(args.vg);
       } else if (!logoOnly)
         drawHeaderArt(titleArtwork, area);
@@ -4675,13 +4910,10 @@ struct Beekapoo : app::ModuleWidget {
               h.rendered.get(h.text, appearance.modules).c_str(), nullptr);
     }
     nvgFontSize(args.vg, layoutTier >= 2 ? 9 : 7);
+    std::map<std::string, float> labelGroupSizes;
     for (const auto& label : controlLabels) {
       if (label.width <= 0) continue;
       float height = label.maxHeight > 0 ? label.maxHeight : 26;
-      float left = label.pos.x -
-                   (label.align == NVG_ALIGN_CENTER ? label.width * .5f : 0);
-      float top =
-          label.maxHeight > 0 ? label.pos.y : label.pos.y - height * .5f;
       int preferred =
           int(std::max(8.f, label.fontSize > 0 ? label.fontSize : 14.f) * 2);
       nvgSave(args.vg);
@@ -4692,6 +4924,7 @@ struct Beekapoo : app::ModuleWidget {
               label.preserveCase ? original
                                  : labelCase(original, appearance.modules),
               appearance.modules);
+          label.preparedText = text;
           // Port names get the same readable size range before and after
           // abbreviation. Never skip a full name because its minimum font
           // would exceed the cell's preferred size.
@@ -4741,11 +4974,45 @@ struct Beekapoo : app::ModuleWidget {
                   std::min(
                       std::max(1.f, label.width - 2) / std::max(1.f, width),
                       height / std::max(1.f, label.lineHeight * 1.02f)));
+          label.preparedText = text;
           label.lines = {text};
           label.lineHeight = height;
           label.readable = true;
         }
         label.prepared = true;
+      }
+      if (label.readable && !label.sizingGroup.empty()) {
+        auto inserted =
+            labelGroupSizes.emplace(label.sizingGroup, label.preparedSize);
+        if (!inserted.second)
+          inserted.first->second =
+              std::min(inserted.first->second, label.preparedSize);
+      }
+      nvgRestore(args.vg);
+    }
+    for (const auto& label : controlLabels) {
+      if (label.width <= 0) continue;
+      float height = label.maxHeight > 0 ? label.maxHeight : 26;
+      float left = label.pos.x -
+                   (label.align == NVG_ALIGN_CENTER ? label.width * .5f : 0);
+      float top =
+          label.maxHeight > 0 ? label.pos.y : label.pos.y - height * .5f;
+      nvgSave(args.vg);
+      if (label.readable && !label.sizingGroup.empty()) {
+        float size = labelGroupSizes.at(label.sizingGroup);
+        if (label.preparedSize > size) {
+          label.preparedSize = size;
+          nvgFontSize(args.vg, size);
+          nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+          label.lines =
+              wholeWordLines(label.preparedText, label.width - 2,
+                             [&](const std::string& text) {
+                               return nvgTextBounds(args.vg, 0, 0, text.c_str(),
+                                                    nullptr, nullptr);
+                             });
+          nvgTextMetrics(args.vg, nullptr, nullptr, &label.lineHeight);
+          label.lineHeight *= 1.02f;
+        }
       }
       if (!label.readable) {
         nvgRestore(args.vg);
@@ -4763,11 +5030,6 @@ struct Beekapoo : app::ModuleWidget {
                 label.lines[line].c_str(), nullptr);
       nvgRestore(args.vg);
     }
-    if (returnHighlight > 0 && !editSession) {
-      drawing::drawReturnHighlight(args.vg, box.size, returnHighlight,
-                                   COLOR_COMPUTERSCARE_GREEN);
-    }
-    if (module && settings::cpuMeter) drawSubpatchCpu(args, font->handle);
   }
   void drawLayer(const DrawArgs& args, int layer) override {
     ModuleWidget::drawLayer(args, layer);
@@ -4902,9 +5164,6 @@ struct Beekapoo : app::ModuleWidget {
                   finishAction(action);
                 }));
         }));
-    menu->addChild(createSubmenuItem("Edit view", "", [](ui::Menu* sub) {
-      sub->addChild(new OutsideFadeSlider);
-    }));
     menu->addChild(createSubmenuItem("Plugin settings", "", [](ui::Menu* sub) {
       auto addPreference = [sub](const char* label, bool Preferences::* value) {
         sub->addChild(createCheckMenuItem(
@@ -5123,7 +5382,9 @@ void TopologyHistory::resetName() {
 #include "Beekapoo/editing/BeekapooModuleSetEditor.hpp"
 #include "Beekapoo/editing/BeekapooNameEditor.hpp"
 #include "Beekapoo/editing/BeekapooLabelEditor.hpp"
+#include "Beekapoo/editing/BeekapooControlExposure.hpp"
 #include "Beekapoo/patch/BeekapooPatchFile.hpp"
+#include "Beekapoo/patch/BeekapooSelectionPorts.hpp"
 #include "Beekapoo/patch/BeekapooPortable.hpp"
 #include "Beekapoo/editing/BeekapooRackEdit.hpp"
 #include "Beekapoo/editing/BeekapooRackHooks.hpp"

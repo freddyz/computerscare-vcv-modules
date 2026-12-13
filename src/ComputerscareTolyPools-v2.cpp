@@ -51,6 +51,9 @@ struct ComputerscareTolyPoolsV2 : Module {
 
   ComputerscareTolyPoolsV2() {
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
+    // Preserve unused IDs so saved parameter mappings keep their indices.
+    configParam(AUTO_CHANNELS_SWITCH, 0.f, 0.f, 0.f, "Unused")
+        ->randomizeEnabled = false;
 
     configParam(ROTATE_KNOB, -16.f, 16.f, 0.f, "Rotation Offset", " channels");
 

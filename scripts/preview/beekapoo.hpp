@@ -78,6 +78,8 @@ inline void routeBeekInput(beekapoo::Beekapoo* owner, beekapoo::Beekapoo::Port& 
 #include "beekapoo-print.hpp"
 #include "beekapoo-knobs.hpp"
 #include "beekapoo-buttons.hpp"
+#include "beekapoo-mode-controls.hpp"
+#include "beekapoo-selection-defaults.hpp"
 #include "beekapoo-fonts.hpp"
 #include "beekapoo-serialization-fixtures.hpp"
 #include "beekapoo-files.hpp"
@@ -262,20 +264,12 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   }
   auto* rack=APP->scene->rack;
   {
-    beekapoo::OutsideFadeQuantity first,second;
-    float previous=first.getValue();first.setDisplayValue(72);
-    require(std::abs(second.getValue()-.72f)<.0001f,"Edit fade must be shared across menus");
-    first.setDisplayValue(100);require(second.getValue()==.9f,"Edit fade must stop at 90 percent");
-    first.setDisplayValue(-10);require(second.getValue()==0,"Edit fade must allow no fading");
-    first.setValue(previous);
-    auto path=output+"/runtime/fade-preferences-test.json";system::remove(path);
+    auto path=output+"/runtime/plugin-preferences-test.json";system::remove(path);
     beekapoo::Preferences fresh(path);
-    require(fresh.outsideFade==.45f,"Missing preferences must default to 45 percent");
     require(!fresh.startEmpty && !fresh.disablePanelShortcuts,
             "Missing preferences preserve existing placement and shortcut defaults");
-    fresh.outsideFade=.72f;fresh.startEmpty=true;fresh.disablePanelShortcuts=true;fresh.save();
+    fresh.startEmpty=true;fresh.disablePanelShortcuts=true;fresh.save();
     beekapoo::Preferences reopened(path);
-    require(std::abs(reopened.outsideFade-.72f)<.0001f,"Edit fade must survive a new Rack session");
     require(reopened.startEmpty && reopened.disablePanelShortcuts,
             "Both plugin-wide switches must persist across sessions");
     system::remove(path);
@@ -312,6 +306,45 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     auto* m=model->createModule();APP->engine->addModule(m);
     auto* w=model->createModuleWidget(m);w->box.pos=pos;rack->addModule(w);return w;
   };
+  if(std::getenv("BEEKAPOO_HIDDEN_HEADER_EXAMPLES")) {
+    auto* vg=APP->window->vg;nvgSave(vg);
+    nvgFontFaceId(vg,computerscare::type::handle(computerscare::type::Face::Display));
+    nvgFontSize(vg,20);nvgTextAlign(vg,NVG_ALIGN_LEFT|NVG_ALIGN_TOP);
+    float breakWidth=nvgTextBounds(vg,0,0,"ROOOTATOR-",nullptr,nullptr)+1;
+    auto rows=beekapoo::drawing::headerTitleRows(vg,"ROOOTATOR-VASICLE",breakWidth);
+    require(rows.size()==2&&rows[0].end==10&&rows[1].start==10,"Title wraps after the hyphen and keeps it visible");
+    auto mapped=computerscare::type::alternates("ROOOTATOR-VASICLE",42);
+    auto mappedRows=beekapoo::drawing::headerTitleRows(vg,mapped,breakWidth);
+    require(mappedRows.size()==2&&mappedRows[0].end==30&&mappedRows[1].start==30,"Custom font aliases retain separator wrapping");
+    for(const auto& word:{"2.4","don't"})require(beekapoo::drawing::headerTitleRows(vg,word,1).size()==1,"Decimals and apostrophes stay intact");
+    nvgRestore(vg);
+    const float widths[]={180,225,225,300};
+    const char* names[]={"ROOOTATOR-VASICLE","ROOOTATOR-VASICLE","ROOOTATORVASICLE","ROOOTATORVASICLE"};
+    for(int i=0;i<4;++i) {
+      rack->clear();APP->history->clear();
+      auto* a=add(gainModel,Vec());auto* b=add(gainModel,Vec(90,0));
+      auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(400,0)));
+      rack->deselectAll();rack->select(a,true);rack->select(b,true);owner->collapse();
+      owner->exposeParameter(a->module->id,0);owner->exposeParameter(b->module->id,3);
+      owner->expose(a,a->getInput(0));owner->expose(b,b->getOutput(0));
+      auto* state=owner->getModule<beekapoo::Module>();
+      state->setPatchName(names[i],true);state->hideControls.store(true);state->panelTheme.store(i%2+1);
+      owner->requestedWidth=widths[i];owner->layoutControls();owner->step();
+      require(owner->managementButtons[0]->visible==beekapoo::Beekapoo::headerLayout(widths[i],2).visible[0],"Header buttons depend on available space");
+      auto cv=owner->getInput(beekapoo::Module::ACTIONS_INPUT)->box;
+      require(widths[i]<210 ? cv.getRight()<owner->growButton->box.pos.x : cv.getBottom()<owner->growButton->box.pos.y,"CV and menu follow the header layout");
+
+      auto* parent=owner->parent;auto pos=owner->box.pos;parent->removeChild(owner);owner->box.pos=Vec();
+      capture(owner,output+"/hidden-header-"+std::to_string(i+1)+"-"+std::to_string(int(widths[i]))+".png",scale,false);
+      owner->box.pos=pos;parent->addChild(owner);
+    }
+    rack->clear();APP->history->clear();return;
+  }
+  if(std::getenv("BEEKAPOO_CONTROL_EXPOSURE")){testBeekGenerator(output,scale,add,require);return;}
+  if(std::getenv("BEEKAPOO_PANEL_PATCH")){testBeekGenerator(output,scale,add,require);return;}
+  if(std::getenv("BEEKAPOO_MODE_CONTROLS")){testBeekModeControls(output,scale,add,require);return;}
+  if(std::getenv("BEEKAPOO_NUMBER_ORDER")){testBeekNumberNamespaces(output,scale,add,require);return;}
+  if(std::getenv("BEEKAPOO_SELECTION_DEFAULTS")){testBeekSelectionDefaults(output,scale,add,require,gainModel);return;}
   if (std::getenv("BEEKAPOO_LAYOUT")) {
     auto* host = static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview, RACK_OFFSET));
     const auto origin = RACK_OFFSET + Vec(0, RACK_GRID_HEIGHT);
@@ -2063,7 +2096,9 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   dispatchEditKey(GLFW_KEY_L);require(!joint->randomLockMode,"Edit shortcuts do not steal text entry");
   APP->event->setSelectedWidget(nullptr);APP->scene->removeChild(field);delete field;
   dispatchEditKey(GLFW_KEY_GRAVE_ACCENT,GLFW_MOD_SHIFT);require(joint->showKeyboard,"Tilde shows edit shortcuts");
-  dispatchEditKey(GLFW_KEY_GRAVE_ACCENT,0,GLFW_RELEASE);require(!joint->showKeyboard,"Release hides shortcuts");
+  dispatchEditKey(GLFW_KEY_F2);require(joint->showKeyboard,"F2 also shows Edit shortcuts");
+  dispatchEditKey(GLFW_KEY_GRAVE_ACCENT,0,GLFW_RELEASE);require(joint->showKeyboard,"F2 keeps help visible after releasing tilde");
+  dispatchEditKey(GLFW_KEY_F2,0,GLFW_RELEASE);require(!joint->showKeyboard,"Release hides shortcuts");
   require(joint->showMembers,"Subpatch member logos must be enabled by default");
   joint->toggleMemberMarks();
   auto* markerState=jointHost->editSessionState();
@@ -2224,6 +2259,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
 
   testBeekSerialization(output,scale,add,require,gainModel,mapperModel);
   testBeekCombine(add,require,gainModel);
+  testBeekSelectionDefaults(output,scale,add,require,gainModel);
   testBeekPatchFiles(output,scale,add,require,gainModel);
   testBeekGenerator(output,scale,add,require);
   std::printf("Beekapoo: zero footprint, occupied-space expansion, native save/load, four-channel DSP, exposed controls, copy isolation, missing-member recovery and deletion checks passed.\n");

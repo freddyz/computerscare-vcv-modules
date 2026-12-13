@@ -156,6 +156,22 @@ inline json_t* plan(int requestedCount = 0,
         int(json_integer_value(json_object_get(c, "inputId"))));
   }
   auto identity = patchIdentity(styleModules, styleCables);
+  // Fingerprint the available recipes, including user replacements and models
+  // using fallback rules. File formatting and location do not affect the hash.
+  std::vector<std::string> recipes;
+  for (auto* model : catalog.models) {
+    auto key = std::make_pair(model->plugin->slug, model->slug);
+    auto found = definitionRecords().find(key);
+    recipes.push_back(identityRecord(
+        {key.first, key.second,
+         found == definitionRecords().end() ? "fallback" : found->second}));
+  }
+  std::sort(recipes.begin(), recipes.end());
+  GenerationRecord generation;
+  generation.version = generatorVersion;
+  generation.rulesHash = generationHash(identityHash(identityRecord(recipes)));
+  generation.originalTopologyHash = generationHash(identity.wiring);
+  json_object_set_new(root, "generation", generation.toJson());
   for (size_t i = 0; i < json_array_size(cables); ++i)
     json_object_set_new(
         json_array_get(cables, i), "color",

@@ -148,17 +148,33 @@ struct ParametricKnob : app::Knob {
   int channelNumber = 0;
   bool numberedLabel = false;
   bool groupedNumber = false;
-  void setGroupedNumber(bool next) {
-    if (groupedNumber == next) return;
+  int groupOrdinal = 0;
+  int groupModuleOrdinal = 0;
+  void setGroupedNumber(bool next, int ordinal = 0, int moduleOrdinal = 0) {
+    if (groupedNumber == next && groupOrdinal == ordinal &&
+        groupModuleOrdinal == moduleOrdinal)
+      return;
     groupedNumber = next;
+    groupOrdinal = ordinal;
+    groupModuleOrdinal = moduleOrdinal;
     faceBuffer->setDirty();
+  }
+  std::string numberLabel() {
+    auto* q = getParamQuantity();
+    const int value = numberedLabel      ? channelNumber
+                      : groupOrdinal > 0 ? groupOrdinal
+                      : q                ? int(std::round(q->getValue()))
+                                         : 0;
+    return (groupModuleOrdinal > 0 ? std::to_string(groupModuleOrdinal) + "."
+                                   : "") +
+           std::to_string(value);
   }
   bool dark = false;
   unsigned numberCorner = 0;
   uint64_t numberSeed = 0;
   Vec numberPosition() const {
-    const Vec corners[] = {Vec(3.5f, 3.5f), Vec(20.5f, 3.5f), Vec(20.5f, 20.5f),
-                           Vec(3.5f, 20.5f)};
+    const Vec corners[] = {Vec(4.f, 4.f), Vec(20.f, 4.f), Vec(20.f, 20.f),
+                           Vec(4.f, 20.f)};
     return corners[numberCorner];
   }
   computerscare::type::Text numberText;
@@ -353,10 +369,42 @@ struct ParametricKnob : app::Knob {
     }
     nvgClosePath(vg);
   }
-  void drawFace(const DrawArgs& args) {
+  void drawFace(const DrawArgs& args, float angle) {
     auto* vg = args.vg;
+    // The face is already rotated. Convert panel-space depth and lighting
+    // back into its local coordinates so neither direction turns with it.
+    auto local = [angle](Vec p) {
+      return Vec(p.x * std::cos(angle) + p.y * std::sin(angle),
+                 -p.x * std::sin(angle) + p.y * std::cos(angle));
+    };
+    const Vec center(12, 11.5f);
     if (mark.kind != KnobMark::BrokenRing) {
-      shape(vg, Vec(12, 11.5f + style.bevel));
+      // Match the section frames' down-right perspective, preserving the
+      // thickness length so the rotating silhouette stays inside its bounds.
+      const Vec depth =
+          local(Vec(1, .65f) * (style.bevel / std::sqrt(1.f + .65f * .65f)));
+      // Trace the front-facing edges at the top, the depth-facing edges
+      // at the base, and join their endpoints. This makes a solid sidewall
+      // rather than two separated copies of the face.
+      auto lowerEdge = [&](size_t i) {
+        Vec edge = profile[(i + 1) % profile.size()] - profile[i];
+        return edge.x * depth.y - edge.y * depth.x < 0;
+      };
+      nvgBeginPath(vg);
+      for (size_t i = 0; i < profile.size(); ++i) {
+        bool before = lowerEdge((i + profile.size() - 1) % profile.size());
+        bool after = lowerEdge(i);
+        Vec a = center + profile[i] + (before ? depth : Vec());
+        if (!i)
+          nvgMoveTo(vg, a.x, a.y);
+        else
+          nvgLineTo(vg, a.x, a.y);
+        if (before != after) {
+          Vec b = center + profile[i] + (after ? depth : Vec());
+          nvgLineTo(vg, b.x, b.y);
+        }
+      }
+      nvgClosePath(vg);
       nvgFillColor(vg, style.color(-.27f, dark));
       nvgFill(vg);
       nvgStrokeColor(vg, dark ? nvgRGB(120, 120, 120) : nvgRGB(29, 29, 29));
@@ -364,8 +412,10 @@ struct ParametricKnob : app::Knob {
       nvgStroke(vg);
     }
     shape(vg, Vec(12, 11.5f));
+    Vec lightStart = center + local(Vec(7, 4) - center);
+    Vec lightEnd = center + local(Vec(18, 20) - center);
     nvgFillPaint(vg, nvgLinearGradient(
-                         vg, 7, 4, 18, 20,
+                         vg, lightStart.x, lightStart.y, lightEnd.x, lightEnd.y,
                          style.color(style.shape == 6 ? .04f : .09f, dark),
                          style.color(style.shape == 6 ? -.02f : -.05f, dark)));
     nvgFill(vg);
@@ -447,8 +497,8 @@ struct ParametricKnob : app::Knob {
     if (!std::isfinite(value)) value = 0;
     float angle = minAngle + (maxAngle - minAngle) * clamp(value, 0.f, 1.f);
     auto* vg = args.vg;
-    bool showNumber =
-        groupedNumber && ((snap && q && q->getRange() <= 32) || numberedLabel);
+    bool showNumber = groupedNumber && ((snap && q && q->getRange() <= 32) ||
+                                        numberedLabel || groupOrdinal > 0);
     nvgSave(vg);
     if (showNumber) {
       // Reserve a corner inside the control's existing layout cell. The
@@ -479,7 +529,7 @@ struct ParametricKnob : app::Knob {
     nvgTranslate(vg, 12, 11.5f);
     nvgRotate(vg, angle);
     nvgTranslate(vg, -12, -11.5f);
-    drawFace(args);
+    drawFace(args, angle);
     // The cached body and pointer rotate together; scale marks and numbers
     // stay upright. The normalized profile fits at every angle.
     angle = 0;
@@ -503,8 +553,7 @@ struct ParametricKnob : app::Knob {
       nvgCurrentTransform(vg, transform);
       float pixels = 24.f * std::sqrt(transform[0] * transform[0] +
                                       transform[1] * transform[1]);
-      drawKnobMark(vg, mark, pointerRadii, ink, style.color(0, dark),
-                   pixels < 32);
+      drawKnobMark(vg, mark, pointerRadii, ink, style.color(0, dark), pixels);
     } else if (snap) {
       nvgBeginPath(args.vg);
       nvgCircle(args.vg, end.x, end.y, 1.45f);
@@ -542,15 +591,14 @@ struct ParametricKnob : app::Knob {
     if (showNumber) {
       auto font = computerscare::type::font(computerscare::type::Face::Display);
       if (font) {
-        const auto& number = numberText.get(
-            std::to_string(numberedLabel ? channelNumber
-                                         : int(std::round(q->getValue()))),
-            numberSeed);
+        const auto& number = numberText.get(numberLabel(), numberSeed);
         nvgFontFaceId(args.vg, font->handle);
         nvgFontSize(args.vg, 6);
         float textWidth =
             nvgTextBounds(args.vg, 0, 0, number.c_str(), nullptr, nullptr);
-        if (textWidth > 7) nvgFontSize(args.vg, 6 * 7 / textWidth);
+        float available = groupModuleOrdinal > 0 ? 11.f : 7.f;
+        if (textWidth > available)
+          nvgFontSize(args.vg, 6 * available / textWidth);
         nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
         nvgFillColor(args.vg,
                      dark ? nvgRGB(230, 230, 230) : nvgRGB(40, 40, 40));

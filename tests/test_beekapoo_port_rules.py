@@ -104,6 +104,19 @@ class PortRulesTest(unittest.TestCase):
             if change=='button':data['modules']['Pulses']['outputs']['0']['exposeParameters']=[99]
             with self.assertRaises(ValueError):rules.validate(data)
 
+    def test_generation_preferences(self):
+        self.assertTrue(all(o['exposeWeight'] == 0 for o in self.data['modules']['Noise']['outputs'].values()))
+        self.assertGreater(self.data['modules']['ADSR']['outputs']['0']['modulationWeight'], 1)
+        for side, key in [('inputs', 'feedbackWeight'), ('outputs', 'exposeWeight'), ('outputs', 'modulationWeight')]:
+            for value in (-1, 1001, True, 1.5, '2', None):
+                data = copy.deepcopy(self.data)
+                data['modules']['VCO'][side]['0'][key] = value
+                with self.assertRaises(ValueError): rules.validate(data)
+            for value in (0, 1, 1000):
+                data = copy.deepcopy(self.data)
+                data['modules']['VCO'][side]['0'][key] = value
+                rules.validate(data)
+
     def test_bad_version_and_unknown_fields(self):
         self.data['version'] = 99
         with self.assertRaises(ValueError): rules.validate(self.data)

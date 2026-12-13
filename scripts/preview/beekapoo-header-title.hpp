@@ -38,16 +38,19 @@ void testBeekHeaderTitle(const std::string& output,float scale,Add add,Require r
     for(const auto& row:plan.lines)for(size_t i=row.start;i<row.end;++i)if(name[i]!=' '&&name[i]!='\n')++copied;
     size_t expected=0;for(char c:name)if(c!=' '&&c!='\n')++expected;
     require(copied==expected,"Header plan must retain every non-whitespace byte of the title");
-    float stretch=std::max(1.f,std::min(3.f,(owner->headerArtworkArea.size.y-2)/std::max(1.f,plan.ink.size.y)));
+    float stretch=(owner->headerArtworkArea.size.y-2)/std::max(1.f,plan.ink.size.y);
+    float origin=owner->headerArtworkArea.getBottom()-1-plan.ink.getBottom()*stretch;
+    require(std::abs(origin+plan.ink.pos.y*stretch-owner->headerArtworkArea.pos.y-1)<.01f &&
+            std::abs(origin+plan.ink.getBottom()*stretch-owner->headerArtworkArea.getBottom()+1)<.01f,
+            "Visible title outlines fill the shared artwork height");
     nvgScale(vg,1,stretch);nvgFontSize(vg,plan.fontSize);
     for(const auto& row:plan.lines) {
       float bounds[4];nvgTextBounds(vg,0,row.y,name.c_str()+row.start,name.c_str()+row.end,bounds);
       require(bounds[2]-std::min(0.f,plan.ink.pos.x)<=owner->headerArtworkArea.size.x+1,"Title must fit horizontally after stretch");
-      require((bounds[3]-plan.ink.pos.y)*stretch<=owner->headerArtworkArea.size.y+1,"Every title line must remain inside its section after stretch");
     }
     nvgRestore(vg);
   };
-  for(float width:{60.f,90.f,savedWidth,180.f}) {
+  for(float width:{60.f,90.f,savedWidth,180.f,300.f,420.f,600.f}) {
     owner->requestedWidth=width;owner->layoutControls();panel.box.size=owner->box.size;
     for(float zoom:{1.f,1.5f,scale})capture(&panel,output+string::f("/title-%.0f-%.1f.png",width,zoom),zoom,false);
   }

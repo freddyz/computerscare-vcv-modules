@@ -25,7 +25,7 @@ The two-part loop selector sets the number of loops and how new loops are filled
 
 Panel buttons affect all active loops. Mono gate/trigger cables affect all loops; polyphonic cables control matching loops, with missing channels inactive. Hold is global and uses channel 1 only.
 
-Each row has **M** (Mute), **S** (Solo), **P** (Pause), and direction controls. Multiple loops can be soloed; Mute takes priority. **Ctrl** hides these controls and gives the waveform the full display width.
+Each row has **M** (Mute), **S** (Solo), **P** (Pause), and direction controls. Multiple loops can be soloed; Mute takes priority. The controls start hidden. **Ctrl** shows or hides them; hiding them gives the waveform the full display width.
 
 Directions are **Forward**, **Reverse**, **Forward then Reverse**, and **Reverse then Forward**. Restart begins the first leg of the chosen direction. While held, it restores the position and direction captured when Hold was enabled. Changing direction modes keeps the current audio position. Ping-pong modes retain the current travel direction; Forward and Reverse use their chosen direction. The direction menu sets every loop together and shows **Mixed** when they differ. Recording and erasing follow playback direction.
 
@@ -142,7 +142,7 @@ Randomize preserves loop count, 1-shot, Ctrl, Zoom, Out mix, and custom loop poi
 
 With the pointer over Phlooper: **Space** toggles Stop, **M** toggles Mute, **H** toggles Hold, **R** toggles Record, **T** restarts, **E** erases while held, **W** sets Out mix to 0 while held (release restores it), **Z** toggles Zoom, and **C** toggles row controls.
 
-Hover tooltips show shortcuts in brackets. Hold backtick/tilde while hovering over or interacting with Phlooper to show them beside their controls.
+Hover tooltips show shortcuts in brackets. Hold **~** or **F2** while hovering over or interacting with Phlooper to show shortcut badges and the keyboard guide.
 
 ## Panel layout
 

@@ -3,6 +3,7 @@
 #include <string>
 
 #include "Blunch/BlunchKeyboardShortcuts.hpp"
+#include "components/ShortcutKeys.hpp"
 #include "Computerscare.hpp"
 
 NVGcolor nvgRGBA(unsigned char r, unsigned char g, unsigned char b,
@@ -87,6 +88,16 @@ void testRunToggleShortcutDoesNotStartAll() {
 }  // namespace
 
 int main() {
+  using computerscare::shortcuts::descriptionLetter;
+  require(descriptionLetter("R", "Randomize current view") == 0, "Highlight the matching initial");
+  require(descriptionLetter("⇧N", "Generate new Subpatch") == 9, "Prefer a matching word initial for modified keys");
+  require(descriptionLetter("X", "Next step") == 2, "Highlight an internal matching letter");
+  require(descriptionLetter("S", "Save saved steps") == 0, "Only the first matching word is selected");
+  require(descriptionLetter("E / X", "Expose controls") == 0, "Alternative keys still select just one letter");
+  require(descriptionLetter("X / Mod+W", "Wiggle current view") == 0, "Try the other alternative when needed");
+  for (const auto& key : {"Q", "Space", "F2", "Ctrl/Cmd+Enter", "A–P", "1–9, 0"})
+    require(descriptionLetter(key, "Randomize current view") == std::string::npos, "Missing letters and non-letter keys stay plain");
+
   {
     computerscare::blunch::KeyboardShortcutOptions options;
     ComputerscareTextEditorCommands commands;
@@ -103,6 +114,15 @@ int main() {
   require(!isShortcutHelpKey(GLFW_KEY_A, "a", 0), "ordinary typing does not invoke help");
   require(isShortcutHelpCharacter('`') && !isShortcutHelpCharacter('~'), "backtick is reserved while tilde remains available for rests");
   require(!isShortcutHelpCharacter('a'), "ordinary editor characters are retained");
+  require(isShortcutHelpKey(GLFW_KEY_F2, "", 0), "F2 opens shortcut help while editing");
+  require(!isShortcutHelpKey(GLFW_KEY_1, "1", 0), "Number shortcuts and typing remain available");
+  using computerscare::shortcuts::helpKey;
+  require(helpKey(GLFW_KEY_GRAVE_ACCENT,GLFW_MOD_SHIFT), "Tilde opens help outside text editing");
+  require(!helpKey(GLFW_KEY_F2,GLFW_MOD_CONTROL), "Modified F2 remains available");
+  computerscare::shortcuts::HelpKeys help;
+  help.event(GLFW_KEY_GRAVE_ACCENT,0,GLFW_PRESS);help.event(GLFW_KEY_F2,0,GLFW_PRESS);
+  help.event(GLFW_KEY_GRAVE_ACCENT,0,GLFW_RELEASE);require(help.any(),"F2 stays held after releasing tilde");
+  help.event(GLFW_KEY_F2,0,GLFW_RELEASE);require(!help.any(),"Releasing both keys hides help");
   ControlSelection selection;
   require(selection.targets()==1u,"control selection starts nonempty");
   auto key=[&](int key,int mods=0,int action=GLFW_PRESS) {

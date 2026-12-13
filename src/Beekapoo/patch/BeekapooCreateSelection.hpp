@@ -99,6 +99,7 @@ inline void createSelectedGroup() {
       children.insert(w->module->id);
   }
   auto* module = modelComputerscareBeekapoo->createModule();
+  static_cast<Module*>(module)->panelWidth.store(8 * RACK_GRID_WIDTH);
   APP->engine->addModule(module);
   app::ModuleWidget* widget = nullptr;
   try {
@@ -128,11 +129,18 @@ inline void createSelectedGroup() {
   auto* change = group->beginAction("create Beekapoo");
   group->collapse();
   controls.apply(group);
-  group->exposeSelectionDefaults();
+  if (preferences().startEmpty) {
+    group->clearExposureMappings(3);
+    group->layoutControls();
+  } else
+    group->exposeSelectionDefaults();
   group->syncInputCables(false);
   mutation.finish();
   group->step();
   group->refreshGeneratedName();
+  // The name is generated after the topology transaction finishes. Reflow
+  // the header now, before presenting or recording the completed panel.
+  group->layoutControls();
   group->saveGroup();
   rack->setModulePosNearest(group, minimum);
   rack->deselectAll();

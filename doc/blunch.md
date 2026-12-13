@@ -329,7 +329,7 @@ Sync uses Now and leaves Draft untouched. Next retains its usual Wait behavior. 
 
 **F8** opens or closes Settings.
 
-Hold **backtick** while Blunch is hovered or focused to show its shortcut popup. Release to hide it. Editing is blocked while the popup is visible. **Shift+backtick types `~`**, the rest operator.
+Hold **backtick** or **F2** while Blunch is hovered or focused to show its shortcuts. Release to hide it. Editing is blocked while the popup is visible. **Shift+backtick types `~`**, the rest operator.
 
 | Shortcut             | Action                                                                              |
 | -------------------- | ----------------------------------------------------------------------------------- |

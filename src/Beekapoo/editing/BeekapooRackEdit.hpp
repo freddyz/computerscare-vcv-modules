@@ -356,12 +356,13 @@ struct RackEditSession : widget::Widget {
                 static_cast<app::PortWidget*>(nullptr), p);
       }
   }
+  computerscare::shortcuts::HelpKeys helpKeys;
   void onHoverKey(const HoverKeyEvent& e) override {
     bool blocked = !owner || owner->keyboardBlocked();
     int mods = e.mods & RACK_MOD_MASK;
-    if (e.key == GLFW_KEY_GRAVE_ACCENT &&
-        (mods == 0 || mods == GLFW_MOD_SHIFT)) {
-      showKeyboard = !blocked && e.action != GLFW_RELEASE;
+    if (helpKeys.event(e.key, mods, e.action)) {
+      if (blocked) helpKeys.clear();
+      showKeyboard = helpKeys.any();
       if (!blocked) e.consume(this);
       return;
     }
@@ -439,15 +440,8 @@ struct RackEditSession : widget::Widget {
         if (auto* overlay = dynamic_cast<ui::MenuOverlay*>(children.back()))
           for (auto* child : overlay->children)
             if (auto* menu = dynamic_cast<ui::Menu*>(child)) {
-              if (owner->exposed(param))
-                owner->appendLabelMenu(
-                    menu, {param->module->id, 0, param->paramId}, true);
-              else {
-                menu->addChild(new ui::MenuSeparator);
-                owner->appendParameterLockItem(menu, param->module->id,
-                                               param->paramId);
-                owner->appendModuleRename(menu, param->module->id);
-              }
+              owner->appendLabelMenu(
+                  menu, {param->module->id, 0, param->paramId}, true);
               break;
             }
       });
@@ -458,7 +452,7 @@ struct RackEditSession : widget::Widget {
         bool exposed = owner->exposed(port);
         bool input = port->type == engine::Port::INPUT;
         if (modified ? (!input || !exposed || exposeMode || randomLockMode)
-                     : (!exposed && !owner->arrangeByModule))
+                     : false)
           return;
         auto open = [&] {
           auto& children = APP->scene->children;
@@ -482,13 +476,8 @@ struct RackEditSession : widget::Widget {
                     delete item;
                   }
                 }
-                if (exposed)
-                  owner->appendLabelMenu(
-                      menu, {port->module->id, input ? 1 : 2, port->portId});
-                else {
-                  menu->addChild(new ui::MenuSeparator);
-                  owner->appendModuleRename(menu, port->module->id);
-                }
+                owner->appendLabelMenu(
+                    menu, {port->module->id, input ? 1 : 2, port->portId});
                 break;
               }
         };
@@ -543,9 +532,11 @@ struct RackEditSession : widget::Widget {
     forControls([&](Rect r, app::PortWidget* port, app::ParamWidget* param) {
       if (e.isConsumed() || !r.contains(e.pos)) return;
       if (port)
-        owner->togglePort(port);
-      else
-        owner->toggleParameter(param);
+        owner->toggleMapping({port->module->id,
+                              port->type == engine::Port::INPUT ? 1 : 2,
+                              port->portId});
+      else if (param)
+        owner->toggleMapping({param->module->id, 0, param->paramId});
       e.consume(this);
     });
   }
@@ -623,39 +614,23 @@ struct RackEditSession : widget::Widget {
     logo.draw(args);
   }
   void paintKeyboard(const DrawArgs& args) {
-    auto font =
-        APP->window->loadFont(asset::system("res/fonts/DejaVuSans.ttf"));
-    if (!font) return;
-    auto* vg = args.vg;
-    nvgSave(vg);
-    nvgFontFaceId(vg, font->handle);
-    nvgFontSize(vg, 10.5f);
-    nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-    const std::pair<ActionButton*, const char*> hints[] = {
-        {done, "Esc"},
-        {exposeButton, "E / X"},
-        {randomLockButton, "L"},
-        {nearButton, "Shift+F"},
-        {farButton, "F"}};
-    for (const auto& hint : hints) {
-      const auto& r = hint.first->box;
-      float width = nvgTextBounds(vg, 0, 0, hint.second, nullptr, nullptr) + 8;
-      float x = r.getRight() - width, y = r.pos.y - 6;
-      nvgBeginPath(vg);
-      nvgMoveTo(vg, x, y + 1);
-      nvgLineTo(vg, x + width - 1, y);
-      nvgLineTo(vg, x + width, y + 12);
-      nvgLineTo(vg, x + 1, y + 13);
-      nvgClosePath(vg);
-      nvgFillColor(vg, nvgRGB(236, 223, 139));
-      nvgFill(vg);
-      nvgStrokeColor(vg, nvgRGB(24, 26, 25));
-      nvgStrokeWidth(vg, .7f);
-      nvgStroke(vg);
-      nvgFillColor(vg, nvgRGB(24, 26, 25));
-      nvgText(vg, x + width / 2, y + 6.5f, hint.second, nullptr);
-    }
-    nvgRestore(vg);
+    using namespace computerscare::shortcuts;
+    for (const auto& hint : std::vector<std::pair<ActionButton*, const char*>>{
+             {done, "Esc"},
+             {exposeButton, "E / X"},
+             {randomLockButton, "L"},
+             {nearButton, "Shift+F"},
+             {farButton, "F"}})
+      badge(args, this, hint.first, hint.second);
+    guide(args, this, "Beekapoo",
+          {{"Esc", "Done"},
+           {"E / X", "Expose controls"},
+           {"L", "Lock controls"},
+           {"P", "Show panel"},
+           {"N", "Add new modules inside"},
+           {"F", "Move far"},
+           {"Shift+F", "Move near"}},
+          true, Vec(10, toolbarHeight + 12));
   }
   void draw(const DrawArgs& args) override {
     if (owner && !finished) {
@@ -671,7 +646,7 @@ struct RackEditSession : widget::Widget {
         nvgBeginPath(args.vg);
         nvgRect(args.vg, position.x, position.y, module->box.size.x * zoom,
                 module->box.size.y * zoom);
-        nvgFillColor(args.vg, nvgRGBAf(0, 0, 0, preferences().outsideFade));
+        nvgFillColor(args.vg, nvgRGBAf(0, 0, 0, .6063257456f));
         nvgFill(args.vg);
       }
       nvgRestore(args.vg);
@@ -741,6 +716,12 @@ struct RackEditSession : widget::Widget {
     if (showKeyboard && owner && !owner->keyboardBlocked()) paintKeyboard(args);
   }
 };
+bool Beekapoo::mappingHoverEnabled(bool allowExpose) {
+  auto* session = dynamic_cast<RackEditSession*>(editSession.get());
+  return expanded && session && !session->finished &&
+         (!session->exposeMode || allowExpose) && !session->randomLockMode &&
+         !frontLockMode;
+}
 void RackEditHighlight::draw(const DrawArgs& args) {
   if (!session || session->finished || !session->owner || !sourceModule ||
       !sourceModule->module)
@@ -781,11 +762,25 @@ void RackEditHighlight::draw(const DrawArgs& args) {
                         dynamic_cast<app::ParamWidget*>(control) &&
                         group->randomLocks.count({module->module->id, index});
     bool mapped = session->exposeMode && (selected || locked);
+    LabelKey key{module->module->id, 0, index};
+    if (auto* port = dynamic_cast<app::PortWidget*>(control))
+      key = {module->module->id, port->type == engine::Port::INPUT ? 1 : 2,
+             port->portId};
+    bool linked = selected && group->mappingHoverEnabled() &&
+                  group->mappingHovered(key, true);
     hovering &= session->exposeMode || session->randomLockMode;
+    hovering |= linked;
     if (!hovering && !mapped && !randomLocked) return;
-    if (!session->exposeMode && !randomLocked &&
+    if (!session->exposeMode && !randomLocked && !linked &&
         !dynamic_cast<app::ParamWidget*>(control))
       return;
+    if (session->exposeMode && hovering && !selected && !locked) {
+      float radius =
+          std::min(10.f, std::max(6.f, std::min(r.size.x, r.size.y) * .3f));
+      drawing::drawMembershipBadge(args.vg, Vec(r.getRight() - 2, r.pos.y + 2),
+                                   radius, false, group->canToggleMapping(key));
+      return;
+    }
     // Keep the original control visible beneath a full-size mapping overlay.
     nvgBeginPath(args.vg);
     nvgMoveTo(args.vg, corners[0].x, corners[0].y);
@@ -793,7 +788,7 @@ void RackEditHighlight::draw(const DrawArgs& args) {
     nvgClosePath(args.vg);
     NVGcolor color = hovering       ? nvgRGBA(247, 214, 65, 65)
                      : randomLocked ? nvgRGBA(165, 177, 170, 90)
-                                    : nvgRGBA(31, 204, 156, 60);
+                                    : nvgRGBA(247, 214, 65, 60);
     nvgFillColor(args.vg, color);
     nvgFill(args.vg);
     color.a = .95f;
@@ -802,6 +797,13 @@ void RackEditHighlight::draw(const DrawArgs& args) {
     nvgStroke(args.vg);
     if (randomLocked)
       drawRandomLock(args.vg, Vec(r.getRight() - 1, r.pos.y + 1), 10);
+    if (session->exposeMode && hovering) {
+      float radius =
+          std::min(10.f, std::max(6.f, std::min(r.size.x, r.size.y) * .3f));
+      drawing::drawMembershipBadge(args.vg, Vec(r.getRight() - 2, r.pos.y + 2),
+                                   radius, selected,
+                                   group->canToggleMapping(key));
+    }
   };
   for (auto* p : module->getParams())
     if (p->module && p->paramId >= 0)

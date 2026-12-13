@@ -33,7 +33,7 @@ struct ComputerscareRolyPouter : ComputerscarePolyModule {
     }
     configSwitch(POLY_CHANNELS, 0.f, 16.f, 16.f, "Poly Channels",
                  polyChannelLabels(true));
-    configParam(RANDOMIZE_ONE_TO_ONE, 0.f, 1.f, 0.f);
+    configParam(RANDOMIZE_ONE_TO_ONE, 0.f, 1.f, 0.f, "Randomize one-to-one");
 
     getParamQuantity(POLY_CHANNELS)->randomizeEnabled = false;
     getParamQuantity(POLY_CHANNELS)->resetEnabled = false;

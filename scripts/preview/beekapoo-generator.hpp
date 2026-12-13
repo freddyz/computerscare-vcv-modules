@@ -65,6 +65,7 @@ inline void renderGeneratedBeekRow(beekapoo::Beekapoo* owner,const std::string& 
   for(const auto& p:portPositions)p.first->box.pos=p.second;
 }
 
+#include "beekapoo-control-exposure.hpp"
 #include "beekapoo-definition-examples.hpp"
 #include "beekapoo-feedback.hpp"
 #include "beekapoo-placement.hpp"
@@ -77,6 +78,7 @@ inline void renderGeneratedBeekRow(beekapoo::Beekapoo* owner,const std::string& 
 #include "beekapoo-edit-lifecycle.hpp"
 #include "beekapoo-polyphony.hpp"
 #include "beekapoo-regenerate.hpp"
+#include "beekapoo-provenance.hpp"
 #include "beekapoo-exposure-state.hpp"
 #include "beekapoo-saved-exposure.hpp"
 #include "beekapoo-copy-cables.hpp"
@@ -114,6 +116,33 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
       }
       APP->scene->rack->clear();APP->history->clear();plugin::plugins.erase(std::find(plugin::plugins.begin(),plugin::plugins.end(),plugin));delete plugin;dlclose(library);}
   } cleanup{fundamental,library};
+  if(std::getenv("BEEKAPOO_CONTROL_EXPOSURE")){testBeekControlExposure(output,scale,add,require);return;}
+  if(const char* file=std::getenv("BEEKAPOO_PANEL_PATCH")) {
+    auto* metadata=json_load_file(asset::plugin(pluginInstance,"plugin.json").c_str(),0,nullptr);
+    require(metadata,"Read installed module names for the actual patch render");
+    for(auto* model:{modelComputerscareHorseADoodleDoo,modelComputerscareOhPeas})
+      if(!plugin::getModel("computerscare",model->slug))pluginInstance->addModel(model);
+    auto* modelEntries=json_object_get(metadata,"modules");
+    for(size_t i=0;i<json_array_size(modelEntries);++i) {
+      auto* entry=json_array_get(modelEntries,i);
+      const char* slug=json_string_value(json_object_get(entry,"slug"));
+      const char* name=json_string_value(json_object_get(entry,"name"));
+      if(slug&&name)if(auto* model=plugin::getModel("computerscare",slug))model->name=name;
+    }
+    json_decref(metadata);
+    auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec()));
+    require(owner->loadBeek(file),"Actual panel patch must load");
+    auto count=owner->parameters.size(),ports=owner->ports.size();
+    for(float width:{45.f,150.f,225.f,360.f}) {
+      owner->requestedWidth=width;owner->layoutControls();owner->step();
+      require(owner->parameters.size()==count&&owner->ports.size()==ports,"Rendering sizes must retain every exposure");
+      std::printf("Actual panel width: %.0f requested -> %.0f actual (%.0f HP)\n",width,owner->box.size.x,owner->box.size.x/15);
+      auto* parent=owner->parent;auto pos=owner->box.pos;parent->removeChild(owner);owner->box.pos=Vec();
+      capture(owner,output+"/megahorse-"+std::to_string(int(width))+".png",scale,false);
+      owner->box.pos=pos;parent->addChild(owner);
+    }
+    return;
+  }
   if(const char* file=std::getenv("BEEKAPOO_REPRO_IMPORT")){
     auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec(300,0)));
     if (const char* preceding = std::getenv("BEEKAPOO_REPRO_PREVIOUS")) {
@@ -171,6 +200,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   if(std::getenv("BEEKAPOO_COPY_CABLES")){testBeekCopyCables(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_SECTION_CONTROLS")){testBeekSectionControls(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_REGENERATE")){testBeekRegenerate(add,require);return;}
+  if(std::getenv("BEEKAPOO_PROVENANCE")){testBeekGenerationRecord(output,add,require);return;}
   if(std::getenv("BEEKAPOO_POLYPHONY")){renderBeekPolyphony(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_EDIT_LIFECYCLE")){testBeekEditLifecycle(add,require);return;}
   if(std::getenv("BEEKAPOO_CHOMP")){renderBeekChomp(output,scale,add,require);return;}
@@ -190,6 +220,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   testBeekExposureState(output,scale,add,require);
   renderBeekLabels(output,scale,add,require);
   testBeekRegenerate(add,require);
+  testBeekGenerationRecord(output,add,require);
   testBeekEditLifecycle(add,require);
   testBeekPlacement(output,scale,add,require);
   if(std::getenv("BEEKAPOO_RECOVER_PATCH")) return;
