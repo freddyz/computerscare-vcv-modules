@@ -4,6 +4,8 @@
 
 Turn a section of a patch into a module. Modulize a working patch by selecting its modules and choosing **Create Beekapoo** from the right-click context menu. Cables going into or out of the selection are exposed on the Beekapoo front panel.
 
+To hide the command, uncheck **Plugin settings → Show "Create Beekapoo" in Rack menus**.
+
 The original modules are still there, running their DSP exactly as before, with all the same internal and external cable connections. Beekapoo merely hides them from view. There is no additional latency introduced by Modulizing a section of a patch.
 
 Choose **Eject Subpatch** in the three-dot or right-click menu to return all Subpatch modules to the main rack and remove the Beekapoo.

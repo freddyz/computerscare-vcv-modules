@@ -5174,6 +5174,8 @@ struct Beekapoo : app::ModuleWidget {
               prefs.save();
             }));
       };
+      addPreference("Show \"Create Beekapoo\" in Rack menus",
+                    &Preferences::showCreateBeekapoo);
       addPreference("Start new Beekapoos empty", &Preferences::startEmpty);
       addPreference("Disable keyboard shortcuts",
                     &Preferences::disablePanelShortcuts);
