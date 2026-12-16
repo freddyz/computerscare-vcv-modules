@@ -81,13 +81,25 @@ struct WatcherButton : ui::Button {
         nvgRect(vg, -2, -5, 4, 4);
         nvgRect(vg, -3, 1, 6, 4);
         nvgStroke(vg);
-      } else if (icon == 4) {
-        nvgMoveTo(vg, -5, 0);
-        nvgLineTo(vg, 5, 0);
+      } else if (icon == 4 || icon == 5) {
+        // The toolbar is anchored on the right, so it expands left.
+        const float direction = icon == 5 ? -1.f : 1.f;
+        for (float x : {-2.5f, 2.5f}) {
+          nvgMoveTo(vg, x - direction * 2.f, -4.5f);
+          nvgLineTo(vg, x + direction * 2.f, 0);
+          nvgLineTo(vg, x - direction * 2.f, 4.5f);
+        }
         nvgStroke(vg);
-      } else {
-        nvgRect(vg, -5, -5, 10, 10);
+      } else if (icon == 6) {
+        // Clockwise rebuild arrow.
+        nvgArc(vg, 0, 0, 5, 0, 5.65f, NVG_CW);
         nvgStroke(vg);
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, 5, -6);
+        nvgLineTo(vg, 5, -1);
+        nvgLineTo(vg, 0, -2);
+        nvgClosePath(vg);
+        nvgFill(vg);
       }
     }
     nvgRestore(args.vg);
@@ -294,7 +306,6 @@ struct WatcherToolbar : widget::OpaqueWidget {
     addChild(pause);
     rebuild = new WatcherButton;
     rebuild->text = "Rebuild";
-    rebuild->box = Rect(Vec(285, 4), Vec(78, 20));
     rebuild->action = [this]() { command("rebuild"); };
     addChild(rebuild);
     saveNext = new WatcherButton;
@@ -331,15 +342,18 @@ struct WatcherToolbar : widget::OpaqueWidget {
     layout();
   }
   void layout() {
-    box.size = Vec(minimal ? 94 : 663, 28);
+    box.size = Vec(minimal ? 118 : 663, 28);
     pause->box = Rect(Vec(minimal ? 22 : 205, 4), Vec(minimal ? 20 : 75, 20));
+    rebuild->box = Rect(Vec(minimal ? 46 : 285, 4), Vec(minimal ? 20 : 78, 20));
+    rebuild->icon = minimal ? 6 : 0;
+    rebuild->clearTip();
     saveNext->box =
-        Rect(Vec(minimal ? 46 : 368, 4), Vec(minimal ? 20 : 95, 20));
-    sizeToggle->box = Rect(Vec(minimal ? 70 : 635, 4), Vec(20, 20));
+        Rect(Vec(minimal ? 70 : 368, 4), Vec(minimal ? 20 : 95, 20));
+    sizeToggle->box = Rect(Vec(minimal ? 94 : 635, 4), Vec(20, 20));
     sizeToggle->icon = minimal ? 5 : 4;
     sizeToggle->text = minimal ? "Expand toolbar" : "Minimize toolbar";
     sizeToggle->clearTip();
-    for (auto* b : {rebuild, saveBranch, options}) {
+    for (auto* b : {saveBranch, options}) {
       b->visible = !minimal;
       b->clearTip();
     }
