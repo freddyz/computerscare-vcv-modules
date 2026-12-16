@@ -903,6 +903,42 @@ int main(int argc, char** argv) {
       installDevWatcherToolbar();installDevWatcherToolbar();
       glfwPollEvents();
       if(toolbarCount()!=1)throw std::runtime_error("Deferred and panel retries must not create duplicate toolbars");
+      // Exercise the real compact button against the isolated watcher only.
+      auto findButton = [&](const std::string& name) -> ui::Button* {
+        for (auto* child : context.scene->children)
+          for (auto* control : child->children)
+            if (auto* button = dynamic_cast<ui::Button*>(control))
+              if (button->text == name) return button;
+        return nullptr;
+      };
+      auto* rebuild = findButton("Rebuild");
+      if (!rebuild) throw std::runtime_error("Missing Rebuild button");
+      auto* toolbar = rebuild->parent;
+      auto* minimize = findButton("Minimize toolbar");
+      if (minimize) minimize->onAction(event::Action{});
+      if (!rebuild->visible || !findButton("Expand toolbar"))
+        throw std::runtime_error("Minimized toolbar must retain Rebuild");
+      const auto control = asset::user("isolated-watcher");
+      std::ofstream(control + ".status") << "running " << std::time(nullptr);
+      std::ofstream(control + ".command").close();
+      toolbar->step();
+      rebuild->onAction(event::Action{});
+      std::string command;
+      std::ifstream(control + ".command") >> command;
+      if (command != "rebuild") throw std::runtime_error("Compact Rebuild failed");
+      context.scene->removeChild(toolbar);
+      toolbar->box.pos = Vec();
+      capture(toolbar, std::string(argv[3]) + "/toolbar-minimal.png", scale, false);
+      context.scene->addChild(toolbar);
+      auto* expand = findButton("Expand toolbar");
+      expand->onAction(event::Action{});
+      if (!findButton("Minimize toolbar"))
+        throw std::runtime_error("Toolbar failed to expand");
+      context.scene->removeChild(toolbar);
+      toolbar->box.pos = Vec();
+      capture(toolbar, std::string(argv[3]) + "/toolbar-expanded.png", scale, false);
+      context.scene->addChild(toolbar);
+      if (!minimize) expand->onAction(event::Action{});
       std::puts("Watcher toolbar attaches without module panels after deferred UI startup, exactly once");
     }
     plugin::Plugin plugin;

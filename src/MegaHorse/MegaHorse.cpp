@@ -256,7 +256,7 @@ struct QuantButton : app::Switch {
     face.configure(box.size.x, box.size.y, 3.f, 2.f, 1.2f, 71);
     face.faceColor = nvgRGB(36, 201, 166);
     face.centerLabel = true;
-    face.textSize = 14.f;
+    face.textSize = 19.f;
   }
   void draw(const DrawArgs& args) override {
     auto* q = getParamQuantity();
