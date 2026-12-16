@@ -195,7 +195,7 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
     if(n%2) {
       for(auto* b:{owner->actionButtons[0],owner->actionButtons[3],owner->regenerateButton,owner->growButton}) {
         require(b->faceColor.r<.3f && b->borderColor.r<=.571f,"Dark actions must use subdued dark faces and borders");
-        require(b->textInks[phlooper::WarpedDropdown::UP]>.8f,"Dark action icons must remain clearly visible");
+        require(b->textInks[computerscare::WarpedButton::UP]>.8f,"Dark action icons must remain clearly visible");
       }
       require(owner->actionButtons[3]->faceColor.r<owner->actionButtons[0]->faceColor.r,"All actions retain their darker face in dark mode");
     }

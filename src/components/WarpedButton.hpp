@@ -4,13 +4,14 @@
 #include "../Computerscare.hpp"
 #include "../ComputerscareContrast.hpp"
 
-namespace phlooper {
+namespace computerscare {
 // A raised face and a recessed face share the same warped panel footprint.
 // Text follows the face geometry, rather than a separately tuned state offset.
-struct WarpedDropdown : widget::OpaqueWidget {
+struct WarpedButton : widget::OpaqueWidget {
   float textSize = 13.f;
   float textInset = 2.f;
   bool showLabel = true;
+  bool centerLabel = false;
   float upDepth = 4.f;
   float downDepth = 3.f;
   float screwup = .8f;
@@ -149,6 +150,8 @@ struct WarpedDropdown : widget::OpaqueWidget {
           Vec(area.pos.x + pixel - bounds[0],
               area.pos.y + area.size.y * .5f - (bounds[1] + bounds[3]) * .5f),
           size};
+      if (centerLabel)
+        fitted.origin.x = area.getCenter().x - (bounds[0] + bounds[2]) * .5f;
       // Measure at the actual origin too: translating across a pixel boundary
       // can add a pixel to the glyph bounds even without changing font size.
       nvgTextBounds(vg, fitted.origin.x, fitted.origin.y, text.c_str(), nullptr,
@@ -242,4 +245,4 @@ struct WarpedDropdown : widget::OpaqueWidget {
     nvgRestore(args.vg);
   }
 };
-}  // namespace phlooper
+}  // namespace computerscare

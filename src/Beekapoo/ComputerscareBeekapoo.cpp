@@ -49,8 +49,8 @@
 #include "DevWatcherToolbar.hpp"
 #include "ModuleHistory.hpp"
 #include "Phlooper/Block.hpp"
-#include "Phlooper/Dropdown.hpp"
 #include "components/ShortcutOverlay.hpp"
+#include "components/WarpedButton.hpp"
 
 // Engine modules and cables stay in Rack; only their UI layout is grouped.
 namespace beekapoo {
@@ -831,7 +831,7 @@ struct TopologyHistory : history::ComplexAction {
     resetName();
   }
 };
-struct LetteredFace : phlooper::WarpedDropdown {
+struct LetteredFace : computerscare::WarpedButton {
   computerscare::type::Text captionText;
   std::shared_ptr<window::Font> labelFont() override {
     return computerscare::type::font();
@@ -883,7 +883,7 @@ struct ActionButton : LetteredFace {
     if (!isEnabled()) nvgGlobalAlpha(args.vg, .38f);
     showLabel = icon < 0 || iconAndText;
     if (iconAndText) textInset = iconTextInset;
-    phlooper::WarpedDropdown::draw(args);
+    computerscare::WarpedButton::draw(args);
     if (icon < 0) return;
     drawing::drawActionIcon(
         args.vg, icon, box.size, isPressed(), iconAndText, shapeSeed,

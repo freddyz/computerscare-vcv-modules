@@ -6,6 +6,8 @@ using namespace rack;
 
 // Forward-declare the Plugin, defined in Template.cpp
 extern Plugin* pluginInstance;
+// Register models without installing Rack UI hooks in the preview runner.
+void registerComputerscareModels(Plugin* p);
 // UI-thread installation; also called by browser previews before any instance
 // exists.
 void installBeekapooRackHooks();
@@ -36,6 +38,7 @@ extern Model* modelComputerscareMolyPatrix;
 extern Model* modelComputerscareMelyPorge;
 extern Model* modelComputerscareSlolyPit;
 extern Model* modelComputerscareBlunch;
+extern Model* modelComputerscareMegaHorse;
 
 extern Model* modelComputerscareHorseADoodleDoo;
 extern Model* modelComputerscareDrolyPaw;

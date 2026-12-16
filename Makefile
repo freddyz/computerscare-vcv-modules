@@ -15,6 +15,7 @@ SOURCES += $(filter-out src/test.cpp, $(wildcard src/*.cpp))
 SOURCES += $(wildcard src/Beekapoo/*.cpp src/Beekapoo/*/*.cpp)
 SOURCES += $(wildcard src/Portaloof/*.cpp)
 SOURCES += $(wildcard src/Blunch/*.cpp)
+SOURCES += $(wildcard src/MegaHorse/*.cpp)
 SOURCES += $(wildcard src/BlunchLanguage/*.cpp)
 
 # Add files to the ZIP package when running `make dist`

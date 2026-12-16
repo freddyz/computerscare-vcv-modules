@@ -22,8 +22,8 @@
 #include "../ComputerscareTextEditorTheme.hpp"
 #include "../ModifierMouseControl.hpp"
 #include "../Phlooper/Block.hpp"
-#include "../Phlooper/Dropdown.hpp"
 #include "../components/VisualPanelMode.hpp"
+#include "../components/WarpedButton.hpp"
 #include "BlunchEditorViews.hpp"
 #include "BlunchKeyboardShortcuts.hpp"
 #include "BlunchProgramCompiler.hpp"
@@ -4215,7 +4215,7 @@ struct BlunchChannelChoiceItem : MenuItem {
     }
   }
 };
-struct BlunchChannelLabel : phlooper::WarpedDropdown {
+struct BlunchChannelLabel : computerscare::WarpedButton {
   ComputerscareBlunch* module = nullptr;
   WeakPtr<ui::MenuOverlay> activeMenu;
   std::array<std::unique_ptr<widget::SvgWidget>, 17> captions;
@@ -4293,7 +4293,7 @@ struct BlunchChannelLabel : phlooper::WarpedDropdown {
     configure(54.f, 25.f, 2.5f, 1.5f, .7f, 105);
     faceColor = nvgRGB(215, 215, 215);
     textSize = 10;
-    phlooper::WarpedDropdown::draw(args);
+    computerscare::WarpedButton::draw(args);
     int channel = module && module->showingChannelsView() ? 0
                   : module ? module->focusedChannel + 1
                            : 1;
@@ -4357,7 +4357,7 @@ static void appendBlunchSyncMenu(Menu* menu, ComputerscareBlunch* blunch) {
                                         blunchSettings(blunch)[1].children);
 }
 
-struct BlunchSyncDropdown : phlooper::WarpedDropdown {
+struct BlunchSyncDropdown : computerscare::WarpedButton {
   ComputerscareBlunch* blunch = nullptr;
   WeakPtr<ui::MenuOverlay> activeMenu;
   std::string label() override { return "Sync"; }
@@ -4379,7 +4379,7 @@ struct BlunchSyncDropdown : phlooper::WarpedDropdown {
   }
 };
 
-struct BlunchEditSettingsToggle : phlooper::WarpedDropdown {
+struct BlunchEditSettingsToggle : computerscare::WarpedButton {
   ComputerscareBlunch* blunch = nullptr;
   std::function<void()> changed;
   std::function<bool()> settingsOpen;
@@ -4395,7 +4395,7 @@ struct BlunchEditSettingsToggle : phlooper::WarpedDropdown {
   void draw(const DrawArgs& args) override {
     configure(20.f, 11.f, 1.5f, 1.f, .7f, 106);
     faceColor = nvgRGB(205, 205, 205);
-    phlooper::WarpedDropdown::draw(args);
+    computerscare::WarpedButton::draw(args);
     auto& caption = captions[isPressed() ? 1 : 0];
     nvgSave(args.vg);
     nvgTranslate(args.vg, (box.size.x - caption.box.size.x * .6f) * .5f - .5f,
@@ -4414,7 +4414,7 @@ struct BlunchEditSettingsToggle : phlooper::WarpedDropdown {
   }
 };
 
-struct BlunchChannelTransport : phlooper::WarpedDropdown {
+struct BlunchChannelTransport : computerscare::WarpedButton {
   ComputerscareBlunch* blunch = nullptr;
   bool stop = false, cancel = false, pressed = false;
   std::function<void()> preparePlay;
@@ -4457,7 +4457,7 @@ struct BlunchChannelTransport : phlooper::WarpedDropdown {
                             blunch->channelPlaying(ch) ? "playing" : "stopped");
   }
   void onEnter(const EnterEvent& e) override {
-    phlooper::WarpedDropdown::onEnter(e);
+    computerscare::WarpedButton::onEnter(e);
     if (!blunch || !settings::tooltips || hoverTooltip.get()) return;
     auto* tooltip = new ui::Tooltip;
     tooltip->text = tooltipText();
@@ -4466,7 +4466,7 @@ struct BlunchChannelTransport : phlooper::WarpedDropdown {
   }
   void step() override {
     BlunchStateLock stateGuard(blunch);
-    phlooper::WarpedDropdown::step();
+    computerscare::WarpedButton::step();
     if (auto* tooltip = hoverTooltip.get()) tooltip->text = tooltipText();
   }
   int channel() const {
@@ -4495,7 +4495,7 @@ struct BlunchChannelTransport : phlooper::WarpedDropdown {
     if (!stop && !cancel && pending())
       faceColor = nvgLerpRGBA(COLOR_COMPUTERSCARE_GREEN, nvgRGB(255, 238, 154),
                               blunchPendingPulse());
-    phlooper::WarpedDropdown::draw(args);
+    computerscare::WarpedButton::draw(args);
     if (cancel) return;
     float shift = isPressed() ? upDepth + downDepth : 0.f;
     nvgSave(args.vg);
@@ -4526,11 +4526,11 @@ struct BlunchChannelTransport : phlooper::WarpedDropdown {
   void onLeave(const LeaveEvent& e) override {
     pressed = false;
     destroyTooltip();
-    phlooper::WarpedDropdown::onLeave(e);
+    computerscare::WarpedButton::onLeave(e);
   }
 };
 
-struct BlunchSquareFace : phlooper::WarpedDropdown {
+struct BlunchSquareFace : computerscare::WarpedButton {
   std::string caption;
   bool down = false;
   std::string label() override { return caption; }

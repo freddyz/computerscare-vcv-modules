@@ -9,7 +9,6 @@
 #include "ComputerscareMeter.hpp"
 #include "Phlooper/Block.hpp"
 #include "Phlooper/BrowserPreview.hpp"
-#include "Phlooper/Dropdown.hpp"
 #include "Phlooper/Engine.hpp"
 #include "Phlooper/Expansion.hpp"
 #include "Phlooper/RecordClock.hpp"
@@ -19,6 +18,7 @@
 #include "Phlooper/Zoom.hpp"
 #include "components/ShortcutOverlay.hpp"
 #include "components/VisualPanelMode.hpp"
+#include "components/WarpedButton.hpp"
 
 struct PhlooperRecordMixQuantity : ParamQuantity {
   std::string getDisplayValueString() override;
@@ -1243,7 +1243,7 @@ std::string PhlooperOffsetQuantity::getUnit() {
 }
 
 struct PhlooperButton : app::Switch {
-  struct Face : phlooper::WarpedDropdown {
+  struct Face : computerscare::WarpedButton {
     std::string caption;
     bool pressed = false;
     std::string label() override { return caption; }
@@ -1404,9 +1404,9 @@ struct PhlooperDescribedChoiceItem : MenuItem {
   }
 };
 
-struct PhlooperChoice : phlooper::WarpedDropdown {
+struct PhlooperChoice : computerscare::WarpedButton {
   void draw(const DrawArgs& args) override {
-    phlooper::WarpedDropdown::draw(args);
+    computerscare::WarpedButton::draw(args);
     bool pressed = isPressed();
     if (param == ComputerscarePhlooper::EXPANSION) {
       int mode = module ? int(module->params[param].getValue()) : 1;
@@ -1466,14 +1466,14 @@ struct PhlooperChoice : phlooper::WarpedDropdown {
       hoverTooltip = new ui::Tooltip;
       APP->scene->addChild(hoverTooltip);
     }
-    phlooper::WarpedDropdown::onEnter(e);
+    computerscare::WarpedButton::onEnter(e);
   }
   void onLeave(const event::Leave& e) override {
     destroyHoverTooltip();
-    phlooper::WarpedDropdown::onLeave(e);
+    computerscare::WarpedButton::onLeave(e);
   }
   void step() override {
-    phlooper::WarpedDropdown::step();
+    computerscare::WarpedButton::step();
     if (!module || !settings::tooltips || isPressed()) destroyHoverTooltip();
     if (hoverTooltip) {
       auto* quantity = module->getParamQuantity(param);

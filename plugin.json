@@ -139,6 +139,12 @@
       "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/moly-patrix.md"
     },
     {
+      "slug": "computerscare-mega-horse",
+      "name": "Mega Horse",
+      "description": "Five layers of stepped CV with a motif gate and clock divider/multiplier",
+      "tags": ["Sequencer", "Clock", "Polyphonic"]
+    },
+    {
       "slug": "computerscare-horse-a-doodle-doo",
       "name": "Horse A Doodle Doo",
       "description": "Melody, rhythm generator.  Generate complex repeatable sequences with the turn of a single knob.  Fully Polyphonic.",

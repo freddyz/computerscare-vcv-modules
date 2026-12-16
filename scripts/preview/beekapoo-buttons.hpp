@@ -116,13 +116,13 @@ inline void renderBeekButtonSamples(const std::string& output,float scale) {
       if(face->isPressed() != (button->multipleOptions()?false:q->getValue()>q->getMinValue()))
         throw std::runtime_error("Only binary and momentary faces follow parameter state; multi-option faces stay raised");
       float gray=faces[i/6];face->faceColor=nvgRGBf(gray,gray,gray);face->updateContrast(background);
-      for(int shade=0;shade<phlooper::WarpedDropdown::SHADE_COUNT;++shade) {
-        auto fill=face->shadeColor(phlooper::WarpedDropdown::Shade(shade));
+      for(int shade=0;shade<computerscare::WarpedButton::SHADE_COUNT;++shade) {
+        auto fill=face->shadeColor(computerscare::WarpedButton::Shade(shade));
         float surface=computerscare::contrast::luminance(fill.r,fill.g,fill.b);
         if(computerscare::contrast::ratio(computerscare::contrast::linear(face->textInks[shade]),surface)<4.5f)
           throw std::runtime_error("Button text must contrast in raised and recessed states");
       }
-      if(face->borderColor.r>phlooper::WarpedDropdown::brightestBorder+.0001f)
+      if(face->borderColor.r>computerscare::WarpedButton::brightestBorder+.0001f)
         throw std::runtime_error("Button outline exceeds the soft-gray ceiling");
       if(i/6>=2&&face->borderColor.r>.001f)
         throw std::runtime_error("Medium and light button faces should retain dark outlines on these backgrounds");

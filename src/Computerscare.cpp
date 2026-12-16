@@ -8,7 +8,10 @@ void init(Plugin* p) {
   pluginInstance = p;
   installDevWatcherToolbar();
   installBeekapooRackHooks();
+  registerComputerscareModels(p);
+}
 
+void registerComputerscareModels(Plugin* p) {
   p->addModel(modelComputerscareBeekapoo);
   p->addModel(modelComputerscarePhlooper);
   p->addModel(modelComputerscareDebug);
@@ -34,6 +37,7 @@ void init(Plugin* p) {
   p->addModel(modelComputerscareMelyPorge);
   p->addModel(modelComputerscareSlolyPit);
   p->addModel(modelComputerscareBlunch);
+  p->addModel(modelComputerscareMegaHorse);
   p->addModel(modelComputerscareHorseADoodleDoo);
 
   p->addModel(modelComputerscareTolyPoolsV2);

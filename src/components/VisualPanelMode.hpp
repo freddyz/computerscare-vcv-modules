@@ -4,7 +4,7 @@
 #include <vector>
 
 #include "../Computerscare.hpp"
-#include "../Phlooper/Dropdown.hpp"
+#include "WarpedButton.hpp"
 namespace computerscare {
 // Move the actual jacks, retaining their identities, cables and original
 // parents.
@@ -83,7 +83,7 @@ struct VisualPanelBackdrop : rack::widget::TransparentWidget {
     nvgFill(args.vg);
   }
 };
-struct ReturnToNormalButton : phlooper::WarpedDropdown {
+struct ReturnToNormalButton : computerscare::WarpedButton {
   std::function<void()> action;
   ReturnToNormalButton() {
     configure(51, 17, 3, 2, .7f, 197);

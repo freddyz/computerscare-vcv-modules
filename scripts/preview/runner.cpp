@@ -837,14 +837,16 @@ void renderBlunchControls(plugin::Plugin& plugin, const std::string& output,
       "Blunch editor UI, transport, mouse, and layout checks passed.");
 }
 
+#include "browser.hpp"
+
 }  // namespace
 
 int main(int argc, char** argv) {
   std::setvbuf(stdout, nullptr, _IONBF, 0);
   if (argc < 5 || argc > 7) {
     std::fprintf(stderr,
-                 "Usage: phlooper-preview REPO RACK_ASSETS OUTPUT_DIR SCALE "
-                 "[browser|scenarios] [phlooper|blunch]\n");
+                 "Usage: module-preview REPO RACK_ASSETS OUTPUT_DIR SCALE "
+                 "[browser|scenarios] [MODULE]\n");
     return 2;
   }
   try {
@@ -937,6 +939,18 @@ int main(int argc, char** argv) {
               "Jack artwork did not load at its original size");
       std::puts("All six jack variants load at their expected sizes");
     }
+    const std::string moduleName = argc == 7 ? argv[6] : "phlooper";
+    if (argc >= 6 && std::string(argv[5]) == "browser") {
+      renderBrowserPreview(plugin, moduleName, argv[3], scale);
+      return 0;
+    }
+    if (moduleName == "blunch") {
+      renderBlunchControls(plugin, argv[3], scale);
+      return 0;
+    }
+    if (moduleName != "phlooper")
+      throw std::runtime_error("No control scenarios for " + moduleName);
+
     modelPhlooperPreview->plugin = &plugin;
     {
       auto fresh=std::unique_ptr<ComputerscarePhlooper>(static_cast<ComputerscarePhlooper*>(modelPhlooperPreview->createModule()));
@@ -1014,32 +1028,6 @@ int main(int argc, char** argv) {
     }
 
 
-    if (argc >= 6 && std::string(argv[5]) == "browser") {
-      plugin::Model* browserModel = modelPhlooperPreview;
-      if (argc == 7 && std::string(argv[6]) == "blunch")
-        browserModel = modelBlunchPreview;
-      if (argc == 7 && std::string(argv[6]) == "mely-porge")
-        browserModel = modelComputerscareMelyPorge;
-      if (argc == 7 && std::string(argv[6]) == "voly-pector")
-        browserModel = modelComputerscareVolyPector;
-      if (argc == 7 && std::string(argv[6]) == "laundry-soup")
-        browserModel = modelComputerscareLaundrySoup;
-      browserModel->plugin = &plugin;
-      if(browserModel==modelComputerscareVolyPector && std::getenv("VOLY_PREVIEW_CHECKS"))checkVolyKeyboard(browserModel,[&](app::ModuleWidget* widget){
-        auto* owner=static_cast<ComputerscareVolyPectorWidget*>(widget);
-        captureShortcuts(owner,std::string(argv[3])+"/01-shortcuts.png",scale,[&](const widget::Widget::DrawArgs& args){owner->drawShortcuts(args,true);});
-      });
-      if(browserModel==modelComputerscareVolyPector && std::getenv("VOLY_PREVIEW_CHECKS"))checkVolyMulti(browserModel,argv[3],scale);
-      auto browserWidget = std::unique_ptr<app::ModuleWidget>(
-          browserModel->createModuleWidget(nullptr));
-      capture(browserWidget.get(), std::string(argv[3]) + "/00-browser.png",
-              scale);
-      return 0;
-    }
-    if (argc == 7 && std::string(argv[6]) == "blunch") {
-      renderBlunchControls(plugin, argv[3], scale);
-      return 0;
-    }
     // Keep the module alive until its widget and cached graphics are destroyed.
     auto* module = static_cast<ComputerscarePhlooper*>(
         modelPhlooperPreview->createModule());
