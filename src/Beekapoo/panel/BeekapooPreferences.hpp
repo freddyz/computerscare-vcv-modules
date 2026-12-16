@@ -8,6 +8,7 @@ struct Preferences {
   int defaultTheme = 0, savedDefaultTheme = 0;
   bool startEmpty = false, savedStartEmpty = false;
   bool disablePanelShortcuts = false, savedDisablePanelShortcuts = false;
+  bool showCreateBeekapoo = true, savedShowCreateBeekapoo = true;
   std::string path;
 
   explicit Preferences(std::string path) : path(std::move(path)) {
@@ -21,16 +22,20 @@ struct Preferences {
         json_is_true(json_object_get(root, "startEmpty"));
     savedDisablePanelShortcuts = disablePanelShortcuts =
         json_is_true(json_object_get(root, "disablePanelShortcuts"));
+    savedShowCreateBeekapoo = showCreateBeekapoo =
+        !json_is_false(json_object_get(root, "showCreateBeekapoo"));
     json_decref(root);
   }
 
   void save() {
     if (defaultTheme == savedDefaultTheme && startEmpty == savedStartEmpty &&
-        disablePanelShortcuts == savedDisablePanelShortcuts)
+        disablePanelShortcuts == savedDisablePanelShortcuts &&
+        showCreateBeekapoo == savedShowCreateBeekapoo)
       return;
-    auto* root =
-        json_pack("{s:i,s:b,s:b}", "defaultTheme", defaultTheme, "startEmpty",
-                  startEmpty, "disablePanelShortcuts", disablePanelShortcuts);
+    auto* root = json_pack("{s:i,s:b,s:b,s:b}", "defaultTheme", defaultTheme,
+                           "startEmpty", startEmpty, "disablePanelShortcuts",
+                           disablePanelShortcuts, "showCreateBeekapoo",
+                           showCreateBeekapoo);
     std::string temporary = path + ".tmp";
     int result = json_dump_file(root, temporary.c_str(), JSON_INDENT(2));
     json_decref(root);
@@ -38,6 +43,7 @@ struct Preferences {
       savedDefaultTheme = defaultTheme;
       savedStartEmpty = startEmpty;
       savedDisablePanelShortcuts = disablePanelShortcuts;
+      savedShowCreateBeekapoo = showCreateBeekapoo;
     } else {
       system::remove(temporary);
       WARN("Could not save Beekapoo preferences: %s", path.c_str());

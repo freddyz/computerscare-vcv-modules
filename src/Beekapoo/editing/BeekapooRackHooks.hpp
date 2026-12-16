@@ -44,13 +44,23 @@ struct GroupDisconnectMenuItem : ui::MenuItem {
   void onAction(const ActionEvent&) override { disconnectBeekapooSelection(); }
 };
 #include "Beekapoo/patch/BeekapooCreateSelection.hpp"
+// Match Rack's browser availability rules, independent of search and filters.
+inline bool showCreateBeekapooInMenus() {
+  if (!preferences().showCreateBeekapoo) return false;
+  auto* model = modelComputerscareBeekapoo;
+  if (!model || !model->plugin || model->hidden) return false;
+  const auto& pluginSlug = model->plugin->slug;
+  auto* info = settings::getModuleInfo(pluginSlug, model->slug);
+  return (!info || info->enabled) &&
+         settings::isModuleWhitelisted(pluginSlug, model->slug);
+}
 struct CreateBeekapooMenuItem : ui::MenuItem {
   CreateBeekapooMenuItem() {
     text = "Create Beekapoo";
     disabled = !canCreateSelectedGroup();
   }
   void onAction(const ActionEvent&) override {
-    if (!disabled) createSelectedGroup();
+    if (!disabled && showCreateBeekapooInMenus()) createSelectedGroup();
   }
 };
 struct RemoveBeekapooMembersMenuItem : ui::MenuItem {
@@ -208,7 +218,8 @@ struct BeekapooRackHooks : widget::Widget {
       menu->addChild(new ui::MenuSeparator);
       menu->addChild(createMenuLabel("Beekapoo"));
       menu->addChild(new RemoveBeekapooMembersMenuItem(group));
-    } else if (APP->scene->rack->getSelected().size() >= 2) {
+    } else if (APP->scene->rack->getSelected().size() >= 2 &&
+               showCreateBeekapooInMenus()) {
       menu->addChild(new ui::MenuSeparator);
       menu->addChild(new CreateBeekapooMenuItem);
     }

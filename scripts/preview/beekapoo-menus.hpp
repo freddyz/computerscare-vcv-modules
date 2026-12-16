@@ -39,7 +39,7 @@ void testBeekMenuStartup(Require require) {
 
 template <class Require>
 void testBeekEditMenu(const std::string& screenshot, float scale,
-                     bool selectedGroup, Require require) {
+                     bool selectedGroup, Require require, bool available = true) {
   ui::Button* edit = nullptr;
   std::function<void(widget::Widget*)> findEdit = [&](widget::Widget* root) {
     if (auto* button = dynamic_cast<ui::Button*>(root))
@@ -77,8 +77,8 @@ void testBeekEditMenu(const std::string& screenshot, float scale,
     duplicates += dynamic_cast<beekapoo::GroupDuplicateMenuItem*>(child) != nullptr;
     disconnects += dynamic_cast<beekapoo::GroupDisconnectMenuItem*>(child) != nullptr;
   }
-  require(creates == int(APP->scene->rack->getSelected().size() >= 2),
-          "Edit must offer Create exactly once for a multi-selection");
+  require(creates == int(available && APP->scene->rack->getSelected().size() >= 2),
+          "Edit must match Beekapoo browser availability");
   require(removes == int(selectedGroup) && duplicates == 2 * int(selectedGroup) &&
               disconnects == int(selectedGroup),
           "Edit must preserve Beek contents for native delete, duplicate and disconnect");

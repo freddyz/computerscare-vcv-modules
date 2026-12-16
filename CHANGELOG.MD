@@ -1,3 +1,8 @@
+# 2.4.4
+
+- Hide **Create Beekapoo** when unavailable.
+- Opt out of **Create Beekapoo** in Plugin settings.
+
 # 2.4.3
 
 New modules:

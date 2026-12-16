@@ -1,5 +1,54 @@
 #pragma once
 
+template <class Require>
+void testBeekSelectionAvailability(Require require) {
+  auto* model = modelBeekapooPreview;
+  const auto& plugin = model->plugin->slug;
+  auto whitelist = settings::moduleWhitelist;
+  auto infos = settings::moduleInfos;
+  bool hidden = model->hidden;
+  auto& showCreate = beekapoo::preferences().showCreateBeekapoo;
+  bool savedShowCreate = showCreate;
+  DEFER({
+    settings::moduleWhitelist.swap(whitelist);
+    settings::moduleInfos.swap(infos);
+    model->hidden = hidden;
+    showCreate = savedShowCreate;
+  });
+  auto check = [&](bool available) {
+    testBeekEditMenu("", 1.f, false, require, available);
+    ui::Menu menu;
+    APP->scene->rack->appendSelectionContextMenu(&menu);
+    auto before = menu.children.size();
+    findBeekRackHooks()->wrapMenus(&menu);
+    require(menu.children.size() == before + (available ? 2 : 0),
+            "Unavailable Beekapoo must leave no selection menu separator");
+    if (available)
+      require(dynamic_cast<beekapoo::CreateBeekapooMenuItem*>(menu.children.back()),
+              "Available Beekapoo must appear in the selection menu");
+  };
+  settings::moduleWhitelist.erase(plugin);
+  showCreate = false;
+  check(false);
+  showCreate = true;
+  check(true);
+  auto& entry = settings::moduleWhitelist[plugin];
+  entry.moduleSlugs.insert("computerscare-blunch");
+  check(false);
+  entry.moduleSlugs.insert(model->slug);
+  check(true);
+  entry.moduleSlugs.clear();
+  check(false);
+  entry.subscribed = true;
+  check(true);
+  settings::moduleInfos[plugin][model->slug].enabled = false;
+  check(false);
+  settings::moduleInfos[plugin][model->slug].enabled = true;
+  model->hidden = true;
+  check(false);
+  std::puts("Beekapoo browser availability in Edit and selection menus passed");
+}
+
 template <class Add, class Require>
 void testBeekSelectionDefaults(const std::string& output, float scale, Add add,
                                Require require, plugin::Model* gainModel) {
@@ -57,6 +106,7 @@ void testBeekSelectionDefaults(const std::string& output, float scale, Add add,
       rack->select(old, true);
     }
     rack->select(b, true);
+    if (scenario == 0) testBeekSelectionAvailability(require);
     beekapoo::createSelectedGroup();
     beekapoo::Beekapoo* owner = nullptr;
     for (auto* w : rack->getSelected())
