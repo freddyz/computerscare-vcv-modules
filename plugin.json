@@ -141,7 +141,7 @@
     {
       "slug": "computerscare-mega-horse",
       "name": "Mega Horse",
-      "description": "Four independent clocked ramps with per-lane rates, rhythm gates and dual quantizable CV outputs",
+      "description": "Four independent clocked ramps with per-lane rates, rhythm gates, quantized pitch and two CV outputs per lane",
       "tags": ["Sequencer", "Clock", "Polyphonic"]
     },
     {

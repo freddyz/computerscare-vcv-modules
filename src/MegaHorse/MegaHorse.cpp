@@ -2,7 +2,6 @@
 #include "ComputerscareTypeface.hpp"
 #include "ModuleHistory.hpp"
 #include "Rate.hpp"
-#include "components/WarpedButton.hpp"
 #include "dtpulse.hpp"
 
 namespace {
@@ -27,6 +26,10 @@ constexpr ScalePreset scales[] = {
     {"Dominant 7 Tetrachord", "433"},
     {"Minor 7 Tetrachord", "343"},
     {"Minor 7 b5 Tetrachord", "334"},
+    {"Melodic Minor", "212222"},
+    {"Major Blues", "21132"},
+    {"Augmented Triad", "44"},
+    {"Suspended Fourth", "52"},
 };
 // Preserve the original knob positions. A 2 V source ramp gives a 1 V
 // span at the default position (1) and a 10 V span at full scale (2).
@@ -66,10 +69,6 @@ struct RateQuantity : SwitchQuantity {
     configure(index);
     setImmediateValue(position);
   }
-  void reset() override {
-    configure(megahorse::Basic);
-    SwitchQuantity::reset();
-  }
   json_t* toJson() override {
     auto* root = SwitchQuantity::toJson();
     json_object_set_new(root, "set",
@@ -102,24 +101,19 @@ struct RateQuantity : SwitchQuantity {
 };
 struct MegaHorse : ComputerscarePolyModule {
   static constexpr int lanes = 4;
+  enum { PATTERN, WEIRDNESS, LENGTH, DENSITY, controlCount };
+  enum { GATE = controlCount, VARY, laneSize };
+  static constexpr int cvCount = 2;
   enum {
     BPM,
     RATIO,
     POLY,
-    GATE,
-    VARY,
-    GAIN,
-    OFFSET,
-    QUANT,
-    SCALE,
-    ENUMS(MAIN, 3),
-    ENUMS(TRIM, 3),
-    ENUMS(SPREAD, 3),
-    ENUMS(EXTRA_CONTROLS, 12),
     ENUMS(RATE, lanes),
-    ENUMS(SECOND_CV, 3 * lanes),
-    ENUMS(CHANNEL, 11 * (lanes - 1)),
-    ENUMS(LANE_SCALE, lanes - 1),
+    ENUMS(SCALE, lanes),
+    ENUMS(CHANNEL, lanes* laneSize),
+    ENUMS(PITCH_GAIN, lanes),
+    ENUMS(PITCH_OFFSET, lanes),
+    ENUMS(ROOT_NOTE, lanes),
     PARAMS
   };
   enum {
@@ -127,6 +121,7 @@ struct MegaHorse : ComputerscarePolyModule {
     ENUMS(CV, 3),
     ENUMS(LANE_CLOCK, lanes),
     ENUMS(MOD, 3 * (lanes - 1)),
+    ENUMS(WEIRD_CV, lanes),
     INPUTS
   };
   enum {
@@ -134,22 +129,30 @@ struct MegaHorse : ComputerscarePolyModule {
     RHYTHM,
     ENUMS(LAYER, 15),
     ENUMS(EXTRA_RHYTHM, lanes - 1),
+    ENUMS(EXTRA_CV, lanes),
     OUTPUTS
   };
 
-  // Preserve the prototype's IDs for the shared controls, first lane and
-  // first four CV pairs. Leave the retired fifth layer's IDs unused.
   static int laneParam(int lane, int id) {
-    if (!lane) return id;
-    return CHANNEL + 11 * (lane - 1) +
-           (id == GATE || id == VARY ? id - GATE : 2 + id - MAIN);
+    return CHANNEL + laneSize * lane + id;
   }
-  static int cvParam(int lane, int cv, int id) {
-    if (cv) return SECOND_CV + lane * 3 + id - GAIN;
-    return lane ? EXTRA_CONTROLS + (lane - 1) * 3 + id - GAIN : id;
+  // Keep existing Pitch, first CV and EOC cable positions.
+  static int pitch(int lane) { return LAYER + 3 * lane; }
+  static int eoc(int lane) { return pitch(lane) + 2; }
+  static int cvOutput(int lane, int i) {
+    return i == 0 ? pitch(lane) + 1 : EXTRA_CV + lane;
   }
   static int modInput(int lane, int i) {
-    return lane ? MOD + 3 * (lane - 1) + i : CV + i;
+    if (i == WEIRDNESS) return WEIRD_CV + lane;
+    int index = i == PATTERN ? 0 : i - 1;
+    return lane ? MOD + 3 * (lane - 1) + index : CV + index;
+  }
+  float control(int lane, int id, int voice) {
+    auto* q = paramQuantities[laneParam(lane, id)];
+    float cv = inputs[modInput(lane, id)].getPolyVoltage(voice);
+    return clamp(params[laneParam(lane, id)].getValue() +
+                     cv * .1f * (q->maxValue - q->minValue),
+                 q->minValue, q->maxValue);
   }
   static int rhythm(int lane) {
     return lane ? EXTRA_RHYTHM + lane - 1 : RHYTHM;
@@ -187,26 +190,24 @@ struct MegaHorse : ComputerscarePolyModule {
     Voice voices[16];
     uint64_t inputBeats = 0;
     bool patched = false;
-    float gainPosition[2] = {}, span[2] = {};
+    float gainPosition = 0, span = 0;
   };
   Lane lane[lanes];
   RateQuantity* rateKnobs[lanes];
-  static int scaleId(int l) { return l == 0 ? SCALE : LANE_SCALE + l - 1; }
+  static int scaleId(int l) { return SCALE + l; }
+  void onReset(const ResetEvent& e) override {
+    for (auto* knob : rateKnobs) knob->configure(megahorse::Basic);
+    ComputerscarePolyModule::onReset(e);
+  }
   void paramsFromJson(json_t* root) override {
     ComputerscarePolyModule::paramsFromJson(root);
-    // Older patches have only the original shared scale.
     size_t i;
     json_t* item;
-    bool sharedScale = true;
     json_array_foreach(root, i, item) {
       int id = json_integer_value(json_object_get(item, "id"));
-      if (id == LANE_SCALE) sharedScale = false;
       // Rack restores only numeric values, skipping ParamQuantity::fromJson.
       if (id >= RATE && id < RATE + lanes) rateKnobs[id - RATE]->fromJson(item);
     }
-    if (!sharedScale) return;
-    for (int l = 1; l < lanes; ++l)
-      params[scaleId(l)].setValue(params[SCALE].getValue());
   }
   InputClock master;
   double phase = 0;
@@ -240,6 +241,10 @@ struct MegaHorse : ComputerscarePolyModule {
     for (int l = 0; l < lanes; ++l) {
       std::string name = "Lane " + std::to_string(l + 1) + " ";
       configInput(LANE_CLOCK + l, name + "clock (defaults to master)");
+      configSwitch(
+          ROOT_NOTE + l, 0, 11, 0, name + "pitch root",
+          {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"})
+          ->randomizeEnabled = false;
       configSwitch(scaleId(l), 0, labels.size() - 1, 0,
                    name + "quantizer scale", labels)
           ->randomizeEnabled = false;
@@ -251,27 +256,24 @@ struct MegaHorse : ComputerscarePolyModule {
                   100);
       configParam(laneParam(l, VARY), 0, 1, .5f, name + "gate length variation",
                   "%", 0, 100);
-      configParam(laneParam(l, MAIN), 0, 10, 0, name + "pattern");
-      configParam(laneParam(l, MAIN + 1), 2, 64, 8, name + "length")
+      configParam(laneParam(l, PATTERN), 0, 10, 0, name + "pattern");
+      configParam(laneParam(l, LENGTH), 2, 64, 8, name + "length")
           ->snapEnabled = true;
-      configParam(laneParam(l, MAIN + 2), 0, 1, .5, name + "density", "%", 0,
+      configParam(laneParam(l, DENSITY), 0, 1, .5, name + "density", "%", 0,
                   100);
-      for (int i = 0; i < 3; i++) {
-        auto label = paramQuantities[laneParam(l, MAIN + i)]->name;
+      configParam(laneParam(l, WEIRDNESS), 0, 1, 0, name + "weirdness", "%", 0,
+                  100);
+      for (int i = 0; i < controlCount; i++) {
+        auto label = paramQuantities[laneParam(l, i)]->name;
         configInput(modInput(l, i), label + " CV");
-        configParam(laneParam(l, TRIM + i), -1, 1, 0, label + " CV trim");
-        configParam(laneParam(l, SPREAD + i), -1, 1, 0, label + " poly spread");
       }
-      for (int i = 0; i < 2; i++) {
-        auto cv = name + "CV" + std::to_string(i + 1);
-        configParam<ScaleQuantity>(cvParam(l, i, GAIN), -2, 2, 1,
-                                   cv + " scale");
-        configParam(cvParam(l, i, OFFSET), -10, 10, 0, cv + " offset", " V");
-        configSwitch(cvParam(l, i, QUANT), 0, 1, 0, cv + " quantize",
-                     {"Off", "On"});
-        configOutput(LAYER + 3 * l + i, cv);
-      }
-      configOutput(LAYER + 3 * l + 2, name + "end of cycle");
+      configParam<ScaleQuantity>(PITCH_GAIN + l, -2, 2, 1,
+                                 name + "pitch scale");
+      configParam(PITCH_OFFSET + l, -10, 10, 0, name + "pitch offset", " V");
+      configOutput(pitch(l), name + "pitch");
+      for (int i = 0; i < cvCount; i++)
+        configOutput(cvOutput(l, i), name + "CV " + std::to_string(i + 1));
+      configOutput(eoc(l), name + "end of cycle");
       configOutput(rhythm(l), name + "rhythm");
     }
   }
@@ -315,6 +317,7 @@ struct MegaHorse : ComputerscarePolyModule {
     outputs[CLOCK_OUT].setVoltage(clockPulse.process(args.sampleTime) ? 10 : 0);
     for (int l = 0; l < lanes; l++) {
       auto& state = lane[l];
+      float root = std::round(params[ROOT_NOTE + l].getValue()) / 12.f;
       auto& scale = quantizers[std::round(params[scaleId(l)].getValue())];
       auto& input = inputs[LANE_CLOCK + l];
       bool sourceChanged = state.patched != input.isConnected();
@@ -335,29 +338,20 @@ struct MegaHorse : ComputerscarePolyModule {
       bool advance =
           state.clock.process(source.edge, source.phase, speed, sourceIndex);
       float stepTime = source.period * speed.beats / speed.ticks;
-      int out = LAYER + 3 * l;
       outputs[rhythm(l)].setChannels(polyChannels);
-      outputs[out + 2].setChannels(polyChannels);
-      float offset[2];
-      bool quant[2];
-      for (int i = 0; i < 2; i++) {
-        outputs[out + i].setChannels(polyChannels);
-        float position = params[cvParam(l, i, GAIN)].getValue();
-        if (position != state.gainPosition[i]) {
-          state.gainPosition[i] = position;
-          state.span[i] = 2.f * ScaleQuantity::gain(position);
-        }
-        offset[i] = params[cvParam(l, i, OFFSET)].getValue();
-        quant[i] = params[cvParam(l, i, QUANT)].getValue() > .5f;
+      outputs[eoc(l)].setChannels(polyChannels);
+      outputs[pitch(l)].setChannels(polyChannels);
+      for (int i = 0; i < cvCount; i++)
+        outputs[cvOutput(l, i)].setChannels(polyChannels);
+      float position = params[PITCH_GAIN + l].getValue();
+      if (position != state.gainPosition) {
+        state.gainPosition = position;
+        state.span = 2.f * ScaleQuantity::gain(position);
       }
+      float offset = params[PITCH_OFFSET + l].getValue();
       for (int c = 0; c < polyChannels; c++) {
         auto& v = state.voices[c];
-        int length = clamp(
-            (int)std::round(params[laneParam(l, MAIN + 1)].getValue() +
-                            6.2f * inputs[modInput(l, 1)].getPolyVoltage(c) *
-                                params[laneParam(l, TRIM + 1)].getValue() +
-                            c * params[laneParam(l, SPREAD + 1)].getValue()),
-            2, 64);
+        int length = std::round(control(l, LENGTH, c));
         if (advance) {
           if (++v.step >= length) {
             v.step = 0;
@@ -371,17 +365,16 @@ struct MegaHorse : ComputerscarePolyModule {
         }
         outputs[rhythm(l)].setVoltage(v.gate.process(args.sampleTime) ? 10 : 0,
                                       c);
-        outputs[out + 2].setVoltage(v.eoc.process(args.sampleTime) ? 10 : 0, c);
+        outputs[eoc(l)].setVoltage(v.eoc.process(args.sampleTime) ? 10 : 0, c);
         const float ramp = float(std::min(v.step, length - 1)) / (length - 1);
-        for (int i = 0; i < 2; i++) {
-          float cv = offset[i] + state.span[i] * ramp;
-          if (quant[i]) {
-            float octave = std::floor(cv);
-            cv = octave +
-                 scale.findEvenSpacingImpure(std::min(cv - octave, .99999994f));
-          }
-          outputs[out + i].setVoltage(cv, c);
-        }
+        float volts = offset + state.span * ramp;
+        float octave = std::floor(volts);
+        outputs[pitch(l)].setVoltage(root + octave +
+                                         scale.findEvenSpacingImpure(std::min(
+                                             volts - octave, .99999994f)),
+                                     c);
+        for (int i = 0; i < cvCount; ++i)
+          outputs[cvOutput(l, i)].setVoltage(10.f * ramp, c);
       }
     }
   }
@@ -423,37 +416,6 @@ struct RateKnob : LengthKnob {
   }
 };
 
-struct QuantButton : app::Switch {
-  struct Face : computerscare::WarpedButton {
-    bool pressed = false;
-    std::shared_ptr<window::Font> labelFont() override {
-      return computerscare::type::font(computerscare::type::Face::Display);
-    }
-    std::string displayLabel() override {
-      return computerscare::type::alternates(label(), shapeSeed);
-    }
-    std::string label() override { return "Quant"; }
-    bool isPressed() override { return pressed; }
-    bool fitLabel() const override { return true; }
-  } face;
-
-  QuantButton() {
-    box.size = Vec(28, 20);
-    face.configure(box.size.x, box.size.y, 3.f, 2.f, 1.2f, 71);
-    face.faceColor = nvgRGB(36, 201, 166);
-    face.centerLabel = true;
-    face.fitPadding = .35f;
-    face.textInset = 0.f;
-    face.labelHeightScale = 1.45f;
-    face.textSize = 19.f;
-  }
-  void draw(const DrawArgs& args) override {
-    auto* q = getParamQuantity();
-    face.pressed = q && q->getValue() > .5f;
-    face.draw(args);
-  }
-};
-
 struct MegaHorseWidget : ModuleWidget {
   using M = MegaHorse;
   MegaHorseWidget(M* m) {
@@ -483,45 +445,46 @@ struct MegaHorseWidget : ModuleWidget {
                                                           M::LANE_CLOCK + l));
       addParam(
           createParamCentered<RateKnob>(Vec(right - 1, 56), m, M::RATE + l));
-      for (int i = 0; i < 3; i++) {
-        float y = 87 + i * 47;
-        int main = M::laneParam(l, M::MAIN + i);
-        if (i == 1)
-          addParam(createParamCentered<LengthKnob>(Vec(left + 1, y), m, main));
+      for (int i = 0; i < M::controlCount; i++) {
+        bool paired = i == M::PATTERN || i == M::WEIRDNESS;
+        float px = i == M::WEIRDNESS ? right : left;
+        float y = paired ? (i == M::PATTERN ? 89.f : 93.f)
+                         : (i == M::LENGTH ? 145.5f : 174.5f);
+        Vec cv = paired ? Vec(px, y + 24) : Vec(right, y);
+        int main = M::laneParam(l, i);
+        if (i == M::LENGTH)
+          addParam(createParamCentered<LengthKnob>(Vec(px, y), m, main));
         else
-          addParam(createParamCentered<SmoothKnob>(Vec(left + 1, y), m, main));
-        knob(right, y - 1, M::laneParam(l, M::TRIM + i));
-        addInput(createInputCentered<JackSmallPointingDown>(
-            Vec(left + 1, y + 22), m, M::modInput(l, i)));
-        addParam(createParamCentered<ScrambleKnob>(
-            Vec(right, y + 21), m, M::laneParam(l, M::SPREAD + i)));
+          addParam(createParamCentered<SmoothKnob>(Vec(px, y), m, main));
+        addInput(createInputCentered<JackSmallPointingDown>(cv, m,
+                                                            M::modInput(l, i)));
       }
-      addParam(createParamCentered<DarkSmallKnob>(Vec(left, 226), m,
+      knob(left, 205, M::PITCH_GAIN + l);
+      addParam(createParamCentered<DarkSmallKnob>(Vec(right, 203), m,
+                                                  M::PITCH_OFFSET + l));
+      output(x, 229, M::pitch(l));
+      output(left, 271, M::cvOutput(l, 0));
+      addOutput(createOutputCentered<JackLargePointingDown>(Vec(right, 283), m,
+                                                            M::cvOutput(l, 1)));
+      addParam(createParamCentered<DarkSmallKnob>(Vec(left, 324), m,
                                                   M::laneParam(l, M::GATE)));
-      knob(right, 226, M::laneParam(l, M::VARY));
-      for (int i = 0; i < 2; i++) {
-        float y = 253 + 53 * i;
-        knob(left, y + 1, M::cvParam(l, i, M::GAIN));
-        addParam(createParamCentered<DarkSmallKnob>(
-            Vec(right, y - 3), m, M::cvParam(l, i, M::OFFSET)));
-        addParam(createParamCentered<QuantButton>(Vec(x - 14, y + 22), m,
-                                                  M::cvParam(l, i, M::QUANT)));
-        output(right, y + 22, M::LAYER + 3 * l + i);
-      }
+      knob(right, 324, M::laneParam(l, M::VARY));
       output(left, 360, M::rhythm(l));
-      output(right, 360, M::LAYER + 3 * l + 2);
+      output(right, 360, M::eoc(l));
     }
   }
-  static void addChoices(Menu* menu, M* m, bool rate) {
-    std::string title = rate ? "Rate sets" : "Quantizer scales";
-    menu->addChild(createSubmenuItem(title, "", [m, rate, title](Menu* sub) {
-      auto current = [m, rate](int l) {
+  static void addChoices(Menu* menu, M* m, std::string title, int base) {
+    menu->addChild(createSubmenuItem(title, "", [m, base, title](Menu* sub) {
+      bool rate = base == M::RATE;
+      auto current = [=](int l) {
         return rate ? m->rateKnobs[l]->preset.load()
-                    : int(std::round(m->params[M::scaleId(l)].getValue()));
+                    : int(std::round(m->params[base + l].getValue()));
       };
-      auto name = [rate](int i) -> std::string {
+      auto* choicesParam =
+          static_cast<SwitchQuantity*>(m->getParamQuantity(base));
+      auto name = [=](int i) -> std::string {
         if (i < 0) return "Mixed";
-        return rate ? megahorse::sets[i].name : scales[i].name;
+        return rate ? megahorse::sets[i].name : choicesParam->labels[i];
       };
       for (int lane = -1; lane < M::lanes; ++lane) {
         if (lane == 0) sub->addChild(new MenuSeparator);
@@ -537,7 +500,7 @@ struct MegaHorseWidget : ModuleWidget {
         sub->addChild(
             createSubmenuItem(label, name(selected()), [=](Menu* choices) {
               int count =
-                  rate ? megahorse::setCount : int(m->quantizers.size());
+                  rate ? megahorse::setCount : int(choicesParam->labels.size());
               for (int i = 0; i < count; i++) {
                 choices->addChild(createCheckMenuItem(
                     name(i), "", [=] { return selected() == i; },
@@ -551,8 +514,7 @@ struct MegaHorseWidget : ModuleWidget {
                         if (rate)
                           m->rateKnobs[l]->choose(i);
                         else
-                          m->getParamQuantity(M::scaleId(l))
-                              ->setImmediateValue(i);
+                          m->getParamQuantity(base + l)->setImmediateValue(i);
                       }
                       change->newModuleJ = m->toJson();
                       APP->history->push(change);
@@ -566,8 +528,11 @@ struct MegaHorseWidget : ModuleWidget {
     auto m = getModule<M>();
     if (!m) return;
     menu->addChild(new MenuSeparator);
-    addChoices(menu, m, true);
-    addChoices(menu, m, false);
+    addChoices(menu, m, "Rate sets", M::RATE);
+    menu->addChild(createSubmenuItem("Pitch Output", "", [m](Menu* sub) {
+      addChoices(sub, m, "Root note", M::ROOT_NOTE);
+      addChoices(sub, m, "Scale", M::SCALE);
+    }));
   }
 };
 }  // namespace
