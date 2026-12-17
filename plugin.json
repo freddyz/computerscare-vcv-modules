@@ -141,7 +141,7 @@
     {
       "slug": "computerscare-mega-horse",
       "name": "Mega Horse",
-      "description": "Five layers of stepped CV with a motif gate and clock divider/multiplier",
+      "description": "Four independent clocked ramps with per-lane rates, rhythm gates and dual quantizable CV outputs",
       "tags": ["Sequencer", "Clock", "Polyphonic"]
     },
     {

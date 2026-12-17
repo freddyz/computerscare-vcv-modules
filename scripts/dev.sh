@@ -295,6 +295,8 @@ run_tests() {
   python3 scripts/generate-blunch-help.py --check
   g++ -O1 -std=c++11 -I src tests/blunch_time_bake_test.cpp src/BlunchLanguage/Tokenizer.cpp src/BlunchLanguage/Parser.cpp src/BlunchLanguage/Evaluator.cpp -o /tmp/cs_blunch_time_bake_test
   /tmp/cs_blunch_time_bake_test
+  g++ -O1 -std=c++11 -I src tests/mega_horse_rate_test.cpp -o /tmp/cs_mega_horse_rate_test
+  /tmp/cs_mega_horse_rate_test
   g++ -O1 -std=c++11 -I src tests/phlooper_test.cpp -o /tmp/cs_phlooper_test
   /tmp/cs_phlooper_test
   g++ -O1 -std=c++11 -I src tests/text_editor_logic_test.cpp -o /tmp/cs_text_editor_logic_test

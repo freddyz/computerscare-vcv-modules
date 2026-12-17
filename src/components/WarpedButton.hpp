@@ -9,6 +9,8 @@ namespace computerscare {
 // Text follows the face geometry, rather than a separately tuned state offset.
 struct WarpedButton : widget::OpaqueWidget {
   float textSize = 13.f;
+  float fitPadding = 1.5f;
+  float labelHeightScale = 1.f;
   float textInset = 2.f;
   bool showLabel = true;
   bool centerLabel = false;
@@ -116,7 +118,7 @@ struct WarpedButton : widget::OpaqueWidget {
   }
   Rect labelArea(const Geometry& shape) const {
     const auto& face = shape.face;
-    float padding = fitLabel() ? 1.5f + borderWidth * .5f : 1.f;
+    float padding = fitLabel() ? fitPadding + borderWidth * .5f : 1.f;
     float left = std::max(face[0].x, face[3].x) + padding;
     float top = std::max(face[0].y, face[1].y) + padding;
     float right = std::min(face[1].x, face[2].x) - padding;
@@ -233,6 +235,11 @@ struct WarpedButton : widget::OpaqueWidget {
       auto text = displayLabel();
       nvgFillColor(args.vg, foregroundColor());
       if (fitLabel()) {
+        if (labelHeightScale != 1.f) {
+          nvgScale(args.vg, 1.f, labelHeightScale);
+          area.pos.y /= labelHeightScale;
+          area.size.y /= labelHeightScale;
+        }
         auto fitted = fitText(args.vg, text, area);
         nvgText(args.vg, fitted.origin.x, fitted.origin.y, text.c_str(),
                 nullptr);
