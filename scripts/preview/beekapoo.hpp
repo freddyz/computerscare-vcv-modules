@@ -79,7 +79,6 @@ inline void routeBeekInput(beekapoo::Beekapoo* owner, beekapoo::Beekapoo::Port& 
 #include "beekapoo-knobs.hpp"
 #include "beekapoo-buttons.hpp"
 #include "beekapoo-mode-controls.hpp"
-#include "beekapoo-selection-defaults.hpp"
 #include "beekapoo-fonts.hpp"
 #include "beekapoo-serialization-fixtures.hpp"
 #include "beekapoo-files.hpp"
@@ -89,6 +88,7 @@ inline void routeBeekInput(beekapoo::Beekapoo* owner, beekapoo::Beekapoo::Port& 
 #include "beekapoo-inputs.hpp"
 #include "beekapoo-context.hpp"
 #include "beekapoo-menus.hpp"
+#include "beekapoo-selection-defaults.hpp"
 #include "beekapoo-compact.hpp"
 #include "beekapoo-panel-groups.hpp"
 #include "beekapoo-sequence.hpp"
@@ -266,12 +266,17 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   {
     auto path=output+"/runtime/plugin-preferences-test.json";system::remove(path);
     beekapoo::Preferences fresh(path);
-    require(!fresh.startEmpty && !fresh.disablePanelShortcuts,
+    require(!fresh.startEmpty && !fresh.disablePanelShortcuts && fresh.showCreateBeekapoo,
             "Missing preferences preserve existing placement and shortcut defaults");
+    fresh.showCreateBeekapoo=false;
+    fresh.save();
+    require(!beekapoo::Preferences(path).showCreateBeekapoo,
+            "Opting out of Create Beekapoo alone must persist");
+    fresh.showCreateBeekapoo=true;
     fresh.startEmpty=true;fresh.disablePanelShortcuts=true;fresh.save();
     beekapoo::Preferences reopened(path);
-    require(reopened.startEmpty && reopened.disablePanelShortcuts,
-            "Both plugin-wide switches must persist across sessions");
+    require(reopened.startEmpty && reopened.disablePanelShortcuts && reopened.showCreateBeekapoo,
+            "All plugin-wide switches must persist across sessions");
     system::remove(path);
   }
   {
