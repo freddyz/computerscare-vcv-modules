@@ -44,21 +44,16 @@ for x,s in zip([99,124,148,169],['BPM','In','Ratio','Out']):
 for lane in range(4):
     x=38.5+57.5*lane
     frame(x,39,57.5,340,215 if lane%2 else 237,1.6,5)
-    for section,y in enumerate([73,131,160,189,248,307]):
+    for section,y in enumerate([73,102,131,160,189,248,307]):
         tilt=(-.6,.35,.75,-.4)[(lane+section)%4]
         E.SubElement(svg,tag('path'),d=f'M {x+3} {y-tilt} l 51 {2*tilt}',
                      stroke='#858585', **{'stroke-width':'0.55','stroke-opacity':'0.65'})
 
-    E.SubElement(svg,tag('path'),d=f'M {x+28.5} 76 l .9 52',
-                 stroke='#858585', **{'stroke-width':'0.55','stroke-opacity':'0.65'})
-
     text('1',x+14.5,288,10,9,40,True)
     text('2',x+42.5,257,10,9,40,True)
 
-for name,y in [('Clock',56),('Length',145.5),('Density',174.5),('Pitch',218),('CV',277),('Gate',324)]:
+for name,y in [('Clock',56),('Pattern',87.5),('Weirdness',116.5),('Length',145.5),('Density',174.5),('Pitch',218),('CV',277),('Gate',324)]:
     text(name,19.5,y-5,35,10,32,True)
-text('Pattern',18,89,32,9,32,True)
-text('Weirdness',20.5,106,35,9,32,True)
 label('Rhythm',19.5,349,34)
 label('EOC',19.5,362,22)
 E.indent(svg)

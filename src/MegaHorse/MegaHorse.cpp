@@ -446,16 +446,13 @@ struct MegaHorseWidget : ModuleWidget {
       addParam(
           createParamCentered<RateKnob>(Vec(right - 1, 56), m, M::RATE + l));
       for (int i = 0; i < M::controlCount; i++) {
-        bool paired = i == M::PATTERN || i == M::WEIRDNESS;
-        float px = i == M::WEIRDNESS ? right : left;
-        float y = paired ? (i == M::PATTERN ? 89.f : 93.f)
-                         : (i == M::LENGTH ? 145.5f : 174.5f);
-        Vec cv = paired ? Vec(px, y + 24) : Vec(right, y);
+        float y = 87.5f + 29.f * i;
+        Vec cv(right, y);
         int main = M::laneParam(l, i);
         if (i == M::LENGTH)
-          addParam(createParamCentered<LengthKnob>(Vec(px, y), m, main));
+          addParam(createParamCentered<LengthKnob>(Vec(left, y), m, main));
         else
-          addParam(createParamCentered<SmoothKnob>(Vec(px, y), m, main));
+          addParam(createParamCentered<SmoothKnob>(Vec(left, y), m, main));
         addInput(createInputCentered<JackSmallPointingDown>(cv, m,
                                                             M::modInput(l, i)));
       }
@@ -469,8 +466,9 @@ struct MegaHorseWidget : ModuleWidget {
       addParam(createParamCentered<DarkSmallKnob>(Vec(left, 324), m,
                                                   M::laneParam(l, M::GATE)));
       knob(right, 324, M::laneParam(l, M::VARY));
-      output(left, 360, M::rhythm(l));
-      output(right, 360, M::eoc(l));
+      output(left, 352, M::rhythm(l));
+      addOutput(createOutputCentered<JackLargePointingDown>(Vec(right, 360), m,
+                                                            M::eoc(l)));
     }
   }
   static void addChoices(Menu* menu, M* m, std::string title, int base) {
