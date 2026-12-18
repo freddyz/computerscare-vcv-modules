@@ -3,6 +3,22 @@
 template<class Add, class Require>
 void testBeekHeaderTitle(const std::string& output,float scale,Add add,Require require) {
   auto* rack=APP->scene->rack; rack->clear(); APP->history->clear();
+  // Native browser insertion generates its name after creating the widget.
+  {
+    auto* fresh=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec()));
+    auto* batch=new history::ComplexAction;
+    auto* action=new history::ModuleAdd;
+    action->setModule(fresh);batch->push(action);APP->history->push(batch);
+    fresh->step();
+    require(!fresh->getModule<beekapoo::Module>()->getPatchName().empty() &&
+            fresh->headerArtworkArea.size.y>0,
+            "Browser add must show the generated title before any resize");
+    auto* parent=fresh->parent;
+    parent->removeChild(fresh);fresh->box.pos=Vec();
+    capture(fresh,output+"/browser-add.png",scale,false);
+    parent->addChild(fresh);
+    rack->clear();APP->history->clear();
+  }
   auto* owner=static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview,Vec()));
   auto* m=owner->getModule<beekapoo::Module>();
   std::string savedName="Live Gerij";
@@ -57,10 +73,17 @@ void testBeekHeaderTitle(const std::string& output,float scale,Add add,Require r
   auto savedMembers=owner->members;
   auto* edit=owner->managementButtons[0];
   auto savedPressed=edit->pressed;
-  for(int count:{6,24,123}) for(float width:{45.f,60.f,90.f}) {
+  for(int count:{6,24,123}) for(float width:{45.f,60.f,75.f,90.f,150.f,165.f,180.f}) {
     owner->members.resize(count);
     owner->layoutHeaderControls(width);
-    require(edit->visible && edit->label()==std::to_string(count),"Narrow header always retains the full module count");
+    if(width<=90) {
+      auto* cv=owner->getInput(beekapoo::Module::ACTIONS_INPUT);
+      require(!edit->visible && cv->box.getRight()<owner->growButton->box.pos.x &&
+              owner->growButton->box.getRight()<owner->headerLogoArea.pos.x,
+              "Compact header keeps the CV, menu and logo separate");
+      continue;
+    }
+    require(edit->visible && edit->label()==(owner->editShowsText ? "Edit " : "")+std::to_string(count),"Visible Edit button retains the full module count");
     auto* editParent=edit->parent;auto editPos=edit->box.pos;
     editParent->removeChild(edit);edit->box.pos=Vec();
     for(bool down:{false,true}) {

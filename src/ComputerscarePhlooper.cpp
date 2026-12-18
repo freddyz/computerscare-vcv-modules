@@ -2898,6 +2898,40 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
   void appendContextMenu(Menu* menu) override {
     auto* m = dynamic_cast<ComputerscarePhlooper*>(module);
     if (!m) return;
+    menu->addChild(new MenuSeparator);
+    menu->addChild(createMenuItem("Import WAV to all loops…", "", [m]() {
+      char* path = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, nullptr);
+      if (path) {
+        m->load(path);
+        std::free(path);
+        if (!m->error.empty())
+          osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, m->error.c_str());
+      }
+    }));
+    menu->addChild(createSubmenuItem("Export WAV", "", [m](Menu* submenu) {
+      auto exportVoice = [m](int voice) {
+        std::string filename =
+            voice < 0 ? "phlooper.wav"
+                      : "loop-" + std::to_string(voice + 1) + ".wav";
+        char* path =
+            osdialog_file(OSDIALOG_SAVE, nullptr, filename.c_str(), nullptr);
+        if (path) {
+          std::string destination = path;
+          std::free(path);
+          m->exportWavs(destination, voice);
+        }
+      };
+      submenu->addChild(createMenuItem("All 16 loops (separate files)…", "",
+                                       [exportVoice]() { exportVoice(-1); }));
+      submenu->addChild(new MenuSeparator);
+      for (int i = 0; i < 16; ++i)
+        submenu->addChild(
+            createMenuItem("Loop " + std::to_string(i + 1) + "…", "",
+                           [exportVoice, i]() { exportVoice(i); }));
+    }));
+    menu->addChild(createMenuItem("Clear recording", "",
+                                  [m]() { m->resetRequest = true; }));
+    menu->addChild(new MenuSeparator);
     computerscare::appendVisualPanelMenu(
         menu, m->compactUi, [m](bool compact) { m->compactUi = compact; });
     menu->addChild(new MenuSeparator);
@@ -2942,36 +2976,6 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
               APP->history->push(change);
             }));
     }));
-    menu->addChild(createMenuItem("Import WAV to all loops…", "", [m]() {
-      char* path = osdialog_file(OSDIALOG_OPEN, nullptr, nullptr, nullptr);
-      if (path) {
-        m->load(path);
-        std::free(path);
-        if (!m->error.empty())
-          osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, m->error.c_str());
-      }
-    }));
-    menu->addChild(createSubmenuItem("Export WAV", "", [m](Menu* submenu) {
-      auto exportVoice = [m](int voice) {
-        std::string filename =
-            voice < 0 ? "phlooper.wav"
-                      : "loop-" + std::to_string(voice + 1) + ".wav";
-        char* path =
-            osdialog_file(OSDIALOG_SAVE, nullptr, filename.c_str(), nullptr);
-        if (path) {
-          std::string destination = path;
-          std::free(path);
-          m->exportWavs(destination, voice);
-        }
-      };
-      submenu->addChild(createMenuItem("All 16 loops (separate files)…", "",
-                                       [exportVoice]() { exportVoice(-1); }));
-      submenu->addChild(new MenuSeparator);
-      for (int i = 0; i < 16; ++i)
-        submenu->addChild(
-            createMenuItem("Loop " + std::to_string(i + 1) + "…", "",
-                           [exportVoice, i]() { exportVoice(i); }));
-    }));
     menu->addChild(createMenuItem("Reset custom loop points", "", [m]() {
       auto* changes = new history::ComplexAction;
       changes->name = "Reset custom loop points";
@@ -2994,8 +2998,6 @@ struct ComputerscarePhlooperWidget : ModuleWidget {
       else
         delete changes;
     }));
-    menu->addChild(createMenuItem("Clear recording", "",
-                                  [m]() { m->resetRequest = true; }));
   }
 };
 Model* modelComputerscarePhlooper =

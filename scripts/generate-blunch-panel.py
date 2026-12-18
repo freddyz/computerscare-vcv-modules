@@ -34,5 +34,5 @@ for label,x in [('out',21.5),('phase',51.5),('EOB',121.5),('EOL',151.5),('EOP',1
 text('Gate',78,366,26,6,30,center=True)
 text('poly',212,366,28,6,40,center=True)
 logo=E.parse(ROOT/'res/components/computerscare-logo-normal.svg').getroot()
-embed(logo,104,4,24,24,name='computerscare-blunch-logo')
+embed(logo,104,2,24,24,name='computerscare-blunch-logo')
 E.indent(svg);E.ElementTree(svg).write(ROOT/'res/panels/ComputerscareBlunchPanel.svg',encoding='utf-8',xml_declaration=True)
