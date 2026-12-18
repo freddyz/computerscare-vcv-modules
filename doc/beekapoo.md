@@ -8,6 +8,8 @@ To hide the command, uncheck **Plugin settings → Show "Create Beekapoo" in Rac
 
 The original modules are still there, running their DSP exactly as before, with all the same internal and external cable connections. Beekapoo merely hides them from view. There is no additional latency introduced by Modulizing a section of a patch.
 
+New Beekapoos start at 8 HP. Click the eye button on the panel or choose **Edit Subpatch** from the three-dot menu.
+
 Choose **Eject Subpatch** in the three-dot or right-click menu to return all Subpatch modules to the main rack and remove the Beekapoo.
 
 More modules can be added to a Beekapoo's Subpatch, just select another set of modules and click the chomping Beekapoo logo to add the selection to that Subpatch.

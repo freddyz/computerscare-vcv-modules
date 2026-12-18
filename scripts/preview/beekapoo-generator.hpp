@@ -357,7 +357,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   auto* batch=new history::ComplexAction;batch->name="add module";
   auto* action=new history::ModuleAdd;action->setModule(owner);batch->push(action);APP->history->push(batch);
   owner->step();
-  require(owner->members.size()>=3&&owner->members.size()<=11&&owner->box.size.x==90,"Browser add must generate at six HP");
+  require(owner->members.size()>=3&&owner->members.size()<=11&&owner->box.size.x==8*RACK_GRID_WIDTH,"Browser add must generate at eight HP");
   require(owner->ports.size()>=1&&owner->ports.size()<=6&&!owner->parameters.empty()&&owner->parameters.size()<=4,"Browser add must expose available parameters, spare inputs and one to three outputs");
   {
     int inputs=0;
@@ -622,5 +622,5 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
       panel->box.pos=pos;parent->addChild(panel);
     }
   }
-  std::puts("Generated Beek: real Fundamental 3-11 modules, required inputs, connected graph, exposure, six HP, browser add, Undo/Redo, rename and export/import passed");
+  std::puts("Generated Beek: real Fundamental 3-11 modules, required inputs, connected graph, exposure, eight HP, browser add, Undo/Redo, rename and export/import passed");
 }

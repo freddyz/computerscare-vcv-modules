@@ -1,5 +1,6 @@
 # 2.4.5
 
+- **Beekapoo** — Default to 8 HP. Put Edit first in the three-dot menu.
 - **Beekapoo** — Fixed missing titles on browser add.
 - **Phlooper** — Grouped recording menu actions.
 - **Blunch** — Raised logo.

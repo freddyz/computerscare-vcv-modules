@@ -161,7 +161,7 @@ struct ScopedSubviewRack {
   ~ScopedSubviewRack();
 };
 struct Module : engine::Module {
-  std::atomic<float> panelWidth{90.f};
+  std::atomic<float> panelWidth{8 * RACK_GRID_WIDTH};
   std::atomic<int> panelTheme{0};
   std::atomic<bool> showEditPanel{true};
   std::atomic<bool> hideControls{false};
@@ -2257,10 +2257,9 @@ struct Beekapoo : app::ModuleWidget {
       menu->box.pos =
           growButton->getAbsoluteOffset(Vec(0, growButton->box.size.y));
       WeakPtr<Beekapoo> live = this;
-      if (!managementButtons[0]->visible)
-        menu->addChild(createMenuItem("Edit Subpatch", "", [live] {
-          if (live) live->editSubpatch();
-        }));
+      menu->addChild(createMenuItem("Edit Subpatch", "", [live] {
+        if (live) live->editSubpatch();
+      }));
       menu->addChild(createMenuItem("Simplify exposed ports", "", [live] {
         if (live) live->compactSubpatch();
       }));
@@ -2833,7 +2832,22 @@ struct Beekapoo : app::ModuleWidget {
             std::min(56.f, width - rightMargin - end - controlGap);
         result.logo.pos.x = width - rightMargin - result.logo.size.x;
       }
-      if (width <= 90) {
+      if (width >= 90 && !result.visible[0]) {
+        // Keep Edit and the count legible on compact panels.
+        const float centerY = width == 90 ? 41.f : 46.f;
+        const float logoSize = std::min(32.f, width - 74.f);
+        result.visible[0] = true;
+        result.actions = Rect(Vec(3, centerY - 8), Vec(16, 16));
+        result.logo =
+            Rect(Vec(width - (width == 90 ? 5.f : rightMargin) - logoSize,
+                     centerY - 10),
+                 Vec(logoSize, 20));
+        result.buttons[2] =
+            Rect(Vec(result.logo.pos.x - 2 - menuWidth, centerY - 9),
+                 Vec(menuWidth, 18));
+        result.buttons[0] =
+            Rect(Vec(21, centerY - 9), Vec(result.buttons[2].pos.x - 23, 18));
+      } else if (width < 90) {
         const float centerY = 41;
         const float logoSize = std::min(24.f, width - 16 - menuWidth - 5);
         // Keep the CV jack and menu at their actual widths even at 3 HP.

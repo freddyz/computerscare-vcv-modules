@@ -120,6 +120,10 @@ void testBeekSelectionDefaults(const std::string& output, float scale, Add add,
     require(!owner->getModule<beekapoo::Module>()->getPatchName().empty() &&
                 owner->headerArtworkArea.size.y > 0,
             "The generated title has visible space immediately after creation");
+    require(owner->managementButtons[0]->visible &&
+                owner->managementButtons[0]->icon == 3 &&
+                owner->managementButtons[0]->label() == "2",
+            "Create from selection shows Edit with the module count");
     if (scenario < 2) {
       auto* parent = owner->parent;
       auto pos = owner->box.pos;
