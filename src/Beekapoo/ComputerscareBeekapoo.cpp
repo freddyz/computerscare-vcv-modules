@@ -2834,18 +2834,16 @@ struct Beekapoo : app::ModuleWidget {
         result.logo.pos.x = width - rightMargin - result.logo.size.x;
       }
       if (width <= 90) {
-        const float margin = width < 60 ? 0.f : 2.f;
-        const float cell = (width - (width < 60 ? 0.f : 10.f)) / 3;
         const float centerY = 41;
-        result.actions =
-            Rect(Vec(std::max(0.f, margin + cell * .5f - 8), centerY - 8),
-                 Vec(16, 16));
+        const float logoSize = std::min(24.f, width - 16 - menuWidth - 5);
+        // Keep the CV jack and menu at their actual widths even at 3 HP.
+        const float space = (width - 3 - 16 - menuWidth - logoSize) / 4;
+        result.actions = Rect(Vec(space, centerY - 8), Vec(16, 16));
         result.buttons[2] =
-            Rect(Vec(margin + cell * 1.5f - menuWidth * .5f, centerY - 9),
+            Rect(Vec(result.actions.getRight() + space, centerY - 9),
                  Vec(menuWidth, 18));
-        const float logoSize = std::min(24.f, cell - 1);
         result.logo =
-            Rect(Vec(margin + cell * 2.5f - logoSize * .5f, centerY - 10),
+            Rect(Vec(result.buttons[2].getRight() + space, centerY - 10),
                  Vec(logoSize, 20));
       }
       result.height = result.logo.getBottom() + (width <= 90 ? 6 : 8);
@@ -4761,7 +4759,12 @@ struct Beekapoo : app::ModuleWidget {
     returnHighlight = std::max(
         0.f, returnHighlight - float(APP->window->getLastFrameDuration()));
     auto* sizing = getModule<Module>();
-    if (sizing->panelWidth.load() != requestedWidth ||
+    // A generated or restored name can arrive after the compact header
+    // was laid out. Reserve the title row only while it has a name.
+    bool titleRowChanged =
+        box.size.x < 210 &&
+        sizing->getPatchName().empty() != (headerArtworkArea.size.y == 0);
+    if (titleRowChanged || sizing->panelWidth.load() != requestedWidth ||
         sizing->hideControls.load() != controlsHidden) {
       requestedWidth = sizing->panelWidth.load();
       layoutControls();

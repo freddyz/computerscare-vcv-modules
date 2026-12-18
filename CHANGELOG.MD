@@ -1,3 +1,9 @@
+# 2.4.5
+
+- **Beekapoo** — Fixed missing titles on browser add.
+- **Phlooper** — Grouped recording menu actions.
+- **Blunch** — Raised logo.
+
 # 2.4.4
 
 - Hide **Create Beekapoo** when unavailable.
