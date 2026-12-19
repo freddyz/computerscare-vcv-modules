@@ -1,3 +1,7 @@
+# 2.4.6
+
+- Improve resize cursor stability.
+
 # 2.4.5
 
 - **Beekapoo** — Default to 8 HP. Put Edit first in the three-dot menu.

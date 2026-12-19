@@ -10,6 +10,28 @@ void renderBeekChomp(const std::string& output,float scale,Add add,Require requi
     owner->requestedWidth=example?210:150;owner->layoutControls();owner->step();
     owners.push_back(owner);
   }
+  if (APP->window->win) {
+    // Go through Rack's enter/leave dispatch, including module removal while
+    // hovered and a hover following the end of a resize drag.
+    auto* events = APP->event;
+    for (int i = 0; i < 64; ++i) {
+      for (auto* owner : owners) {
+        events->setHoveredWidget(owner->leftHandle);
+        events->setHoveredWidget(owner->rightHandle);
+        widget::Widget::DragEndEvent end{};
+        end.button = GLFW_MOUSE_BUTTON_LEFT;
+        owner->rightHandle->onDragEnd(end);
+        events->setHoveredWidget(nullptr);
+      }
+    }
+    auto* handle = new ComputerscareResizeHandle;
+    owners.front()->addChild(handle);
+    events->setHoveredWidget(handle);
+    owners.front()->removeChild(handle);
+    delete handle;
+    require(!events->getHoveredWidget(), "Removing a hovered handle clears Rack hover state");
+    std::puts("Repeated Beekapoo resize cursor hover, drag end and removal passed");
+  }
   rack->deselectAll();rack->select(owners[1],true);
   require(!owners[1]->canAddSelection()&&owners[0]->canAddSelection(),"Only the selected Beek itself must stay idle; every other Beek can absorb it");
   rack->select(owners[0],true);
