@@ -51,17 +51,18 @@ unset fail_plugin
 rm "$local_root/make-log"
 vcvmon dist > "$local_root/dist-log" 2>&1
 [[ -f "$VCVMON_USER_DIR/plugins-mac-arm64/computerscare-1-mac-arm64.vcvplugin" ]]
-sleep .1
-[[ -f "$local_root/log" ]]
+for attempt in {1..50}; do [[ -s "$local_root/log" ]] && break; sleep .05; done
+[[ $(<"$local_root/log") == 'launched:' ]]
+[[ ! -e "$VCVMON_PAUSE.status" && ! -e "$VCVMON_PAUSE.lock" ]]
 [[ $(cat "$local_root/make-log") == *"RACK_DIR=$VCVMON_SDK dist"* ]]
 rm "$local_root/log" "$local_root/make-log"
 fail_build=1
-vcvmon dist > "$local_root/fail-log" 2>&1
+if vcv dist > "$local_root/fail-log" 2>&1; then exit 1; fi
 [[ ! -f "$local_root/log" ]]
 [[ $(cat "$local_root/fail-log") == *'BUILD FAILED'* ]]
 fail_build=0
 rm "$local_root/make-log"
-vcvmon dev > "$local_root/dev-log" 2>&1
+vcv dev > "$local_root/dev-log" 2>&1
 sleep .1
 [[ $(cat "$local_root/make-log") == "$expected" ]]
 [[ $(cat "$local_root/log") == *"launched:$VCVMON_PAUSE"* ]]

@@ -1,17 +1,60 @@
-# vcvmon
+# vcv
 
-Reload the watcher after updating it:
+Source the CLI in zsh after completion is initialized. Existing profiles that source `vcvmon.zsh` already load it. Start a new shell or reload with:
 
 ```zsh
 source ~/dev/computerscare-vcv-modules/scripts/vcvmon.zsh
+vcv help
 ```
 
-Run from the plugin repository, or set `VCVMON_REPO`.
+Commands work from any directory. The repository defaults to the checkout containing the script. Tab completion covers commands, plugin slugs, presets and local version tags.
 
-- `vcvmon` or `vcvmon dev`: builds plugins and Rack in the source checkout, then runs Rack. Rack's development messages appear in the terminal and append to `vcvmon.log` in the Rack checkout, with a timestamped separator on each launch. Set `VCVMON_DEV_LOG` to use a different file.
-- `vcvmon dist`: builds only this plugin against the Rack SDK, packages it, quits the installed Rack app, copies the package into its user plugin folder, then launches the installed app. This replaces computerscare without a backup and retains other installed plugins.
+## Installed Rack (macOS)
 
-Space pauses/resumes automatic rebuilds, R rebuilds without changing the pause state, and Q quits the watcher and its Rack session. A failed build leaves the current Rack session running. If Rack cannot quit because a dialog is open, dismiss it and press R to retry. Edits made during a build are picked up on the next scan.
+| Command           | Package                                                                      |
+| ----------------- | ---------------------------------------------------------------------------- |
+| `vcv dist`        | Build the current working tree with the Rack SDK                             |
+| `vcv dist 2.4.3`  | Download the specified computerscare release (also accepts `v2.4.3`)         |
+| `vcv dist latest` | Resolve GitHub's latest published release, print its version and download it |
+
+Each command prepares the package, asks installed Rack to quit, stages the package in its plugin directory, opens Rack and returns. Rack extracts the package on startup and replaces computerscare without a backup. Other installed plugins stay in place. There is no watcher or toolbar in this session. If Rack is waiting on a dialog, dismiss it and retry.
+
+Release installs require `gh` with GitHub API access, `jq` and a compatible Mac Rack 2 package. They verify the GitHub SHA-256 digest when published and check the archive and manifest before quitting Rack. They skip the SDK build. Rack 1 ZIPs are incompatible. `vcvmon dist` forwards to the same one-shot command.
+
+## Development plugins
+
+```zsh
+vcv plugins                   # list fixed, on and off plugins
+vcv plugins on Bogaudio
+vcv plugins off Bogaudio
+vcv plugins build MyPlugin    # explicitly clone if configured, then make
+vcv plugins on MyPlugin
+vcv plugins reset             # remove only CLI-managed links
+vcv preset                    # list named sets
+vcv preset minimal            # fixed plugins only
+```
+
+Plugin management uses Python 3.11+ and its standard library. It looks for compiled checkouts in `~/dev/VCV-Rack/plugins/` (the `plugins/` folder beside the Rack source directory), then falls back to the installed Mac library. Enabling creates a link in dev Rack's `plugins/` through `.vcv-links/` in the Rack checkout. Existing directories and manual links are fixed. Turning plugins off leaves checkouts, builds and the installed library alone. Changes take effect on the next launch or `vcv rebuild`.
+
+Optional `~/.config/vcv/plugins.toml` entries use plugin slugs. New checkouts default to `~/dev/VCV-Rack/plugins/<slug>/`. Set `path` for an existing checkout, `git` for a repository to clone on explicit build, and `subdir` for plugins inside larger repositories. Only build code you trust. The build runs the plugin's Makefile with `RACK_DIR` set to your Rack source checkout. Any additional project-specific dependencies must already be available.
+
+```toml
+[plugins]
+MyPlugin = { path = "~/dev/MyPlugin" }
+```
+
+Optional `~/.config/vcv/presets.toml` sets replace the managed plugin list. Apply one with `vcv preset synthesis`. A missing plugin leaves the current set intact.
+
+```toml
+[presets]
+synthesis = ["Bogaudio"]
+```
+
+## Development watcher
+
+`vcv dev` (also `vcvmon`) builds source plugins and Rack, launches dev Rack and watches computerscare. Use `vcv pause`, `vcv resume`, `vcv rebuild`, `vcv status` or `vcv logs` from another terminal. Logs append to `vcvmon.log` in the Rack checkout unless `VCVMON_DEV_LOG` is set. `vcv build`, `vcv check` and `vcv preview blunch` run the corresponding project scripts.
+
+Space pauses/resumes automatic rebuilds, R rebuilds without changing the pause state, and Q quits the watcher and its Rack session. A failed build leaves the current Rack session running. Edits made during a build are picked up on the next scan.
 
 Rack sessions launched by the watcher show a small **vcvmon** toolbar in the upper right after Rack's UI starts, including with an empty patch. It shows Watching, Paused, Changes queued, Building, or Build failed. **Pause/Resume** controls automatic rebuilding; **Rebuild** builds and restarts Rack. The controls do not affect audio transport. Normal Rack launches do not show the toolbar.
 
@@ -32,7 +75,7 @@ VCVMON_USER_DIR="$HOME/Library/Application Support/Rack2"
 
 For an older Rack installation or a custom user folder, set `VCVMON_USER_DIR` to that folder. Dist mode currently targets macOS and chooses the native CPU architecture.
 
-Run the isolated watcher tests with `zsh tests/vcvmon_test.zsh`. These use a temporary fake Rack app and plugin folder and do not touch the installed app.
+Run the isolated watcher tests with `zsh tests/vcvmon_test.zsh`, `zsh tests/vcv_cli_test.zsh` and `python3 tests/vcvmon_process_test.py`. These use a temporary fake Rack app and plugin folder and do not touch the installed app.
 
 The toolbar has **Save version**, **Save branch**, and **Options**. Both save actions switch to the new patch and add it to Recent Files.
 
