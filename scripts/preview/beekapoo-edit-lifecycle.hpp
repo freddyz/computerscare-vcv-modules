@@ -6,6 +6,35 @@ void testBeekEditLifecycle(Add add, Require require) {
   APP->scene->rackScroll->box = Rect(Vec(0, 30), Vec(1200, 710));
   APP->scene->rackScroll->setZoom(1.f);
   APP->scene->rackScroll->setGridOffset(Vec());
+  // Native Delete destroys the widget immediately. Done/Escape may run
+  // before the ordinary membership cleanup on the following frame.
+  for (bool escape : {false, true}) {
+    rack->clear(); APP->history->clear();
+    auto* host = static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview, RACK_OFFSET));
+    auto* child = add(plugin::getModel("Fundamental", "VCO"), RACK_OFFSET + Vec(900, 0));
+    auto* other = add(plugin::getModel("Fundamental", "VCF"), RACK_OFFSET + Vec(1200, 0));
+    auto id = child->module->id;
+    rack->deselectAll(); rack->select(child, true); rack->select(other, true);
+    host->groupAction(true, true);
+    host->editSubpatch();
+    auto* edit = static_cast<beekapoo::RackEditSession*>(host->editSession.get());
+    rack->deselectAll();
+    rack->getModule(id)->removeAction();
+    if (escape) {
+      widget::EventContext context; widget::Widget::HoverKeyEvent e;
+      e.context = &context; e.action = GLFW_PRESS; e.key = GLFW_KEY_ESCAPE;
+      edit->onHoverKey(e);
+    } else edit->done->action();
+    require(!host->expanded && !host->editSession && host->members.size() == 1 &&
+                host->members.front().widget.get() == other && host->members.front().holder,
+            "Immediate exit after native Delete must pack only the survivor");
+    for (auto& param : host->parameters)
+      require(param.id != id, "Deleted member must have no exposed controls");
+    APP->history->undo(); host->step();
+    require(host->members.size() == 2 && host->find(id), "Undo must restore deleted membership");
+    APP->history->redo(); host->step();
+    require(host->members.size() == 1 && !rack->getModule(id), "Redo must remove membership");
+  }
   for (bool immediate : {false, true}) for (bool escape : {false, true}) {
     rack->clear(); APP->history->clear();
     auto* owner = static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview, RACK_OFFSET));

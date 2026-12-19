@@ -1,6 +1,7 @@
 # 2.4.6
 
 - Improve resize cursor stability.
+- **Beekapoo** — Improve stability when editing and regenerating subpatches.
 
 # 2.4.5
 

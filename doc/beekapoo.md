@@ -95,6 +95,8 @@ A single polyphonic cable is used to control the various functions. A monophonic
 
 Amount and probability CV add to their knobs: +10 V adds 100 percentage points. The result is limited to 0–100%.
 
+Triggers on channels 8 and 9 wait until menus close and drags end. Repeated triggers on the same channel count once during that wait.
+
 Grow and Save New triggers require one second without a rising edge before they can trigger again. The panel buttons work during this wait.
 
 ## Saving and Loading
