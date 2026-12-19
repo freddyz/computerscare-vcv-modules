@@ -1,23 +1,19 @@
 #include "DevWatcherToolbar.hpp"
 
-#include <osdialog.h>
-
 #include <cstdio>
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
 #include <functional>
-#include <history.hpp>
 #include <map>
-#include <patch.hpp>
-#include <stdexcept>
+
+#include "Computerscare.hpp"
 
 #ifdef ARCH_MAC
 #include <dispatch/dispatch.h>
 #endif
 
-#include "Computerscare.hpp"
-#include "PatchSaveNaming.hpp"
+#include "Settings/PatchSaves.hpp"
 
 namespace {
 struct WatcherButton : ui::Button {
@@ -45,6 +41,7 @@ struct WatcherButton : ui::Button {
     ui::Button::onLeave(e);
   }
   void onAction(const ActionEvent&) override {
+    clearTip();
     if (enabled) action();
   }
   void draw(const DrawArgs& args) override {
@@ -90,6 +87,25 @@ struct WatcherButton : ui::Button {
           nvgLineTo(vg, x - direction * 2.f, 4.5f);
         }
         nvgStroke(vg);
+      } else if (icon == 8) {
+        nvgMoveTo(vg, -4, -5);
+        nvgLineTo(vg, -4, 5);
+        nvgLineTo(vg, 4, 5);
+        nvgMoveTo(vg, -4, 0);
+        nvgLineTo(vg, 4, 0);
+        nvgMoveTo(vg, -4, -5);
+        nvgLineTo(vg, 4, -5);
+        nvgStroke(vg);
+      } else if (icon == 7) {
+        nvgMoveTo(vg, -3, 5);
+        nvgLineTo(vg, -3, -5);
+        nvgMoveTo(vg, -3, 2);
+        nvgBezierTo(vg, -3, -1, 3, 1, 3, -4);
+        nvgStroke(vg);
+        nvgBeginPath(vg);
+        nvgCircle(vg, -3, -4, 1.6f);
+        nvgCircle(vg, 3, -4, 1.6f);
+        nvgFill(vg);
       } else if (icon == 6) {
         // Clockwise rebuild arrow.
         nvgArc(vg, 0, 0, 5, 0, 5.65f, NVG_CW);
@@ -112,191 +128,12 @@ struct WatcherToolbar : widget::OpaqueWidget {
   WatcherButton* rebuild = nullptr;
   WatcherButton* saveNext = nullptr;
   WatcherButton* saveBranch = nullptr;
+  WatcherButton* versions = nullptr;
   WatcherButton *options = nullptr, *sizeToggle = nullptr;
-  bool folderMode = true, minimal = false;
-  std::string plannedSource, plannedDirectory;
-  unsigned branchStart = 0;
-  struct SaveTargets {
-    std::string version, branch;
-  };
-  static const char* folderMarker() {
-    return ".computerscare-patch-folder.json";
-  }
-  std::string settingsPath() {
-    return asset::user("computerscare-patch-saves.json");
-  }
-  void writeJson(const std::string& path, json_t* value) {
-    std::string temporary = path + ".tmp";
-    int result = json_dump_file(value, temporary.c_str(), JSON_INDENT(2));
-    json_decref(value);
-    if (result != 0 || !system::rename(temporary, path)) {
-      system::remove(temporary);
-      throw std::runtime_error("Could not write " + path);
-    }
-  }
-  bool managedFolder(const std::string& directory) {
-    std::string path = system::join(directory, folderMarker());
-    if (!system::exists(path)) return false;
-    json_error_t error;
-    json_t* root = json_load_file(path.c_str(), 0, &error);
-    bool valid = root && json_integer_value(json_object_get(
-                             root, "computerscarePatchFolder")) == 1;
-    if (root) json_decref(root);
-    if (!valid)
-      throw std::runtime_error("Unrecognized patch-folder marker: " + path);
-    return true;
-  }
-  std::string saveDirectory(const std::string& source, bool create) {
-    std::string directory = system::getDirectory(source);
-    if (!folderMode) return directory;
-    if (managedFolder(directory)) return directory;
-    std::string stem = system::getStem(source);
-    // Also reuse a manually created patchxyz/patchxyz.vcv folder.
-    if (system::getFilename(directory) != stem)
-      directory = system::join(directory, stem);
-    if (create) {
-      if (!system::isDirectory(directory) &&
-          !system::createDirectories(directory))
-        throw std::runtime_error("Could not create patch folder: " + directory);
-      if (!managedFolder(directory)) {
-        json_t* marker = json_object();
-        json_object_set_new(marker, "computerscarePatchFolder",
-                            json_integer(1));
-        json_object_set_new(marker, "initialFile",
-                            json_string(system::getFilename(source).c_str()));
-        writeJson(system::join(directory, folderMarker()), marker);
-      }
-    }
-    return directory;
-  }
-  SaveTargets saveTargets(const std::string& source) {
-    const std::string directory = saveDirectory(source, false);
-    // Keep the random branch choice stable across menus, tooltips and saving.
-    if (source != plannedSource || directory != plannedDirectory) {
-      plannedSource = source;
-      plannedDirectory = directory;
-      branchStart =
-          random::u32() % unsigned(computerscare::patch_saves::words().size());
-    }
-    std::vector<std::string> existing;
-    if (system::isDirectory(directory))
-      for (const auto& path : system::getEntries(directory))
-        existing.push_back(system::getFilename(path));
-    const auto stem = system::getStem(source);
-    SaveTargets targets;
-    targets.version = system::join(
-        directory, computerscare::patch_saves::nextFilename(stem, existing));
-    while (system::exists(targets.version))
-      targets.version = system::join(
-          directory, computerscare::patch_saves::nextFilename(
-                         system::getStem(targets.version), existing));
-    computerscare::patch_saves::BranchCandidates candidates(stem, existing,
-                                                            branchStart);
-    do {
-      targets.branch = system::join(directory, candidates.next());
-    } while (system::exists(targets.branch));
-    return targets;
-  }
-  std::string saveTooltip(bool branch) {
-    const auto& source = APP->patch->path;
-    if (source.empty())
-      return "Current patch: Unsaved\nChoose a filename first";
-    try {
-      auto targets = saveTargets(source);
-      return "Current patch: " + system::getFilename(source) + "\n" +
-             (branch ? "Save branch: " : "Save version: ") +
-             system::getFilename(branch ? targets.branch : targets.version);
-    } catch (const std::exception& error) {
-      return error.what();
-    }
-  }
-  void showError(const std::string& message) {
-    WARN("Patch save: %s", message.c_str());
-    osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, message.c_str());
-  }
-  void openOptions() {
-    auto* menu = createMenu();
-    menu->addChild(createMenuLabel("Patch saves"));
-    const auto source = APP->patch->path;
-    menu->addChild(createMenuLabel(
-        "Current patch: " + (source.empty() ? std::string("Unsaved")
-                                            : system::getFilename(source))));
-    try {
-      auto targets = source.empty() ? SaveTargets{} : saveTargets(source);
-      menu->addChild(createMenuItem("Save version",
-                                    source.empty()
-                                        ? "Choose filename…"
-                                        : system::getFilename(targets.version),
-                                    [this] { savePatch(false); }));
-      menu->addChild(createMenuItem("Save branch",
-                                    source.empty()
-                                        ? "Choose filename…"
-                                        : system::getFilename(targets.branch),
-                                    [this] { savePatch(true); }));
-    } catch (const std::exception& error) {
-      menu->addChild(createMenuLabel(error.what()));
-    }
-    menu->addChild(new MenuSeparator);
-    menu->addChild(createCheckMenuItem(
-        "Save in patch folder", "", [this]() { return folderMode; },
-        [this]() {
-          try {
-            json_t* settings = json_object();
-            json_object_set_new(settings, "folderMode",
-                                json_boolean(!folderMode));
-            json_object_set_new(settings, "minimalToolbar",
-                                json_boolean(minimal));
-            writeJson(settingsPath(), settings);
-            folderMode = !folderMode;
-          } catch (const std::exception& error) {
-            showError(error.what());
-          }
-        }));
-    if (!APP->patch->path.empty()) {
-      try {
-        std::string directory = saveDirectory(APP->patch->path, false);
-        menu->addChild(
-            createMenuLabel("Folder: " + system::getFilename(directory)));
-        menu->addChild(createMenuItem("Copy folder path", "", [directory]() {
-          glfwSetClipboardString(APP->window->win, directory.c_str());
-        }));
-      } catch (const std::exception& error) {
-        menu->addChild(createMenuLabel(error.what()));
-      }
-    }
-  }
-  void savePatch(bool branch) {
-    if (APP->patch->path.empty()) APP->patch->saveDialog();
-    const std::string source = APP->patch->path;
-    if (source.empty()) return;
-    auto* button = branch ? saveBranch : saveNext;
-    int previousSavedIndex = APP->history->savedIndex;
-    try {
-      saveDirectory(source, true);
-      const auto targets = saveTargets(source);
-      const auto& target = branch ? targets.branch : targets.version;
-      // Match Rack Save As: serialize a clean history state; restore on
-      // failure.
-      APP->history->setSaved();
-      APP->patch->save(target);
-      APP->patch->path = target;
-      APP->patch->pushRecentPath(target);
-      saveNext->clearTip();
-      saveBranch->clearTip();
-      button->text = branch ? "Save branch" : "Save version";
-    } catch (const std::exception& error) {
-      APP->history->savedIndex = previousSavedIndex;
-      button->text = "Save failed";
-      showError(error.what());
-    }
-  }
+  bool minimal = false;
+  void openOptions() { cssettings::saves().appendMenu(createMenu()); }
   WatcherToolbar(const std::string& path) : control(path) {
-    json_error_t error;
-    json_t* settings = json_load_file(settingsPath().c_str(), 0, &error);
-    json_t* mode = settings ? json_object_get(settings, "folderMode") : nullptr;
-    if (json_is_boolean(mode)) folderMode = json_boolean_value(mode);
-    minimal = json_is_true(json_object_get(settings, "minimalToolbar"));
-    if (settings) json_decref(settings);
+    minimal = cssettings::prefs.minimal;
     box.size = Vec(635, 28);
     pause = new WatcherButton;
     pause->box = Rect(Vec(205, 4), Vec(75, 20));
@@ -311,45 +148,51 @@ struct WatcherToolbar : widget::OpaqueWidget {
     saveNext = new WatcherButton;
     saveNext->text = "Save version";
     saveNext->box = Rect(Vec(368, 4), Vec(95, 20));
-    saveNext->action = [this]() { savePatch(false); };
-    saveNext->tooltip = [this]() { return saveTooltip(false); };
+    saveNext->action = []() { cssettings::saves().savePatch(false); };
+    saveNext->tooltip = []() { return cssettings::saves().saveTooltip(false); };
     addChild(saveNext);
     saveBranch = new WatcherButton;
     saveBranch->text = "Save branch";
     saveBranch->box = Rect(Vec(468, 4), Vec(92, 20));
-    saveBranch->action = [this]() { savePatch(true); };
-    saveBranch->tooltip = [this]() { return saveTooltip(true); };
+    saveBranch->action = []() { cssettings::saves().savePatch(true); };
+    saveBranch->tooltip = []() {
+      return cssettings::saves().saveTooltip(true);
+    };
     addChild(saveBranch);
+    versions = new WatcherButton;
+    versions->text = "Versions";
+    versions->action = cssettings::showVersions;
+    addChild(versions);
     options = new WatcherButton;
     options->text = "Options";
-    options->box = Rect(Vec(565, 4), Vec(62, 20));
+
     options->action = [this]() { openOptions(); };
     addChild(options);
     sizeToggle = new WatcherButton;
     sizeToggle->action = [this] {
-      minimal = !minimal;
+      cssettings::prefs.minimal = minimal = !minimal;
       layout();
-      try {
-        auto* settings = json_object();
-        json_object_set_new(settings, "folderMode", json_boolean(folderMode));
-        json_object_set_new(settings, "minimalToolbar", json_boolean(minimal));
-        writeJson(settingsPath(), settings);
-      } catch (const std::exception& error) {
-        showError(error.what());
-      }
     };
     addChild(sizeToggle);
     layout();
   }
   void layout() {
-    box.size = Vec(minimal ? 118 : 663, 28);
+    bool dev = !control.empty();
+    versions->visible = !dev || !minimal;
+    versions->box = Rect(Vec(dev ? 565 : (minimal ? 52 : 201), 4),
+                         Vec(minimal ? 20 : 78, 20));
+    versions->icon = minimal ? 8 : 0;
+    versions->clearTip();
+    options->box = Rect(Vec(648, 4), Vec(62, 20));
+    pause->visible = rebuild->visible = dev;
+    box.size = Vec(dev ? (minimal ? 118 : 746) : (minimal ? 124 : 382), 28);
     pause->box = Rect(Vec(minimal ? 22 : 205, 4), Vec(minimal ? 20 : 75, 20));
     rebuild->box = Rect(Vec(minimal ? 46 : 285, 4), Vec(minimal ? 20 : 78, 20));
     rebuild->icon = minimal ? 6 : 0;
     rebuild->clearTip();
     saveNext->box =
         Rect(Vec(minimal ? 70 : 368, 4), Vec(minimal ? 20 : 95, 20));
-    sizeToggle->box = Rect(Vec(minimal ? 94 : 635, 4), Vec(20, 20));
+    sizeToggle->box = Rect(Vec(minimal ? 94 : 718, 4), Vec(20, 20));
     sizeToggle->icon = minimal ? 5 : 4;
     sizeToggle->text = minimal ? "Expand toolbar" : "Minimize toolbar";
     sizeToggle->clearTip();
@@ -360,6 +203,17 @@ struct WatcherToolbar : widget::OpaqueWidget {
     pause->icon =
         minimal ? (state == "paused" || state == "queued" ? 2 : 1) : 0;
     saveNext->icon = minimal ? 3 : 0;
+    if (!dev) {
+      saveBranch->visible = options->visible = true;
+      saveNext->box.pos.x = 4;
+      saveBranch->box =
+          Rect(Vec(minimal ? 28 : 104, 4), Vec(minimal ? 20 : 92, 20));
+      options->box =
+          Rect(Vec(minimal ? 76 : 284, 4), Vec(minimal ? 20 : 62, 20));
+      options->text = minimal ? "…" : "Options";
+      sizeToggle->box.pos.x = minimal ? 100 : 354;
+      saveBranch->icon = minimal ? 7 : 0;
+    }
     if (parent)
       box.pos.x = std::max(4.f, parent->box.size.x - box.size.x - 10.f);
   }
@@ -386,7 +240,12 @@ struct WatcherToolbar : widget::OpaqueWidget {
       box.pos =
           Vec(std::max(4.f, parent->box.size.x - box.size.x - 10.f), 34.f);
     double now = system::getTime();
-    if (now >= nextPoll) {
+    if (minimal != cssettings::prefs.minimal) {
+      minimal = cssettings::prefs.minimal;
+      layout();
+    }
+    if (control.empty()) setVisible(cssettings::prefs.toolbar);
+    if (!control.empty() && now >= nextPoll) {
       nextPoll = now + .25;
       std::ifstream file(control + ".status");
       long long heartbeat = 0;
@@ -409,6 +268,10 @@ struct WatcherToolbar : widget::OpaqueWidget {
     nvgRoundedRect(args.vg, 0, 0, box.size.x, box.size.y, 3);
     nvgFillColor(args.vg, nvgRGBA(25, 29, 31, 245));
     nvgFill(args.vg);
+    if (control.empty()) {
+      widget::OpaqueWidget::draw(args);
+      return;
+    }
     const char* label = state == "watching"   ? "Watching"
                         : state == "paused"   ? "Paused"
                         : state == "queued"   ? "Changes queued"
@@ -453,7 +316,9 @@ void installDevWatcherToolbar() {
   // absent environment or a detached widget forever.
   const char* value = std::getenv("VCVMON_CONTROL");
   static bool loggedMissing = false, loggedDeferred = false;
-  if (!value || !*value) {
+  cssettings::loadLegacyPreferences();
+  if (!value) value = "";
+  if (!*value && !cssettings::prefs.enabled() && !cssettings::installed()) {
     if (settings::devMode && !loggedMissing) {
       INFO("vcvmon toolbar inactive: VCVMON_CONTROL is not set");
       loggedMissing = true;
@@ -472,7 +337,13 @@ void installDevWatcherToolbar() {
     }
     return;
   }
+  cssettings::installTools();
   auto* scene = APP->scene;
+  if (!*value && !cssettings::prefs.toolbar) {
+    auto it = toolbars.find(scene);
+    if (it != toolbars.end() && it->second) it->second->hide();
+    return;
+  }
   auto* existing = toolbars[scene].get();
   if (existing && !existing->requestedDelete &&
       (!existing->parent || existing->parent == scene)) {
@@ -484,6 +355,7 @@ void installDevWatcherToolbar() {
     if (existing->control != value) {
       existing->control = value;
       existing->nextPoll = 0;
+      existing->layout();
       INFO("vcvmon toolbar control updated: %s", value);
     }
     return;
@@ -497,5 +369,5 @@ void installDevWatcherToolbar() {
   auto* widget = new WatcherToolbar(control);
   toolbars[scene] = widget;
   scene->addChild(widget);
-  INFO("vcvmon toolbar attached to Rack UI (control: %s)", value);
+  if (*value) INFO("vcvmon toolbar attached to Rack UI (control: %s)", value);
 }

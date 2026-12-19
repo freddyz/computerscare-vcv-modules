@@ -20,6 +20,7 @@
 
 #include "../../src/DevWatcherToolbar.hpp"
 #include "../../src/PatchSaveNaming.hpp"
+#include "../../src/Settings/VersionBrowser.hpp"
 #include <stb_image_write.h>
 
 #include <algorithm>
@@ -174,6 +175,7 @@ void checkMaxVisual(app::ModuleWidget* widget,bool& compact,const std::string& p
 #include "phlooper-storage-checks.hpp"
 #include "phlooper-thread-checks.hpp"
 #include "patch-save-checks.hpp"
+#include "settings-checks.hpp"
 #include "blunch-line-menu-checks.hpp"
 #include "blunch-settings-checks.hpp"
 #include "blunch-scan-checks.hpp"
@@ -357,16 +359,16 @@ void renderBlunchControls(plugin::Plugin& plugin, const std::string& output,
     pollState("watching");
     checkPatchSaves(toolbar,[&](widget::Widget* widget,const char* name){if(widget==toolbar)renderToolbar(name);else capture(widget,output+"/"+name,scale,false);});
     click("Minimize toolbar", "");
-    require(toolbar->box.size.x<=100,"Minimal toolbar must be tiny");
+    require(toolbar->box.size.x<=118,"Minimal toolbar must be tiny");
     int visible=0;for(auto* child:toolbar->children)if(child->visible){++visible;require(child->box.getRight()<=toolbar->box.size.x,"Mini controls fit");}
-    require(visible==3,"Mini toolbar has only pause, save version and expand");
+    require(visible==4,"Mini toolbar has pause, rebuild, save version and expand");
     pollState("watching");renderToolbar("06-toolbar-mini-watching.png");click("Pause","pause");
     pollState("queued");renderToolbar("07-toolbar-mini-paused.png");click("Resume","resume");
     std::string previousPath=APP->patch->path;APP->patch->path=asset::user("mini.vcv");
     click("Save version", "");require(APP->patch->path!=asset::user("mini.vcv")&&system::exists(APP->patch->path),"Mini save icon writes a new version");APP->patch->path=previousPath;
     APP->scene->removeChild(toolbar);delete toolbar;toolbar=nullptr;installDevWatcherToolbar();
     for(auto* child:APP->scene->children)for(auto* nested:child->children)if(auto* b=dynamic_cast<ui::Button*>(nested))if(b->text=="Save version")toolbar=child;
-    require(toolbar&&toolbar->box.size.x<=100,"Minimal preference survives toolbar recreation");
+    require(toolbar&&toolbar->box.size.x<=118,"Minimal preference survives toolbar recreation");
     click("Expand toolbar", "");require(toolbar->box.size.x>600,"Expand restores full toolbar");
     pollState("watching");renderToolbar("08-toolbar-expanded.png");
     std::puts("Watcher toolbar state and command checks passed");
@@ -943,6 +945,13 @@ int main(int argc, char** argv) {
     plugin.path = argv[1];
     plugin.slug = "computerscare";
     pluginInstance = &plugin;
+    if(argc==7 && std::string(argv[6])=="settings") {
+      modelComputerscareSettings->plugin=&plugin;
+      auto panel=std::unique_ptr<app::ModuleWidget>(modelComputerscareSettings->createModuleWidget(nullptr));
+      capture(panel.get(),std::string(argv[3])+"/00-browser.png",scale);
+      if(std::string(argv[5])=="controls")checkSettings(argv[3],scale);
+      return 0;
+    }
     if(std::getenv("SHORTCUT_PREVIEWS")) { renderShortcutOverlays(plugin,argv[3],scale); return 0; }
     if(std::getenv("CONTEXT_MENU_PRINT")) {
       renderContextMenus(plugin,argv[3],scale);

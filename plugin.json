@@ -12,6 +12,13 @@
   "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/README.MD",
   "modules": [
     {
+      "slug": "computerscare-settings",
+      "name": "Settings",
+      "description": "Save patch versions and branches, configure global computerscare tools",
+      "tags": ["Utility"],
+      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/settings.md"
+    },
+    {
       "slug": "computerscare-knolypobs",
       "name": "Knoly Pobs",
       "description": "16 knobs with polyphonic output",

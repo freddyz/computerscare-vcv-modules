@@ -16,6 +16,7 @@
 
 ## Utilities
 
+- [Settings](./doc/settings.md) — Save patch versions and configure computerscare tools
 - [Debug](./doc/debug.md): Polyphonic volt meter, sample & hold, and noise source
 - [Beekapoo](./doc/beekapoo.md): Turn a section of a patch into a module
 

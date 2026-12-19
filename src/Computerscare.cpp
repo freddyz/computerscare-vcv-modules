@@ -9,6 +9,7 @@ void init(Plugin* p) {
   installDevWatcherToolbar();
   installBeekapooRackHooks();
 
+  p->addModel(modelComputerscareSettings);
   p->addModel(modelComputerscareBeekapoo);
   p->addModel(modelComputerscarePhlooper);
   p->addModel(modelComputerscareDebug);

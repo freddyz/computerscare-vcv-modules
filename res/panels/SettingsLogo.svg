@@ -1,0 +1,28 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:ns1="http://www.inkscape.org/namespaces/inkscape" xmlns:ns2="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" xmlns:ns4="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" width="24" height="24" viewBox="0 0 7.9374997 7.9375005" version="1.1" id="svg960" ns1:version="1.0.1 (c497b03c, 2020-09-10)" ns2:docname="computerscare-logo-normal.svg">
+  <defs id="defs954" />
+    <ns2:namedview id="base" pagecolor="#ffffff" bordercolor="#666666" borderopacity="1.0" ns1:pageopacity="0.0" ns1:pageshadow="2" ns1:zoom="5.6" ns1:cx="2.0871469" ns1:cy="47.064626" ns1:document-units="mm" ns1:current-layer="layer1" ns1:document-rotation="0" showgrid="false" units="px" ns1:window-width="1252" ns1:window-height="855" ns1:window-x="0" ns1:window-y="23" ns1:window-maximized="0" />
+    <metadata id="metadata957">
+      <rdf:RDF>
+        <ns4:Work rdf:about="">
+          <dc:format>image/svg+xml</dc:format>
+          <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage" />
+          <dc:title />
+        </ns4:Work>
+      </rdf:RDF>
+    </metadata>
+    <g transform="translate(.15 .36) rotate(-5 4 4) skewX(-3) scale(.99 .91)">
+      <g ns1:label="Layer 1" ns1:groupmode="layer" id="layer1">
+        <g id="g9547" transform="matrix(0.34537854,-0.08593646,0,0.33853324,-3.2465207,0.04172361)" style="display:inline;enable-background:new">
+          <g style="display:inline" ns1:label="Layer 1" id="layer4" />
+          <path id="rect5872" d="M 11.9873 9.3234 L 19.9788 9.3234 L 19.9788 13.3192 L 11.9873 13.3192 Z M 14.6674 10.6621 L 18.6631 10.6621 L 18.6631 11.994 L 14.6674 11.994 Z" style="fill:#ffffff;fill-rule:evenodd;stroke:none" ns1:connector-curvature="0" />
+          <path id="rect5878" d="M 29.3237 9.3234 L 21.3341 9.3234 L 21.3341 13.3192 L 29.3237 13.3192 Z M 26.6442 10.6621 L 23.473 10.8712 L 23.473 12.2031 L 26.6442 11.994 Z" style="fill:#ffffff;fill-rule:evenodd;stroke:none" ns1:connector-curvature="0" />
+          <path id="rect5882" d="m 19.995058,14.667374 h 1.331921 v 3.995762 h -1.331921 z" style="fill:#ffffff;fill-rule:evenodd;stroke:none" ns1:connector-curvature="0" />
+          <path id="rect5884" d="m 20.888507,17.21991 2.579094,0.32072 v 1.33192 l -2.579094,-0.32072 z" style="fill:#ffffff;fill-rule:evenodd;stroke:none" ns1:connector-curvature="0" />
+          <path id="rect5886" d="m 11.954803,20.011301 h 2.696328 v 2.663842 h -2.696328 z" style="fill:#ffffff;fill-rule:evenodd;stroke:none" ns1:connector-curvature="0" />
+          <path id="rect5888" d="m 27.970341,20.011301 h 2.696327 v 2.663842 h -2.696327 z" style="fill:#ffffff;fill-rule:evenodd;stroke:none" ns1:connector-curvature="0" />
+          <path id="rect5890" d="m 14.651131,20.011301 h 13.351695 v 1.33192 H 14.651131 Z" style="fill:#ffffff;fill-rule:evenodd;stroke:none" ns1:connector-curvature="0" />
+        </g>
+      </g>
+    </g>
+  </svg>

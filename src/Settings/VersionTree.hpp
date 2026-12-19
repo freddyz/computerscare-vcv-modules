@@ -1,0 +1,93 @@
+#pragma once
+#include <algorithm>
+#include <ctime>
+#include <map>
+
+#include "../PatchSaveNaming.hpp"
+namespace cssettings {
+using namespace computerscare::patch_saves;
+
+// Numbers are siblings. A recognized branch word hangs from the full
+// numbered stem preceding it. Missing intermediate names remain as groups.
+inline std::string parentStem(const std::string& stem) {
+  auto parts = splitNumber(stem);
+  return parts.digits.empty() ? branchBase(stem) : parts.base;
+}
+inline std::string family(std::string stem) {
+  for (;;) {
+    auto parent = parentStem(stem);
+    if (parent == stem) return stem;
+    stem = parent;
+  }
+}
+struct Version {
+  std::string stem, path;
+  std::time_t created = 0, modified = 0;
+  uint64_t bytes = 0;
+  Version* parent = nullptr;
+  std::vector<Version*> children;
+  bool expanded = false;
+  int depth = 0;
+};
+struct VersionTree {
+  std::map<std::string, Version> entries;
+  Version* root = nullptr;
+  Version* add(const std::string& stem) {
+    auto inserted = entries.emplace(stem, Version{});
+    auto* v = &inserted.first->second;
+    if (!inserted.second) return v;
+    v->stem = stem;
+    auto parent = parentStem(stem);
+    if (parent == stem)
+      root = v;
+    else {
+      v->parent = add(parent);
+      v->parent->children.push_back(v);
+      v->depth = v->parent->depth + 1;
+    }
+    return v;
+  }
+  void prepare(Version* current) {
+    for (auto& pair : entries) {
+      auto& children = pair.second.children;
+      std::sort(children.begin(), children.end(), [](Version* a, Version* b) {
+        auto x = splitNumber(a->stem), y = splitNumber(b->stem);
+        if (x.digits.empty() != y.digits.empty()) return !x.digits.empty();
+        auto n = normalizedNumber(x.digits), m = normalizedNumber(y.digits);
+        if (n != m) return greaterNumber(m, n);
+        return a->stem < b->stem;
+      });
+    }
+    for (auto* node = current; node; node = node->parent) node->expanded = true;
+  }
+  static void append(std::vector<Version*>& rows, Version* node) {
+    if (!node) return;
+    if (!node->stem.empty()) rows.push_back(node);
+    if (node->expanded)
+      for (auto* child : node->children) append(rows, child);
+  }
+  std::vector<Version*> list(bool recent, const std::string& search) {
+    std::vector<Version*> rows;
+    if (!recent && search.empty()) {
+      append(rows, root);
+      return rows;
+    }
+    auto fold = [](std::string s) {
+      for (char& c : s)
+        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+      return s;
+    };
+    auto query = fold(search);
+    for (auto& p : entries) {
+      auto& v = p.second;
+      if (!v.path.empty() &&
+          fold(v.stem + ".vcv").find(query) != std::string::npos)
+        rows.push_back(&v);
+    }
+    std::stable_sort(rows.begin(), rows.end(), [](Version* a, Version* b) {
+      return a->modified > b->modified;
+    });
+    return rows;
+  }
+};
+}  // namespace cssettings

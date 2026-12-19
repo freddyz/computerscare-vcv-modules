@@ -15,6 +15,7 @@ void installBeekapooRackHooks();
         Wally Porkshop
 */
 // Forward-declare each Model, defined in each module source file
+extern Model* modelComputerscareSettings;
 extern Model* modelComputerscareDebug;
 
 extern Model* modelComputerscarePatchSequencer;

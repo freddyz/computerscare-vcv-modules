@@ -284,6 +284,8 @@ run_tests() {
   /tmp/cs_beekapoo_patch_planner_test
   g++ -O1 -std=c++11 -I src tests/patch_save_naming_test.cpp -o /tmp/cs_patch_save_naming_test
   /tmp/cs_patch_save_naming_test
+  g++ -O1 -std=c++11 -I src tests/version_tree_test.cpp -o /tmp/cs_version_tree_test
+  /tmp/cs_version_tree_test
   g++ -O1 -std=c++11 -I src tests/voly_pector_keyboard_test.cpp -o /tmp/cs_voly_keyboard_test
   /tmp/cs_voly_keyboard_test
   g++ -O1 -std=c++11 -I src tests/voly_pector_layout_test.cpp -o /tmp/cs_voly_layout_test

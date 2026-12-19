@@ -73,7 +73,7 @@ void checkPatchSaves(rack::widget::Widget*& toolbar,Capture capture) {
     if(auto* b=dynamic_cast<ui::Button*>(control))if(b->text=="Save version")toolbar=child;
   require(toolbar,"Toolbar recreates using saved preferences");
   source("loose.vcv");click("Save version");require(APP->patch->path==system::join(scratch,"loose1.vcv"),"Folder mode off saves beside the current patch");
-  json_t* settings=json_load_file(asset::user("computerscare-patch-saves.json").c_str(),0,&error);
+  json_t* settings=::settingsToJson();
   require(settings&&json_is_false(json_object_get(settings,"folderMode")),"Folder preference is persisted");json_decref(settings);
   toggle();
   std::string manual=system::join(scratch,"manual");system::createDirectories(manual);

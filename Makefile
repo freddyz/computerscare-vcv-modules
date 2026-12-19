@@ -27,5 +27,5 @@ include $(RACK_DIR)/plugin.mk
 # Portaloof uses raw OpenGL calls (glBindTexture, glCopyTexSubImage2D, etc.)
 # ARCH_WIN is defined by plugin.mk, so this must come after the include.
 ifdef ARCH_WIN
-LDFLAGS += -lopengl32
+LDFLAGS += -lopengl32 -lshell32 -lole32
 endif
