@@ -429,8 +429,6 @@ struct NumberDisplayWidget3 : TransparentWidget {
   int* value = nullptr;
   ComputerscarePatchSequencer* module = nullptr;
   std::string fontPath = "res/fonts/Segment7Standard.ttf";
-  std::shared_ptr<Font> font;
-  std::string loadedFontPath;
 
   NumberDisplayWidget3() {
 
@@ -473,11 +471,7 @@ struct NumberDisplayWidget3 : TransparentWidget {
     }
   }
   std::shared_ptr<Font> getFont() {
-    if (!font || loadedFontPath != fontPath) {
-      loadedFontPath = fontPath;
-      font = APP->window->loadFont(asset::plugin(pluginInstance, fontPath));
-    }
-    return font;
+    return APP->window->loadFont(asset::plugin(pluginInstance, fontPath));
   }
 };
 

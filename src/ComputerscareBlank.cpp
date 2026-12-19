@@ -905,6 +905,7 @@ struct CustomBlankGifPlayback {
   std::vector<std::vector<int>> frameScripts;
 
   void clear() {
+    if (gifBuddy.initialized) gifBuddy = {};
     imageHandle = 0;
     imageWidth = 0;
     imageHeight = 0;
@@ -1092,9 +1093,23 @@ struct tPNGDisplay : TBase {
     nvgRestore(args.vg);
   }
 
+  void onContextDestroy(const widget::Widget::ContextDestroyEvent& e) override {
+    img = gifBuddy.imageHandle = 0;
+    previousPlayback.imageHandle = previousPlayback.gifBuddy.imageHandle = 0;
+    TBase::onContextDestroy(e);
+  }
+
   void drawImage(const BGPanel::DrawArgs& args) {
     if (blankModule && blankModule->loadedJSON) {
       std::string modulePath = blankModule->getPath();
+      // Restore decoded frames without resetting playback, zoom or a crossfade.
+      if (!img && gifBuddy.initialized)
+        img = gifBuddy.restoreImage(args.vg, imgWidth, imgHeight,
+                                    displayedMappedFrame);
+      if (hasPreviousImage && !previousPlayback.imageHandle)
+        previousPlayback.imageHandle = previousPlayback.gifBuddy.restoreImage(
+            args.vg, previousPlayback.imageWidth, previousPlayback.imageHeight,
+            previousPlayback.mappedFrame);
       if (path != modulePath) {
         if (blankModule->crossfadePending && img > 0 && imgWidth > 0 &&
             imgHeight > 0) {

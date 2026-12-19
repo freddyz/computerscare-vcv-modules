@@ -15,6 +15,7 @@ PREVIEW_MODE=scenarios
 RENDERER=cgl
 while (($#)); do
   case "$1" in
+    window-reopen) MODULE=window-reopen; shift ;;
     groups) MODULE=groups; PREVIEW_MODE=browser; shift ;;
     phlooper) MODULE=phlooper; shift ;;
     blunch) MODULE=blunch; PREVIEW_MODE=browser; shift ;;
@@ -26,7 +27,7 @@ while (($#)); do
     --controls) PREVIEW_MODE=controls; shift ;;
     --no-build) BUILD_PLUGIN=0; shift ;;
     -h|--help)
-      echo "Usage: scripts/preview-module.sh [groups|phlooper|blunch|beekapoo|mely-porge|voly-pector|laundry-soup] [--output DIR] [--scale 2] [--no-build] [--browser] [--controls] [--renderer cgl|glfw]"
+      echo "Usage: scripts/preview-module.sh [window-reopen|groups|phlooper|blunch|beekapoo|mely-porge|voly-pector|laundry-soup] [--output DIR] [--scale 2] [--no-build] [--browser] [--controls] [--renderer cgl|glfw]"
       echo "RACK_DIR must contain a built Rack library and res/. No audio device or patch is opened."
       echo "Images and the preview executable default to ignored build/previews/."
       exit 0 ;;
@@ -86,6 +87,12 @@ if [[ ! -f "$REPO_DIR/plugin.dylib" ]]; then
   exit 1
 fi
 PREVIEW_BIN="$REPO_DIR/build/previews/phlooper-preview"
+PREVIEW_SRC="$REPO_DIR/scripts/preview/phlooper.cpp"
+if [[ "$MODULE" == window-reopen ]]; then
+  RENDERER=glfw
+  PREVIEW_BIN="$REPO_DIR/build/previews/window-reopen-check"
+  PREVIEW_SRC="$REPO_DIR/scripts/preview/window-reopen.cpp"
+fi
 RACK_STAMP="$PREVIEW_BIN.rack-dir"
 REBUILD_PREVIEW=0
 if [[ ! -f "$RACK_STAMP" || "$(cat "$RACK_STAMP" 2>/dev/null)" != "$RACK_PREVIEW_DIR" ||
@@ -103,7 +110,7 @@ if [[ $REBUILD_PREVIEW == 1 ]]; then
   python3 "$REPO_DIR/scripts/preview/prepare-render-window.py" "$RACK_PREVIEW_DIR" "$REPO_DIR/build/previews/render-window.cpp"
 c++ -std=c++11 -O2 -DARCH_MAC -Wno-deprecated-declarations -I"$RACK_PREVIEW_DIR/include" \
   -I"$RACK_PREVIEW_DIR/dep/include" -I"$REPO_DIR/src" \
-  "$REPO_DIR/scripts/preview/phlooper.cpp" "$REPO_DIR/build/previews/render-window.cpp" "$REPO_DIR/plugin.dylib" \
+  "$PREVIEW_SRC" "$REPO_DIR/build/previews/render-window.cpp" "$REPO_DIR/plugin.dylib" \
   -L"$RACK_PREVIEW_DIR" -lRack -framework OpenGL -framework CoreFoundation \
   -Wl,-rpath,"$REPO_DIR" -Wl,-rpath,"$RACK_PREVIEW_DIR" \
   -o "$PREVIEW_BIN"
@@ -112,4 +119,4 @@ else
   echo "Using cached preview runner."
 fi
 RACK_PREVIEW_RENDERER="$RENDERER" DYLD_LIBRARY_PATH="$RACK_PREVIEW_DIR:$REPO_DIR${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
-  "$REPO_DIR/build/previews/phlooper-preview" "$REPO_DIR" "$RACK_PREVIEW_DIR" "$OUTPUT_DIR" "$SCALE" "$PREVIEW_MODE" "$MODULE"
+  "$PREVIEW_BIN" "$REPO_DIR" "$RACK_PREVIEW_DIR" "$OUTPUT_DIR" "$SCALE" "$PREVIEW_MODE" "$MODULE"

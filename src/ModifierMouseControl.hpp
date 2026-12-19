@@ -63,12 +63,8 @@ struct ComputerscareModifierMouseControl {
   bool shouldShowHint(Widget* owner) const { return isMouseOverOwner(owner); }
 
   static std::shared_ptr<Font> overlayFont() {
-    static std::shared_ptr<Font> font;
-    if (!font) {
-      font = APP->window->loadFont(
-          asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
-    }
-    return font;
+    return APP->window->loadFont(
+        asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
   }
 
   static bool isMouseOverOwner(Widget* owner) {
