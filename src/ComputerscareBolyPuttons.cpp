@@ -13,7 +13,7 @@ struct ComputerscareBolyPuttons : ComputerscarePolyModule {
   rack::dsp::SchmittTrigger momentaryTriggers[16];
   rack::dsp::PulseGenerator pulseGen[16];
 
-  ComputerscareSVGPanel* panelRef;
+  ComputerscareSVGPanel* panelRef = nullptr;
   enum ParamIds {
     TOGGLE,
     POLY_CHANNELS = TOGGLE + numToggles,
@@ -27,6 +27,9 @@ struct ComputerscareBolyPuttons : ComputerscarePolyModule {
 
   ComputerscareBolyPuttons() {
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
+    // Preserve unused IDs so saved parameter mappings keep their indices.
+    configParam(MOMENTARY_MODE, 0.f, 0.f, 0.f, "Unused")->randomizeEnabled =
+        false;
 
     for (int i = 0; i < numToggles; i++) {
       configSwitch(TOGGLE + i, 0.f, 1.f, 0.f,
@@ -175,9 +178,9 @@ struct ComputerscareBolyPuttons : ComputerscarePolyModule {
 };
 
 struct DisableableParamWidget : SmallIsoButton {
-  ComputerscareBolyPuttons* module;
-  SmallLetterDisplay* smallLetterDisplay;
-  int channel;
+  ComputerscareBolyPuttons* module = nullptr;
+  SmallLetterDisplay* smallLetterDisplay = nullptr;
+  int channel = 0;
   Vec labelOffset = Vec(0, 0);
   bool pressed = false;
 
@@ -239,12 +242,12 @@ struct ComputerscareBolyPuttonsWidget : ModuleWidget {
       addLabeledButton(std::to_string(i + 1), xx, yy, module, i, dx, dy);
     }
 
-    addInput(createInput<InPort>(Vec(9, 58), module,
-                                 ComputerscareBolyPuttons::A_INPUT));
-    addInput(createInput<PointingUpPentagonPort>(
+    addInput(createInput<JackLargePointingDown>(
+        Vec(9, 58), module, ComputerscareBolyPuttons::A_INPUT));
+    addInput(createInput<JackLargePointingUp>(
         Vec(33, 55), module, ComputerscareBolyPuttons::B_INPUT));
 
-    addOutput(createOutput<PointingUpPentagonPort>(
+    addOutput(createOutput<JackLargePointingUp>(
         Vec(1, 24), module, ComputerscareBolyPuttons::POLY_OUTPUT));
     bolyPuttons = module;
   }
@@ -266,14 +269,14 @@ struct ComputerscareBolyPuttonsWidget : ModuleWidget {
   }*/
   void appendContextMenu(Menu* menu) override;
 
-  DisableableParamWidget* button;
-  PolyOutputChannelsWidget* channelWidget;
-  ComputerscareBolyPuttons* bolyPuttons;
-  SmallLetterDisplay* smallLetterDisplay;
+  DisableableParamWidget* button = nullptr;
+  PolyOutputChannelsWidget* channelWidget = nullptr;
+  ComputerscareBolyPuttons* bolyPuttons = nullptr;
+  SmallLetterDisplay* smallLetterDisplay = nullptr;
 };
 struct OutputRangeItem : MenuItem {
-  ComputerscareBolyPuttons* bolyPuttons;
-  int outputRangeEnum;
+  ComputerscareBolyPuttons* bolyPuttons = nullptr;
+  int outputRangeEnum = 0;
   void onAction(const event::Action& e) override {
     bolyPuttons->outputRangeEnum = outputRangeEnum;
   }
@@ -283,7 +286,7 @@ struct OutputRangeItem : MenuItem {
   }
 };
 struct RadioModeMenuItem : MenuItem {
-  ComputerscareBolyPuttons* bolyPuttons;
+  ComputerscareBolyPuttons* bolyPuttons = nullptr;
   RadioModeMenuItem() {}
   void onAction(const event::Action& e) override { bolyPuttons->toggleRadio(); }
   void step() override {
@@ -292,7 +295,7 @@ struct RadioModeMenuItem : MenuItem {
   }
 };
 struct MomentaryModeMenuItem : MenuItem {
-  ComputerscareBolyPuttons* bolyPuttons;
+  ComputerscareBolyPuttons* bolyPuttons = nullptr;
   MomentaryModeMenuItem() {}
   void onAction(const event::Action& e) override {
     bolyPuttons->toggleMomentary();

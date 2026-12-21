@@ -426,8 +426,8 @@ void ComputerscarePatchSequencer::process(const ProcessArgs& args) {
 
 ////////////////////////////////////
 struct NumberDisplayWidget3 : TransparentWidget {
-  int* value;
-  ComputerscarePatchSequencer* module;
+  int* value = nullptr;
+  ComputerscarePatchSequencer* module = nullptr;
   std::string fontPath = "res/fonts/Segment7Standard.ttf";
 
   NumberDisplayWidget3() {
@@ -450,8 +450,7 @@ struct NumberDisplayWidget3 : TransparentWidget {
     Widget::drawLayer(args, layer);
   }
   void drawText(const BGPanel::DrawArgs& args) {
-    std::shared_ptr<Font> font =
-        APP->window->loadFont(asset::plugin(pluginInstance, fontPath));
+    std::shared_ptr<Font> font = getFont();
     if (font) {
       // text
       nvgFontSize(args.vg, 18);
@@ -470,6 +469,9 @@ struct NumberDisplayWidget3 : TransparentWidget {
       nvgFillColor(args.vg, textColor);
       nvgText(args.vg, textPos.x, textPos.y, to_display.str().c_str(), NULL);
     }
+  }
+  std::shared_ptr<Font> getFont() {
+    return APP->window->loadFont(asset::plugin(pluginInstance, fontPath));
   }
 };
 
@@ -524,28 +526,28 @@ struct ComputerscarePatchSequencerWidget : ModuleWidget {
             ComputerscarePatchSequencer::SWITCH_LIGHTS + i + j * 10 + 100));
       }
 
-      addInput(
-          createInput<InPort>(Vec(3, i * row_spacing + top_row), module,
-                              ComputerscarePatchSequencer::INPUT_JACKS + i));
+      addInput(createInput<JackLargePointingDown>(
+          Vec(3, i * row_spacing + top_row), module,
+          ComputerscarePatchSequencer::INPUT_JACKS + i));
 
       if (i % 2) {
-        addOutput(createOutput<PointingUpPentagonPort>(
+        addOutput(createOutput<JackLargePointingUp>(
             Vec(33 + i * column_spacing, top_row + 10 * row_spacing), module,
             ComputerscarePatchSequencer::OUTPUTS + i));
       } else {
-        addOutput(createOutput<InPort>(
+        addOutput(createOutput<JackLargePointingDown>(
             Vec(33 + i * column_spacing, top_row + 10 * row_spacing), module,
             ComputerscarePatchSequencer::OUTPUTS + i));
       }
     }
 
     // clock input
-    addInput(createInput<InPort>(Vec(24, 37), module,
-                                 ComputerscarePatchSequencer::TRG_INPUT));
+    addInput(createInput<JackLargePointingDown>(
+        Vec(24, 37), module, ComputerscarePatchSequencer::TRG_INPUT));
 
     // reset input
-    addInput(createInput<InPort>(Vec(24, 3), module,
-                                 ComputerscarePatchSequencer::RESET_INPUT));
+    addInput(createInput<JackLargePointingDown>(
+        Vec(24, 3), module, ComputerscarePatchSequencer::RESET_INPUT));
 
     // manual clock button
     addParam(createParam<LEDButton>(
@@ -556,8 +558,8 @@ struct ComputerscarePatchSequencerWidget : ModuleWidget {
                                     ComputerscarePatchSequencer::RESET_PARAM));
 
     // randomize input
-    addInput(createInput<InPort>(Vec(270, 0), module,
-                                 ComputerscarePatchSequencer::RANDOMIZE_INPUT));
+    addInput(createInput<JackLargePointingDown>(
+        Vec(270, 0), module, ComputerscarePatchSequencer::RANDOMIZE_INPUT));
 
     // active step display
     NumberDisplayWidget3* display = new NumberDisplayWidget3();
@@ -609,10 +611,10 @@ struct ComputerscarePatchSequencerWidget : ModuleWidget {
    }*/
   void appendContextMenu(Menu* menu) override;
 
-  ComputerscarePatchSequencer* fatherSon;
+  ComputerscarePatchSequencer* fatherSon = nullptr;
 };
 struct OnlyRandomizeActiveMenuItem : MenuItem {
-  ComputerscarePatchSequencer* patchSequencer;
+  ComputerscarePatchSequencer* patchSequencer = nullptr;
   OnlyRandomizeActiveMenuItem() {}
   void onAction(const event::Action& e) override {
     patchSequencer->onlyRandomizeActive = !patchSequencer->onlyRandomizeActive;

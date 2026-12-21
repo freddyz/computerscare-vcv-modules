@@ -382,7 +382,7 @@ struct ComputerscarePortaloof : Module {
   int legacyKaleidStyle = -1;
   bool legacyKaleidStylePending = false;
 
-  // Effective row state — computed in process(), read in drawLayer()
+  // process() computes the effective row state for drawLayer().
   bool freezeMode = false;
   bool lastFreezeMode = false;
   float inputSourceMix = -1.f;

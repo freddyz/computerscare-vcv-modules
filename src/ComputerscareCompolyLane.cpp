@@ -766,17 +766,18 @@ struct ComputerscareCompolyLaneWidget : ModuleWidget {
       addCoordinateLabel(lanePos[i].plus(Vec(7.f, -10.f)), module,
                          inputModes[i], i % 2 == 1);
 
-      addInput(createInput<InPort>(lanePos[i], module, valueInputs[i]));
+      addInput(createInput<JackLargePointingDown>(lanePos[i], module,
+                                                  valueInputs[i]));
 
       computerscare::addCvControlGroup<SmoothKnob, SmallKnob,
-                                       PointingUpPentagonPort>(
+                                       JackLargePointingUp>(
           this, module, lanePos[i].plus(Vec(0.f, 38.f)),
           computerscare::CvControlGroupIds(scaleVals[i], scaleTrims[i],
                                            scaleCvs[i]),
           laneControlLayout);
 
       computerscare::addCvControlGroup<SmoothKnob, ComputerscareDotKnob,
-                                       PointingUpPentagonPort>(
+                                       JackLargePointingUp>(
           this, module, lanePos[i].plus(Vec(0.f, 146.f)),
           computerscare::CvControlGroupIds(offsetVals[i], offsetTrims[i],
                                            offsetCvs[i]),

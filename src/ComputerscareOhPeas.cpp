@@ -47,8 +47,8 @@ struct ComputerscareOhPeas : Module {
   std::string lastFormula = "52";
 
   std::string numDivisionsString = "";
-  SmallLetterDisplay* numDivisionsDisplay;
-  SmallLetterDisplay* globalTransposeDisplay;
+  SmallLetterDisplay* numDivisionsDisplay = nullptr;
+  SmallLetterDisplay* globalTransposeDisplay = nullptr;
 
   Quantizer quant;
 
@@ -204,7 +204,7 @@ void ComputerscareOhPeas::process(const ProcessArgs& args) {
 }
 
 struct SetQuantizationModeMenuItem : MenuItem {
-  ComputerscareOhPeas* peas;
+  ComputerscareOhPeas* peas = nullptr;
 
   bool mode = true;
   SetQuantizationModeMenuItem(bool evenMode) { mode = evenMode; }
@@ -215,10 +215,8 @@ struct SetQuantizationModeMenuItem : MenuItem {
   }
 };
 struct PeasTF2 : ComputerscareTextField {
-  ComputerscareOhPeas* module;
-  int fontSize = 16;
+  ComputerscareOhPeas* module = nullptr;
   int rowIndex = 0;
-  bool inError = false;
 
   PeasTF2() { ComputerscareTextField(); };
   void draw(const DrawArgs& args) override {
@@ -241,8 +239,8 @@ struct PeasTF2 : ComputerscareTextField {
   // int getTextPosition(math::Vec mousePos) override;
 };
 struct PeasSmallDisplay : SmallLetterDisplay {
-  ComputerscareOhPeas* module;
-  int type;
+  ComputerscareOhPeas* module = nullptr;
+  int type = 0;
   PeasSmallDisplay(int t) {
     type = t;
     SmallLetterDisplay();
@@ -333,14 +331,15 @@ struct ComputerscareOhPeasWidget : ModuleWidget {
     for (int i = 0; i < numChannels; i++) {
       xx = x + dx * i + randAmt * (2 * random::uniform() - .5);
       y += randAmt * (random::uniform() - .5);
-      addInput(createInput<InPort>(mm2px(Vec(xx, y - 0.8)), module,
-                                   ComputerscareOhPeas::CHANNEL_INPUT + i));
+      addInput(createInput<JackLargePointingDown>(
+          mm2px(Vec(xx, y - 0.8)), module,
+          ComputerscareOhPeas::CHANNEL_INPUT + i));
 
       addParam(createParam<SmallKnob>(mm2px(Vec(xx + 2, y + 34)), module,
                                       ComputerscareOhPeas::SCALE_TRIM + i));
 
-      addInput(createInput<InPort>(mm2px(Vec(xx, y + 40)), module,
-                                   ComputerscareOhPeas::SCALE_CV + i));
+      addInput(createInput<JackLargePointingDown>(
+          mm2px(Vec(xx, y + 40)), module, ComputerscareOhPeas::SCALE_CV + i));
 
       addParam(createParam<SmoothKnob>(mm2px(Vec(xx, y + 50)), module,
                                        ComputerscareOhPeas::SCALE_VAL + i));
@@ -349,18 +348,19 @@ struct ComputerscareOhPeasWidget : ModuleWidget {
           mm2px(Vec(xx + 2, y + 64)), module,
           ComputerscareOhPeas::OFFSET_TRIM + i));
 
-      addInput(createInput<InPort>(mm2px(Vec(xx, y + 70)), module,
-                                   ComputerscareOhPeas::OFFSET_CV + i));
+      addInput(createInput<JackLargePointingDown>(
+          mm2px(Vec(xx, y + 70)), module, ComputerscareOhPeas::OFFSET_CV + i));
 
       addParam(createParam<SmoothKnob>(mm2px(Vec(xx, y + 80)), module,
                                        ComputerscareOhPeas::OFFSET_VAL + i));
 
-      addOutput(createOutput<OutPort>(mm2px(Vec(xx, y + 93)), module,
-                                      ComputerscareOhPeas::SCALED_OUTPUT + i));
+      addOutput(createOutput<JackLargeOutlinePointingUp>(
+          mm2px(Vec(xx, y + 93)), module,
+          ComputerscareOhPeas::SCALED_OUTPUT + i));
 
-      addOutput(
-          createOutput<InPort>(mm2px(Vec(xx + 1, y + 108)), module,
-                               ComputerscareOhPeas::QUANTIZED_OUTPUT + i));
+      addOutput(createOutput<JackLargePointingDown>(
+          mm2px(Vec(xx + 1, y + 108)), module,
+          ComputerscareOhPeas::QUANTIZED_OUTPUT + i));
     }
     peas = module;
   }
@@ -378,18 +378,18 @@ struct ComputerscareOhPeasWidget : ModuleWidget {
       }
   }*/
 
-  ComputerscareOhPeas* peas;
-  PeasTF2* textFieldTemp;
-  SmallLetterDisplay* trimPlusMinus;
-  PeasSmallDisplay* ndd;
-  PeasSmallDisplay* transposeDisplay;
+  ComputerscareOhPeas* peas = nullptr;
+  PeasTF2* textFieldTemp = nullptr;
+  SmallLetterDisplay* trimPlusMinus = nullptr;
+  PeasSmallDisplay* ndd = nullptr;
+  PeasSmallDisplay* transposeDisplay = nullptr;
   void scaleItemAdd(ComputerscareOhPeas* peas, Menu* menu, std::string scale,
                     std::string label);
   void appendContextMenu(Menu* menu) override;
 };
 struct SetScaleMenuItem : MenuItem {
-  ComputerscareOhPeas* peas;
-  ComputerscareOhPeasWidget* peasWidget;
+  ComputerscareOhPeas* peas = nullptr;
+  ComputerscareOhPeasWidget* peasWidget = nullptr;
   std::string scale = "221222";
   SetScaleMenuItem(std::string scaleInput) { scale = scaleInput; }
 
@@ -401,7 +401,7 @@ struct SetScaleMenuItem : MenuItem {
   }
 };
 struct SetGainModeMenuItem : MenuItem {
-  ComputerscareOhPeas* peas;
+  ComputerscareOhPeas* peas = nullptr;
   int channel = 0;
   bool enabled = false;
 
@@ -415,7 +415,7 @@ struct SetGainModeMenuItem : MenuItem {
   }
 };
 struct SetAllGainModesMenuItem : MenuItem {
-  ComputerscareOhPeas* peas;
+  ComputerscareOhPeas* peas = nullptr;
   bool enabled = false;
 
   void onAction(const event::Action& e) override {

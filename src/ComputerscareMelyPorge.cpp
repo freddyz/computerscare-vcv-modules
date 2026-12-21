@@ -456,7 +456,7 @@ struct MelyPorgeBlockNumber : Widget {
       asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf");
 
   void draw(const DrawArgs& args) override {
-    std::shared_ptr<Font> font = APP->window->loadFont(fontPath);
+    std::shared_ptr<Font> font = getFont();
     if (!font) {
       return;
     }
@@ -467,6 +467,8 @@ struct MelyPorgeBlockNumber : Widget {
     nvgFillColor(args.vg, BLACK);
     nvgText(args.vg, box.size.x, box.size.y * 0.5f, value.c_str(), NULL);
   }
+
+  std::shared_ptr<Font> getFont() { return APP->window->loadFont(fontPath); }
 };
 
 struct MelyPorgeDisableableSmallKnob : ComputerscareRoundKnob {
@@ -544,7 +546,7 @@ struct MelyPorgeDisableableSmoothKnob : ComputerscareRoundKnob {
   }
 };
 
-struct MelyPorgeInsertPort : PointingUpPentagonPort {
+struct MelyPorgeInsertPort : JackLargePointingUp {
   int blockIndex = 0;
 
   void step() override {
@@ -563,7 +565,7 @@ struct MelyPorgeInsertPort : PointingUpPentagonPort {
       }
     }
 
-    PointingUpPentagonPort::step();
+    JackLargePointingUp::step();
   }
 };
 
@@ -1014,6 +1016,11 @@ struct MelyPorgeModeButton : ComputerscareBlankButton {
     return module && blockIndex > module->polyChannels - 1;
   }
 
+  std::shared_ptr<Font> getFont() {
+    return APP->window->loadFont(
+        asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
+  }
+
   void draw(const DrawArgs& args) override {
     updateMenuFrame();
     nvgSave(args.vg);
@@ -1023,8 +1030,7 @@ struct MelyPorgeModeButton : ComputerscareBlankButton {
     nvgScale(args.vg, 0.82f, 1.f);
     ComputerscareBlankButton::draw(args);
     nvgRestore(args.vg);
-    std::shared_ptr<Font> font = APP->window->loadFont(
-        asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
+    std::shared_ptr<Font> font = getFont();
     if (!font) {
       return;
     }
@@ -1094,8 +1100,8 @@ struct ComputerscareMelyPorgeWidget : ModuleWidget {
 
     addChild(new PolyOutputChannelsWidget(
         Vec(119.f, 4.f), module, ComputerscareMelyPorge::POLY_CHANNELS));
-    addOutput(createOutput<InPort>(Vec(144.f, 3.f), module,
-                                   ComputerscareMelyPorge::POLY_OUTPUT));
+    addOutput(createOutput<JackLargePointingDown>(
+        Vec(144.f, 3.f), module, ComputerscareMelyPorge::POLY_OUTPUT));
 
     addMainInputRow(module, 20.f, 23.f);
 
@@ -1124,7 +1130,7 @@ struct ComputerscareMelyPorgeWidget : ModuleWidget {
   }
 
   void addMainInputRow(ComputerscareMelyPorge* module, float x, float y) {
-    addInput(createInput<PointingUpPentagonPort>(
+    addInput(createInput<JackLargePointingUp>(
         Vec(x, y), module, ComputerscareMelyPorge::POLY_INPUT));
     addParam(createParam<SmallKnob>(Vec(x + 38.f, y + 4.f), module,
                                     ComputerscareMelyPorge::GLOBAL_ATTEN));

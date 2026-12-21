@@ -34,6 +34,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #pragma once
+#include <memory>
+
 #include "rack.hpp"
 
 using namespace rack;
@@ -43,20 +45,22 @@ struct ComputerscareResizeHandle : OpaqueWidget {
   float minWidth = 3 * RACK_GRID_WIDTH;
   Vec dragPos;
   Rect originalBox;
+  std::function<void(Rect, bool)> resize;
 
   ComputerscareResizeHandle() {
     box.size = Vec(RACK_GRID_WIDTH * 1, RACK_GRID_HEIGHT);
   }
   void onEnter(const event::Enter& e) override {
     OpaqueWidget::onEnter(e);
-    static GLFWcursor* resizeCursor = nullptr;
-    if (!resizeCursor)
-      resizeCursor = glfwCreateStandardCursor(GLFW_HRESIZE_CURSOR);
-    glfwSetCursor(APP->window->win, resizeCursor);
+    if (!APP || !APP->window || !APP->window->win) return;
+    // Never reuse a native cursor across hover sessions or Rack windows.
+    if (resizeCursor) return;
+    resizeCursor.reset(glfwCreateStandardCursor(GLFW_HRESIZE_CURSOR));
+    if (resizeCursor) glfwSetCursor(APP->window->win, resizeCursor.get());
   }
   void onLeave(const event::Leave& e) override {
     OpaqueWidget::onLeave(e);
-    glfwSetCursor(APP->window->win, nullptr);
+    resizeCursor.reset();
   }
   void onDragStart(const event::DragStart& e) override {
     if (e.button != GLFW_MOUSE_BUTTON_LEFT) return;
@@ -89,6 +93,11 @@ struct ComputerscareResizeHandle : OpaqueWidget {
       newBox.pos.x = originalBox.pos.x + originalBox.size.x - newBox.size.x;
     }
 
+    if (resize) {
+      resize(newBox, right);
+      return;
+    }
+
     // Set box and test whether it's valid
     mw->box = newBox;
     if (!APP->scene->rack->requestModulePos(mw, newBox.pos)) {
@@ -98,6 +107,12 @@ struct ComputerscareResizeHandle : OpaqueWidget {
 
   void onDragEnd(const event::DragEnd& e) override {
     OpaqueWidget::onDragEnd(e);
-    glfwSetCursor(APP->window->win, nullptr);
+    resizeCursor.reset();
   }
+
+ private:
+  // GLFW restores the default pointer only if this cursor is still in use.
+  // No window access when Rack finalizes a hovered or dragged widget.
+  std::unique_ptr<GLFWcursor, decltype(&glfwDestroyCursor)> resizeCursor{
+      nullptr, glfwDestroyCursor};
 };

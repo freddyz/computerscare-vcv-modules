@@ -62,6 +62,11 @@ struct ComputerscareModifierMouseControl {
 
   bool shouldShowHint(Widget* owner) const { return isMouseOverOwner(owner); }
 
+  static std::shared_ptr<Font> overlayFont() {
+    return APP->window->loadFont(
+        asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
+  }
+
   static bool isMouseOverOwner(Widget* owner) {
     if (!owner || !APP || !APP->scene) return false;
     math::Vec mouse = APP->scene->getMousePos();
@@ -86,8 +91,7 @@ struct ComputerscareModifierMouseControl {
     nvgStrokeWidth(args.vg, 1.5f + pulse * 0.8f);
     nvgStrokeColor(args.vg, nvgRGB(0x21, 0x12, 0x08));
     nvgStroke(args.vg);
-    std::shared_ptr<Font> font = APP->window->loadFont(
-        asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
+    std::shared_ptr<Font> font = overlayFont();
     if (font) {
       nvgFontFaceId(args.vg, font->handle);
       nvgFontSize(args.vg, 13.f);
@@ -99,6 +103,16 @@ struct ComputerscareModifierMouseControl {
     nvgRestore(args.vg);
   }
 
+  static void drawFocusStripe(const Widget::DrawArgs& args,
+                              math::Rect panelRect, float opacity = 1.f) {
+    nvgSave(args.vg);
+    nvgBeginPath(args.vg);
+    nvgRect(args.vg, panelRect.pos.x, panelRect.pos.y, 3.f, panelRect.size.y);
+    nvgFillColor(args.vg, nvgRGBAf(1.f, 123.f / 255.f, 44.f / 255.f, opacity));
+    nvgFill(args.vg);
+    nvgRestore(args.vg);
+  }
+
   static void drawPanelHint(const Widget::DrawArgs& args, math::Rect panelRect,
                             Widget* owner) {
     if (!isMouseOverOwner(owner)) return;
@@ -107,15 +121,9 @@ struct ComputerscareModifierMouseControl {
         isActive ? nvgRGB(0xff, 0x7b, 0x2c) : nvgRGBA(0xff, 0xfb, 0xf2, 0x9c);
 
     nvgSave(args.vg);
-    if (isActive) {
-      nvgBeginPath(args.vg);
-      nvgRect(args.vg, panelRect.pos.x, panelRect.pos.y, 3.f, panelRect.size.y);
-      nvgFillColor(args.vg, accent);
-      nvgFill(args.vg);
-    }
+    if (isActive) drawFocusStripe(args, panelRect);
 
-    std::shared_ptr<Font> font = APP->window->loadFont(
-        asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
+    std::shared_ptr<Font> font = overlayFont();
     if (font) {
       const char* label = "Q EDIT  A MODE";
       nvgFontFaceId(args.vg, font->handle);
@@ -142,8 +150,7 @@ struct ComputerscareModifierMouseControl {
       const Widget::DrawArgs& args, float panelRight,
       const std::vector<ComputerscareMouseControlTab>& tabs) {
     if (!editKeyOn() || tabs.empty()) return;
-    std::shared_ptr<Font> font = APP->window->loadFont(
-        asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
+    std::shared_ptr<Font> font = overlayFont();
     if (!font) return;
 
     for (const ComputerscareMouseControlTab& tab : tabs) {

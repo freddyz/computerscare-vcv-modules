@@ -7,7 +7,7 @@ const int numKnobs = 16;
 const int numToggles = 16;
 
 struct ComputerscareKnolyPobs : ComputerscarePolyModule {
-  ComputerscareSVGPanel* panelRef;
+  ComputerscareSVGPanel* panelRef = nullptr;
   bool bipolarMainKnobs = false;
   int mainKnobRangeRevision = 0;
 
@@ -26,6 +26,10 @@ struct ComputerscareKnolyPobs : ComputerscarePolyModule {
 
   ComputerscareKnolyPobs() {
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
+    // Preserve unused IDs so saved parameter mappings keep their indices.
+    for (int id = TOGGLES; id < POLY_CHANNELS; ++id) {
+      configParam(id, 0.f, 0.f, 0.f, "Unused")->randomizeEnabled = false;
+    }
 
     for (int i = 0; i < numKnobs; i++) {
       configParam(KNOB + i, 0.f, 10.f, 0.f, "Channel " + std::to_string(i + 1));
@@ -59,6 +63,11 @@ struct ComputerscareKnolyPobs : ComputerscarePolyModule {
     }
   }
 
+  bool readBipolarMainKnobs(json_t* rootJ) {
+    json_t* bipolarMainKnobsJ = json_object_get(rootJ, "bipolarMainKnobs");
+    return bipolarMainKnobsJ && json_boolean_value(bipolarMainKnobsJ);
+  }
+
   json_t* dataToJson() override {
     json_t* rootJ = json_object();
     json_object_set_new(rootJ, "bipolarMainKnobs",
@@ -66,10 +75,17 @@ struct ComputerscareKnolyPobs : ComputerscarePolyModule {
     return rootJ;
   }
 
+  void fromJson(json_t* rootJ) override {
+    json_t* dataJ = json_object_get(rootJ, "data");
+    setMainKnobRange(dataJ && readBipolarMainKnobs(dataJ));
+    Module::fromJson(rootJ);
+    if (!dataJ) {
+      setMainKnobRange(false);
+    }
+  }
+
   void dataFromJson(json_t* rootJ) override {
-    json_t* bipolarMainKnobsJ = json_object_get(rootJ, "bipolarMainKnobs");
-    setMainKnobRange(bipolarMainKnobsJ &&
-                     json_boolean_value(bipolarMainKnobsJ));
+    setMainKnobRange(readBipolarMainKnobs(rootJ));
   }
 
   void process(const ProcessArgs& args) override {
@@ -114,7 +130,7 @@ struct DisableableSmoothKnob : ComputerscareRoundKnob {
   int channel = 0;
   bool disabled = false;
   int mainKnobRangeRevision = -1;
-  ComputerscarePolyModule* module;
+  ComputerscarePolyModule* module = nullptr;
 
   DisableableSmoothKnob() {
     setSvg(enabledSvg);
@@ -134,7 +150,8 @@ struct DisableableSmoothKnob : ComputerscareRoundKnob {
       bool candidate = channel > module->polyChannels - 1;
       if (disabled != candidate) {
         setSvg(candidate ? disabledSvg : enabledSvg);
-        onChange(*(new event::Change()));
+        event::Change eChange;
+        onChange(eChange);
         fb->dirty = true;
         disabled = candidate;
       }
@@ -159,7 +176,7 @@ struct ComputerscareKnolyPobsWidget : ModuleWidget {
     }
     channelWidget = new PolyOutputChannelsWidget(
         Vec(1, 24), module, ComputerscareKnolyPobs::POLY_CHANNELS);
-    addOutput(createOutput<PointingUpPentagonPort>(
+    addOutput(createOutput<JackLargePointingUp>(
         Vec(30, 22), module, ComputerscareKnolyPobs::POLY_OUTPUT));
 
     addChild(channelWidget);

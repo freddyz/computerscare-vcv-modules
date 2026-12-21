@@ -37,7 +37,7 @@ struct ComputerscareTolyPoolsV2 : Module {
   int rotationModeEnum = 0;
   int rotationBase = 16;
 
-  ComputerscareSVGPanel* panelRef;
+  ComputerscareSVGPanel* panelRef = nullptr;
   enum ParamIds {
     ROTATE_KNOB,
     NUM_CHANNELS_KNOB,
@@ -51,6 +51,9 @@ struct ComputerscareTolyPoolsV2 : Module {
 
   ComputerscareTolyPoolsV2() {
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
+    // Preserve unused IDs so saved parameter mappings keep their indices.
+    configParam(AUTO_CHANNELS_SWITCH, 0.f, 0.f, 0.f, "Unused")
+        ->randomizeEnabled = false;
 
     configParam(ROTATE_KNOB, -16.f, 16.f, 0.f, "Rotation Offset", " channels");
 
@@ -161,8 +164,8 @@ struct ComputerscareTolyPoolsV2 : Module {
   }
 };
 struct PoolsSmallDisplayV2 : SmallLetterDisplay {
-  ComputerscareTolyPoolsV2* module;
-  int ch;
+  ComputerscareTolyPoolsV2* module = nullptr;
+  int ch = 0;
   int type = 0;
   PoolsSmallDisplayV2(int someType) {
     type = someType;
@@ -213,8 +216,8 @@ struct ComputerscareTolyPoolsWidgetV2 : ModuleWidget {
       addChild(panel);
     }
 
-    addInput(createInput<InPort>(Vec(1, 50), module,
-                                 ComputerscareTolyPoolsV2::POLY_INPUT));
+    addInput(createInput<JackLargePointingDown>(
+        Vec(1, 50), module, ComputerscareTolyPoolsV2::POLY_INPUT));
     poolsSmallDisplay = new PoolsSmallDisplayV2(2);
     poolsSmallDisplay->box.size = Vec(14, 20);
     poolsSmallDisplay->box.pos = Vec(-3, 80);
@@ -226,18 +229,18 @@ struct ComputerscareTolyPoolsWidgetV2 : ModuleWidget {
 
     addLabeledKnob("Num Output Channels", 10, 156, module,
                    ComputerscareTolyPoolsV2::NUM_CHANNELS_KNOB, -14, -24, 0);
-    addInput(createInput<InPort>(Vec(10, 186), module,
-                                 ComputerscareTolyPoolsV2::NUM_CHANNELS_CV));
+    addInput(createInput<JackLargePointingDown>(
+        Vec(10, 186), module, ComputerscareTolyPoolsV2::NUM_CHANNELS_CV));
 
     addLabeledKnob("Rotation", 10, 256, module,
                    ComputerscareTolyPoolsV2::ROTATE_KNOB, -13, -5, 1);
-    addInput(createInput<InPort>(Vec(10, 286), module,
-                                 ComputerscareTolyPoolsV2::ROTATE_CV));
+    addInput(createInput<JackLargePointingDown>(
+        Vec(10, 286), module, ComputerscareTolyPoolsV2::ROTATE_CV));
 
-    addOutput(createOutput<OutPort>(Vec(28, 30), module,
-                                    ComputerscareTolyPoolsV2::POLY_OUTPUT));
+    addOutput(createOutput<JackLargeOutlinePointingUp>(
+        Vec(28, 30), module, ComputerscareTolyPoolsV2::POLY_OUTPUT));
 
-    addOutput(createOutput<PointingUpPentagonPort>(
+    addOutput(createOutput<JackLargePointingUp>(
         Vec(31, 76), module, ComputerscareTolyPoolsV2::NUM_CHANNELS_OUTPUT));
   }
   void addLabeledKnob(std::string label, int x, int y,

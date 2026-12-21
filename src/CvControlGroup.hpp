@@ -66,7 +66,7 @@ struct CvControlGroupWidgets {
 
 template <typename KnobWidget = SmoothKnob,
           typename AttenuverterWidget = SmallKnob,
-          typename CvInputWidget = InPort>
+          typename CvInputWidget = JackLargePointingDown>
 CvControlGroupWidgets addCvControlGroup(ModuleWidget* parent, Module* module,
                                         Vec pos, CvControlGroupIds ids,
                                         CvControlGroupLayout layout) {
@@ -96,7 +96,7 @@ CvControlGroupWidgets addCvControlGroup(ModuleWidget* parent, Module* module,
 
 template <typename KnobWidget = SmoothKnob,
           typename AttenuverterWidget = SmallKnob,
-          typename CvInputWidget = InPort>
+          typename CvInputWidget = JackLargePointingDown>
 CvControlGroupWidgets addCvControlGroup(ModuleWidget* parent, Module* module,
                                         Vec pos, CvControlGroupIds ids,
                                         CvControlGroupMode mode) {

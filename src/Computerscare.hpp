@@ -6,6 +6,9 @@ using namespace rack;
 
 // Forward-declare the Plugin, defined in Template.cpp
 extern Plugin* pluginInstance;
+// UI-thread installation; also called by browser previews before any instance
+// exists.
+void installBeekapooRackHooks();
 
 /*
         Toly Poolkit
@@ -19,6 +22,7 @@ extern Model* modelComputerscareLaundrySoup;
 extern Model* modelComputerscareILoveCookies;
 extern Model* modelComputerscareOhPeas;
 extern Model* modelComputerscareKnolyPobs;
+extern Model* modelComputerscareVolyPector;
 extern Model* modelComputerscareBolyPuttons;
 extern Model* modelComputerscareRolyPouter;
 extern Model* modelComputerscareTolyPools;
@@ -31,6 +35,7 @@ extern Model* modelComputerscareGolyPenerator;
 extern Model* modelComputerscareMolyPatrix;
 extern Model* modelComputerscareMelyPorge;
 extern Model* modelComputerscareSlolyPit;
+extern Model* modelComputerscareBlunch;
 
 extern Model* modelComputerscareHorseADoodleDoo;
 extern Model* modelComputerscareDrolyPaw;
@@ -71,6 +76,7 @@ struct ComputerscareSvgPort : PortWidget {
   widget::SvgWidget* sw;
   CircularShadow* shadow;
   float svgScale = 1.f;
+  bool tinyRail = false;
 
   ComputerscareSvgPort();
   void draw(const DrawArgs& args) override;
@@ -153,7 +159,8 @@ struct SmallIsoButton : SvgSwitch {
         frames[0] = enabledFrames[0];
         frames[1] = enabledFrames[1];
       }
-      onChange(*(new event::Change()));
+      event::Change eChange;
+      onChange(eChange);
       fb->dirty = true;
       lastDisabled = disabled;
     }
@@ -380,38 +387,52 @@ struct ComputerscareSmallLight : BASE {
   ComputerscareSmallLight() { this->box.size = mm2px(Vec(3, 3)); }
 };
 
-struct OutPort : ComputerscareSvgPort {
-  OutPort() {
+// Appearance only: choose independently of input/output signal direction.
+// Outline variants add a second outer pentagon; regular variants use one
+// border.
+struct JackSmallPointingDown : ComputerscareSvgPort {
+  JackSmallPointingDown() {
     setSvg(APP->window->loadSvg(asset::plugin(
-        pluginInstance,
-        "res/components/computerscare-pentagon-jack-1-outline-flipped.svg")));
-    // background->wrap();
+        pluginInstance, "res/components/jack-small-pointing-down.svg")));
   }
 };
-
-struct TinyJack : ComputerscareSvgPort {
-  TinyJack() {
+struct JackLargeOutlinePointingDown : ComputerscareSvgPort {
+  JackLargeOutlinePointingDown() {
     setSvg(APP->window->loadSvg(
-        asset::plugin(pluginInstance, "res/components/tiny-jack.svg")));
+        asset::plugin(pluginInstance,
+                      "res/components/jack-large-outline-pointing-down.svg")));
+  }
+};
+
+struct JackLargeOutlinePointingUp : ComputerscareSvgPort {
+  JackLargeOutlinePointingUp() {
+    setSvg(APP->window->loadSvg(asset::plugin(
+        pluginInstance, "res/components/jack-large-outline-pointing-up.svg")));
     // background->wrap();
   }
 };
 
-struct PointingUpPentagonPort : ComputerscareSvgPort {
-  PointingUpPentagonPort() {
+struct JackSmallPointingUp : ComputerscareSvgPort {
+  JackSmallPointingUp() {
     setSvg(APP->window->loadSvg(asset::plugin(
-        pluginInstance,
-        "res/components/computerscare-pentagon-jack-pointing-up.svg")));
+        pluginInstance, "res/components/jack-small-pointing-up.svg")));
+    // background->wrap();
+  }
+};
+
+struct JackLargePointingUp : ComputerscareSvgPort {
+  JackLargePointingUp() {
+    setSvg(APP->window->loadSvg(asset::plugin(
+        pluginInstance, "res/components/jack-large-pointing-up.svg")));
     // background->wrap();
     // box.size = background->box.size;
   }
 };
 
-struct InPort : ComputerscareSvgPort {
-  InPort() {
+struct JackLargePointingDown : ComputerscareSvgPort {
+  JackLargePointingDown() {
     setSvg(APP->window->loadSvg(asset::plugin(
-        pluginInstance,
-        "res/components/computerscare-pentagon-jack-1-outline.svg")));
+        pluginInstance, "res/components/jack-large-pointing-down.svg")));
     // background->wrap();
     // box.size = background->box.size;
   }
@@ -521,6 +542,39 @@ struct SmallKnob : ComputerscareRoundKnob {
   }
 };
 
+struct SmallDotSnapKnob : ComputerscareRoundKnob {
+  SmallDotSnapKnob() {
+    snap = true;
+    shadow->opacity = 0.f;
+    setSvg(APP->window->loadSvg(asset::plugin(
+        pluginInstance,
+        "res/components/computerscare-small-knob-dot-indicator.svg")));
+  }
+  void draw(const DrawArgs& args) override {
+    auto* q = getParamQuantity();
+    if (q && q->isBounded() && q->getRange() >= 1) {
+      // Keep dense integer ranges legible: small selectors get a tick for
+      // every state, larger ranges get evenly spaced major divisions.
+      int ticks = int(std::min(16.f, q->getRange())) + 1;
+      nvgBeginPath(args.vg);
+      Vec center = box.size * .5f;
+      for (int i = 0; i < ticks; ++i) {
+        float step = std::round(i * (q->getRange() / (ticks - 1)));
+        float angle = minAngle + (maxAngle - minAngle) * step / q->getRange();
+        Vec direction(std::sin(angle), -std::cos(angle));
+        Vec inner = center + direction * (box.size.x * .5f + .7f);
+        Vec outer = inner + direction * 1.7f;
+        nvgMoveTo(args.vg, inner.x, inner.y);
+        nvgLineTo(args.vg, outer.x, outer.y);
+      }
+      nvgStrokeWidth(args.vg, .7f);
+      nvgStrokeColor(args.vg, nvgRGB(42, 67, 60));
+      nvgStroke(args.vg);
+    }
+    ComputerscareRoundKnob::draw(args);
+  }
+};
+
 struct DarkSmallKnob : ComputerscareRoundKnob {
   DarkSmallKnob() {
     setSvg(APP->window->loadSvg(asset::plugin(
@@ -618,7 +672,7 @@ struct ComputerscareTextField : ui::TextField {
     Widget::drawLayer(args, layer);
   }
   void drawText(const BGPanel::DrawArgs& args) {
-    std::shared_ptr<Font> font = APP->window->loadFont(asset::system(fontPath));
+    std::shared_ptr<Font> font = getFont();
     if (font) {
       // Text
       nvgFontFaceId(args.vg, font->handle);
@@ -640,7 +694,7 @@ struct ComputerscareTextField : ui::TextField {
     }
   }
   int getTextPosition(Vec mousePos) override {
-    std::shared_ptr<Font> font = APP->window->loadFont(asset::system(fontPath));
+    std::shared_ptr<Font> font = getFont();
     if (font) {
       bndSetFont(font->handle);
       int textPos = bndIconLabelTextPosition(
@@ -654,6 +708,9 @@ struct ComputerscareTextField : ui::TextField {
                                       box.size.y, -1, text.c_str(), mousePos.x,
                                       mousePos.y);
     }
+  }
+  std::shared_ptr<Font> getFont() {
+    return APP->window->loadFont(asset::system(fontPath));
   }
 };
 ////////////////////////////////////
@@ -684,7 +741,7 @@ struct SmallLetterDisplay : Widget {
 
   void draw(const DrawArgs& ctx) override {
     // Background
-    std::shared_ptr<Font> font = APP->window->loadFont(fontPath);
+    std::shared_ptr<Font> font = getFont();
     NVGcolor backgroundColor = COLOR_COMPUTERSCARE_RED;
     NVGcolor doubleblinkColor = COLOR_COMPUTERSCARE_YELLOW;
 
@@ -719,6 +776,8 @@ struct SmallLetterDisplay : Widget {
                  NULL);
     }
   }
+
+  std::shared_ptr<Font> getFont() { return APP->window->loadFont(fontPath); }
 };
 
 #include "ComputerscarePolyModule.hpp"
@@ -726,3 +785,7 @@ struct SmallLetterDisplay : Widget {
 #include "complex/ComputerscareComplexBase.cpp"
 #include "drawFunctions.hpp"
 #include "pointFunctions.hpp"
+
+extern Model* modelComputerscarePhlooper;
+
+extern Model* modelComputerscareBeekapoo;

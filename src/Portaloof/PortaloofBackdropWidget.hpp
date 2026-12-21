@@ -3,17 +3,13 @@
 #include "BackdropBlurFBO.hpp"
 #include "PortaloofModule.hpp"
 
-// ─── Backdrop Widget ─────────────────────────────────────────────────────────
-// Inserted as the bottom-most child of APP->scene->rack so it draws behind
-// all modules.  Uses the same rendering pipeline as the main widget but maps
-// the effect across the full visible viewport.
-
-struct PortaloofBackdropWidget : widget::Widget {
-  ComputerscarePortaloof* module = nullptr;
+// Rack Pro keeps widgets alive when a host closes the editor. All GL names,
+// NanoVG images and capture validity flags must expire together with the
+// window.
+struct PortaloofGraphics {
   ScreenCapture screenCap;
   ColorTransformFBO colorFBOs[2];
   SourceBlendFBO sourceBlendFBO;
-  PortaloofBackdropBlurFBO blurFBOs[2];
   PortaloofTextureCopyFBO frozenSourceFBOs[2];
   FlowerKaleidFBO flowerKaleidFBOs[2];
   ClassicKaleidFBO classicKaleidFBOs[2];
@@ -29,6 +25,39 @@ struct PortaloofBackdropWidget : widget::Widget {
   std::string lastImagePath[2];
   int loadedNvgImg[2] = {-1, -1};
   GLuint loadedTexId[2] = {0, 0};
+
+  void releaseCaptureBuffers() {
+    // Free NanoVG's framebuffer wrappers while their context is still valid.
+    // The retiring GL/NanoVG contexts own the remaining GPU objects.
+    for (auto& source : rackSources) source.release();
+    for (auto& source : rectSources) source.release();
+  }
+
+  void resetGraphics() {
+    releaseCaptureBuffers();
+    *this = PortaloofGraphics{};
+  }
+};
+
+// ─── Backdrop Widget ─────────────────────────────────────────────────────────
+// Inserted as the bottom-most child of APP->scene->rack so it draws behind
+// all modules.  Uses the same rendering pipeline as the main widget but maps
+// the effect across the full visible viewport.
+
+struct PortaloofBackdropWidget : widget::Widget, PortaloofGraphics {
+  ComputerscarePortaloof* module = nullptr;
+  PortaloofBackdropBlurFBO blurFBOs[2];
+
+  void onContextDestroy(const ContextDestroyEvent& e) override {
+    resetGraphics();
+    for (auto& blur : blurFBOs) blur = {};
+    widget::Widget::onContextDestroy(e);
+  }
+
+  void onRemove(const RemoveEvent& e) override {
+    if (APP && APP->window) releaseCaptureBuffers();
+    widget::Widget::onRemove(e);
+  }
 
   PortaloofBackdropWidget() {
     box.pos = math::Vec(0.f, 0.f);
@@ -369,7 +398,7 @@ struct PortaloofBackdropWidget : widget::Widget {
             }
           }
         } else {
-          // Exact rect — no oversized fill so NVG won't tile/smear the edges.
+          // Use the exact rectangle to avoid tiling and edge smearing.
           NVGpaint p =
               nvgImagePattern(args.vg, -imgHW, -hh, imgW, vpH, 0.f, img, alpha);
           nvgBeginPath(args.vg);

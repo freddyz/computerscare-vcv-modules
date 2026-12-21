@@ -1,0 +1,698 @@
+[
+  {
+    "group": "A",
+    "label": "Fundamental: 2 VCO + 2 VCF",
+    "variant": 1,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 0, 2, 0],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "A",
+    "label": "Fundamental: 2 VCO + 2 VCF",
+    "variant": 2,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 1, 2, 0],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "A",
+    "label": "Fundamental: 2 VCO + 2 VCF",
+    "variant": 3,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 0, 2, 0],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "A",
+    "label": "Fundamental: 2 VCO + 2 VCF",
+    "variant": 4,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 1, 2, 0],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "A",
+    "label": "Fundamental: 2 VCO + 2 VCF",
+    "variant": 5,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 0, 2, 1],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "A",
+    "label": "Fundamental: 2 VCO + 2 VCF",
+    "variant": 6,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 1, 2, 1],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "A",
+    "label": "Fundamental: 2 VCO + 2 VCF",
+    "variant": 7,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 0, 2, 1],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "A",
+    "label": "Fundamental: 2 VCO + 2 VCF",
+    "variant": 8,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 1, 2, 1],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "B",
+    "label": "Fundamental: 3 VCO + 1 VCF",
+    "variant": 1,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 0, 2, 0],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "B",
+    "label": "Fundamental: 3 VCO + 1 VCF",
+    "variant": 2,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 1, 2, 0],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "B",
+    "label": "Fundamental: 3 VCO + 1 VCF",
+    "variant": 3,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 0, 2, 0],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "B",
+    "label": "Fundamental: 3 VCO + 1 VCF",
+    "variant": 4,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 1, 2, 0],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "B",
+    "label": "Fundamental: 3 VCO + 1 VCF",
+    "variant": 5,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 0, 2, 1],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "B",
+    "label": "Fundamental: 3 VCO + 1 VCF",
+    "variant": 6,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 1, 2, 1],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "B",
+    "label": "Fundamental: 3 VCO + 1 VCF",
+    "variant": 7,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 0, 2, 1],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "B",
+    "label": "Fundamental: 3 VCO + 1 VCF",
+    "variant": 8,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 1, 2, 1],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "C",
+    "label": "Fundamental: 3 VCO + 2 VCF",
+    "variant": 1,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 0, 2, 0],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2],
+      [3, 1, 4, 0]
+    ]
+  },
+  {
+    "group": "C",
+    "label": "Fundamental: 3 VCO + 2 VCF",
+    "variant": 2,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 1, 2, 0],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2],
+      [3, 1, 4, 0]
+    ]
+  },
+  {
+    "group": "C",
+    "label": "Fundamental: 3 VCO + 2 VCF",
+    "variant": 3,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 0, 2, 0],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2],
+      [3, 1, 4, 0]
+    ]
+  },
+  {
+    "group": "C",
+    "label": "Fundamental: 3 VCO + 2 VCF",
+    "variant": 4,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 1, 2, 0],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2],
+      [3, 1, 4, 0]
+    ]
+  },
+  {
+    "group": "C",
+    "label": "Fundamental: 3 VCO + 2 VCF",
+    "variant": 5,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 0, 2, 1],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2],
+      [3, 1, 4, 0]
+    ]
+  },
+  {
+    "group": "C",
+    "label": "Fundamental: 3 VCO + 2 VCF",
+    "variant": 6,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 1, 2, 1],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2],
+      [3, 1, 4, 0]
+    ]
+  },
+  {
+    "group": "C",
+    "label": "Fundamental: 3 VCO + 2 VCF",
+    "variant": 7,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 0, 2, 1],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2],
+      [3, 1, 4, 0]
+    ]
+  },
+  {
+    "group": "C",
+    "label": "Fundamental: 3 VCO + 2 VCF",
+    "variant": 8,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCF\u001fFundamental/VCF",
+      "VCV\u001fVCF\u001fFundamental/VCF"
+    ],
+    "cables": [
+      [0, 1, 2, 1],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2],
+      [3, 1, 4, 0]
+    ]
+  },
+  {
+    "group": "D",
+    "label": "Fundamental: 2 VCO + 2 Delay",
+    "variant": 1,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fDelay\u001fFundamental/Delay",
+      "VCV\u001fDelay\u001fFundamental/Delay"
+    ],
+    "cables": [
+      [0, 0, 2, 0],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "D",
+    "label": "Fundamental: 2 VCO + 2 Delay",
+    "variant": 2,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fDelay\u001fFundamental/Delay",
+      "VCV\u001fDelay\u001fFundamental/Delay"
+    ],
+    "cables": [
+      [0, 1, 2, 0],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "D",
+    "label": "Fundamental: 2 VCO + 2 Delay",
+    "variant": 3,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fDelay\u001fFundamental/Delay",
+      "VCV\u001fDelay\u001fFundamental/Delay"
+    ],
+    "cables": [
+      [0, 0, 2, 0],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "D",
+    "label": "Fundamental: 2 VCO + 2 Delay",
+    "variant": 4,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fDelay\u001fFundamental/Delay",
+      "VCV\u001fDelay\u001fFundamental/Delay"
+    ],
+    "cables": [
+      [0, 1, 2, 0],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "D",
+    "label": "Fundamental: 2 VCO + 2 Delay",
+    "variant": 5,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fDelay\u001fFundamental/Delay",
+      "VCV\u001fDelay\u001fFundamental/Delay"
+    ],
+    "cables": [
+      [0, 0, 2, 1],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "D",
+    "label": "Fundamental: 2 VCO + 2 Delay",
+    "variant": 6,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fDelay\u001fFundamental/Delay",
+      "VCV\u001fDelay\u001fFundamental/Delay"
+    ],
+    "cables": [
+      [0, 1, 2, 1],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "D",
+    "label": "Fundamental: 2 VCO + 2 Delay",
+    "variant": 7,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fDelay\u001fFundamental/Delay",
+      "VCV\u001fDelay\u001fFundamental/Delay"
+    ],
+    "cables": [
+      [0, 0, 2, 1],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "D",
+    "label": "Fundamental: 2 VCO + 2 Delay",
+    "variant": 8,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fDelay\u001fFundamental/Delay",
+      "VCV\u001fDelay\u001fFundamental/Delay"
+    ],
+    "cables": [
+      [0, 1, 2, 1],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "E",
+    "label": "Fundamental + computerscare: 2 VCO + 2 Oh Peas!",
+    "variant": 1,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas"
+    ],
+    "cables": [
+      [0, 0, 2, 0],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "E",
+    "label": "Fundamental + computerscare: 2 VCO + 2 Oh Peas!",
+    "variant": 2,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas"
+    ],
+    "cables": [
+      [0, 1, 2, 0],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "E",
+    "label": "Fundamental + computerscare: 2 VCO + 2 Oh Peas!",
+    "variant": 3,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas"
+    ],
+    "cables": [
+      [0, 0, 2, 0],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "E",
+    "label": "Fundamental + computerscare: 2 VCO + 2 Oh Peas!",
+    "variant": 4,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas"
+    ],
+    "cables": [
+      [0, 1, 2, 0],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "E",
+    "label": "Fundamental + computerscare: 2 VCO + 2 Oh Peas!",
+    "variant": 5,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas"
+    ],
+    "cables": [
+      [0, 0, 2, 1],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "E",
+    "label": "Fundamental + computerscare: 2 VCO + 2 Oh Peas!",
+    "variant": 6,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas"
+    ],
+    "cables": [
+      [0, 1, 2, 1],
+      [1, 0, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "E",
+    "label": "Fundamental + computerscare: 2 VCO + 2 Oh Peas!",
+    "variant": 7,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas"
+    ],
+    "cables": [
+      [0, 0, 2, 1],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  },
+  {
+    "group": "E",
+    "label": "Fundamental + computerscare: 2 VCO + 2 Oh Peas!",
+    "variant": 8,
+    "modules": [
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "VCV\u001fVCO\u001fFundamental/VCO",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas",
+      "computerscare\u001fOh Peas!\u001fcomputerscare/computerscare-ohpeas"
+    ],
+    "cables": [
+      [0, 1, 2, 1],
+      [1, 1, 3, 0],
+      [2, 0, 0, 1],
+      [3, 0, 2, 2]
+    ]
+  }
+]

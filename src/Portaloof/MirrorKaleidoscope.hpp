@@ -61,7 +61,7 @@ static inline void kSector(NVGcontext* vg, float clipX, float clipY,
     //
     // For either sign of ex/ey we compute the UV range of the cover rect and
     // iterate over integer UV tiles that span it.  When ex < 0 the UV axis is
-    // reversed so min/max are swapped — fabsf(uvMaxX - uvMinX) handles both.
+    // reversed, swapping min and max. fabsf(uvMaxX - uvMinX) handles both.
     float uvMinX = std::min(((-coverHW) - patOx) / ex, (coverHW - patOx) / ex);
     float uvMaxX = std::max(((-coverHW) - patOx) / ex, (coverHW - patOx) / ex);
     float uvMinY = std::min(((-coverHH) - patOy) / ey, (coverHH - patOy) / ey);
@@ -120,7 +120,7 @@ inline void drawKaleidoscope(NVGcontext* vg, int img, float hw, float hh,
                              bool mirrOn, float mirrDeg, bool clipToImage,
                              float dspX, float dspY, float dspW, float dspH,
                              float txOff = 0.f, float tyOff = 0.f) {
-// Convenience macro — draws a sector using the precomputed cover size and
+// Draws a sector using the precomputed cover size and
 // display bounds.  txOff/tyOff are forwarded to kSector, which applies them
 // with sign correction per flip axis so the mirror boundary stays seamless.
 #define KS(cx, cy, cw, ch, ox, oy, ex, ey)                                     \

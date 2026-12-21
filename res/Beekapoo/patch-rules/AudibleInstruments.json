@@ -1,0 +1,1983 @@
+{
+  "version": 2,
+  "manufacturer": "AudibleInstruments",
+  "modules": {
+    "Braids": {
+      "description": "Free-running oscillator. Pick continuous CSAW, morph, sine/triangle, buzz or triple sine models; physical models would require excitation.",
+      "inputs": {
+        "0": {
+          "label": "Trigger"
+        },
+        "1": {
+          "label": "Pitch (1V/oct)"
+        },
+        "2": {
+          "label": "FM"
+        },
+        "3": {
+          "label": "Timbre"
+        },
+        "4": {
+          "label": "Color"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Audio"
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Fine frequency",
+          "expose": true,
+          "initial": {
+            "ranges": [[-0.12, 0.12]]
+          }
+        },
+        "1": {
+          "label": "Coarse frequency",
+          "expose": true,
+          "initial": {
+            "choices": [-2, -1, 0]
+          }
+        },
+        "2": {
+          "label": "FM amount",
+          "expose": {
+            "requiresInputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[0.15, 0.45]],
+            "requiresInputs": [[2]]
+          }
+        },
+        "3": {
+          "label": "Timbre",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.2, 0.75]]
+          }
+        },
+        "4": {
+          "label": "Timbre modulation amount",
+          "expose": {
+            "requiresInputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.8]],
+            "requiresInputs": [[3]]
+          }
+        },
+        "5": {
+          "label": "Color",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.2, 0.75]]
+          }
+        },
+        "6": {
+          "label": "Model",
+          "expose": false,
+          "initial": {
+            "choices": [0.0, 0.02173913, 0.06521739, 0.08695652, 0.26086957]
+          }
+        }
+      }
+    },
+    "Plaits": {
+      "description": "Virtual-analog model runs without a gate. Trigger engages the internal envelope; model CV is omitted to keep the oscillator recipe valid.",
+      "inputs": {
+        "1": {
+          "label": "Timbre"
+        },
+        "2": {
+          "label": "FM"
+        },
+        "3": {
+          "label": "Morph"
+        },
+        "4": {
+          "label": "Harmonics"
+        },
+        "5": {
+          "label": "Trigger"
+        },
+        "6": {
+          "label": "Level"
+        },
+        "7": {
+          "label": "Pitch (1V/oct)"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Main"
+        },
+        "1": {
+          "label": "Auxiliary"
+        }
+      },
+      "parameters": {
+        "2": {
+          "label": "Frequency",
+          "expose": true,
+          "initial": {
+            "choices": [-2, -1, 0, 1]
+          }
+        },
+        "3": {
+          "label": "Harmonics",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.2, 0.75]]
+          }
+        },
+        "4": {
+          "label": "Timbre",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.25, 0.75]]
+          }
+        },
+        "5": {
+          "label": "Morph",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.2, 0.75]]
+          }
+        },
+        "6": {
+          "label": "Timbre CV / envelope amount",
+          "expose": {
+            "requiresInputs": [[1, 5]]
+          },
+          "initial": {
+            "ranges": [[0.25, 0.65]],
+            "requiresInputs": [[1, 5]]
+          }
+        },
+        "7": {
+          "label": "FM / envelope amount",
+          "expose": {
+            "requiresInputs": [[2, 5]]
+          },
+          "initial": {
+            "ranges": [[0.1, 0.32]],
+            "requiresInputs": [[2, 5]]
+          }
+        },
+        "8": {
+          "label": "Morph CV / envelope amount",
+          "expose": {
+            "requiresInputs": [[3, 5]]
+          },
+          "initial": {
+            "ranges": [[0.25, 0.65]],
+            "requiresInputs": [[3, 5]]
+          }
+        },
+        "9": {
+          "label": "LPG response",
+          "expose": {
+            "requiresInputs": [[5, 6]]
+          },
+          "initial": {
+            "ranges": [[0.3, 0.7]],
+            "requiresInputs": [[5, 6]]
+          }
+        },
+        "10": {
+          "label": "LPG decay",
+          "expose": {
+            "requiresInputs": [[5, 6]]
+          },
+          "initial": {
+            "ranges": [[0.32, 0.7]],
+            "requiresInputs": [[5, 6]]
+          }
+        }
+      },
+      "preferredOutputs": [0],
+      "initialData": {
+        "model": 0
+      }
+    },
+    "Elements": {
+      "description": "Modal voice. Either gate the internal exciter or supply external blow/strike audio. Internal strike settings only matter with a gate.",
+      "inputs": {
+        "0": {
+          "label": "Pitch (1V/oct)"
+        },
+        "1": {
+          "label": "FM"
+        },
+        "2": {
+          "label": "Gate"
+        },
+        "3": {
+          "label": "Strength",
+          "requiresInputs": [[2]]
+        },
+        "4": {
+          "label": "External blow"
+        },
+        "5": {
+          "label": "External strike"
+        },
+        "11": {
+          "label": "Damping CV"
+        },
+        "12": {
+          "label": "Geometry CV"
+        },
+        "13": {
+          "label": "Position CV"
+        },
+        "14": {
+          "label": "Brightness CV"
+        },
+        "15": {
+          "label": "Space CV"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Left",
+          "requiresInputs": [[2, 4, 5]]
+        },
+        "1": {
+          "label": "Right",
+          "requiresInputs": [[2, 4, 5]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Envelope contour",
+          "expose": {
+            "requiresInputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[0.35, 0.9]],
+            "requiresInputs": [[2]]
+          }
+        },
+        "3": {
+          "label": "Strike amount",
+          "expose": {
+            "requiresInputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.75]],
+            "requiresInputs": [[2]]
+          }
+        },
+        "4": {
+          "label": "Coarse frequency",
+          "expose": true,
+          "initial": {
+            "choices": [-12, 0, 12]
+          }
+        },
+        "5": {
+          "label": "Fine frequency",
+          "expose": true,
+          "initial": {
+            "ranges": [[-0.2, 0.2]]
+          }
+        },
+        "6": {
+          "label": "FM amount",
+          "expose": {
+            "requiresInputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[0.12, 0.35]],
+            "requiresInputs": [[1]]
+          }
+        },
+        "8": {
+          "label": "Strike type",
+          "expose": {
+            "requiresInputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[0.2, 0.8]],
+            "requiresInputs": [[2]]
+          }
+        },
+        "9": {
+          "label": "Geometry",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.25, 0.65]]
+          }
+        },
+        "10": {
+          "label": "Brightness",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.35, 0.8]]
+          }
+        },
+        "13": {
+          "label": "Strike timbre",
+          "expose": {
+            "requiresInputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[0.25, 0.75]],
+            "requiresInputs": [[2]]
+          }
+        },
+        "14": {
+          "label": "Damping",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.35, 0.75]]
+          }
+        },
+        "15": {
+          "label": "Position",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.25, 0.75]]
+          }
+        },
+        "16": {
+          "label": "Space",
+          "expose": true,
+          "initial": {
+            "ranges": [[0, 0.65]]
+          }
+        },
+        "22": {
+          "label": "Damping amount",
+          "expose": {
+            "requiresInputs": [[11]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.8]],
+            "requiresInputs": [[11]]
+          }
+        },
+        "23": {
+          "label": "Geometry amount",
+          "expose": {
+            "requiresInputs": [[12]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.8]],
+            "requiresInputs": [[12]]
+          }
+        },
+        "24": {
+          "label": "Position amount",
+          "expose": {
+            "requiresInputs": [[13]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.8]],
+            "requiresInputs": [[13]]
+          }
+        },
+        "25": {
+          "label": "Brightness amount",
+          "expose": {
+            "requiresInputs": [[14]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.8]],
+            "requiresInputs": [[14]]
+          }
+        },
+        "26": {
+          "label": "Space amount",
+          "expose": {
+            "requiresInputs": [[15]]
+          },
+          "initial": {
+            "ranges": [[0.2, 0.5]],
+            "requiresInputs": [[15]]
+          }
+        }
+      },
+      "initialData": {
+        "model": 0
+      }
+    },
+    "Tides": {
+      "description": "Original Tides in medium-range looping mode. High/low events and unipolar/bipolar ramps use the internal oscillator. External clock and freeze stay manual.",
+      "inputs": {
+        "0": {
+          "label": "Shape"
+        },
+        "1": {
+          "label": "Slope"
+        },
+        "2": {
+          "label": "Smoothness"
+        },
+        "3": {
+          "label": "Trigger"
+        },
+        "5": {
+          "label": "Pitch (1V/oct)"
+        },
+        "6": {
+          "label": "FM"
+        },
+        "7": {
+          "label": "Level"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "High tide"
+        },
+        "1": {
+          "label": "Low tide"
+        },
+        "2": {
+          "label": "Unipolar"
+        },
+        "3": {
+          "label": "Bipolar"
+        }
+      },
+      "parameters": {
+        "2": {
+          "label": "Frequency",
+          "expose": true,
+          "initial": {
+            "ranges": [[-30, 12]]
+          }
+        },
+        "3": {
+          "label": "FM amount",
+          "expose": {
+            "requiresInputs": [[6]]
+          },
+          "initial": {
+            "ranges": [[1.5, 4]],
+            "requiresInputs": [[6]]
+          }
+        },
+        "4": {
+          "label": "Shape",
+          "expose": true,
+          "initial": {
+            "ranges": [[-0.5, 0.5]]
+          }
+        },
+        "5": {
+          "label": "Slope",
+          "expose": true,
+          "initial": {
+            "ranges": [[-0.48, 0.48]]
+          }
+        },
+        "6": {
+          "label": "Smoothness",
+          "expose": true,
+          "initial": {
+            "ranges": [[-0.35, 0.35]]
+          }
+        }
+      },
+      "preferredOutputs": [2, 3],
+      "initialData": {
+        "mode": 1,
+        "range": 1,
+        "sheep": false
+      }
+    },
+    "Tides2": {
+      "description": "2018 Tides in medium-range looping phase mode. All four ramp outputs run without an external clock. Shift changes their phase relationship. External clock stays manual.",
+      "inputs": {
+        "0": {
+          "label": "Slope"
+        },
+        "1": {
+          "label": "Frequency"
+        },
+        "2": {
+          "label": "Pitch (1V/oct)"
+        },
+        "3": {
+          "label": "Smoothness"
+        },
+        "4": {
+          "label": "Shape"
+        },
+        "5": {
+          "label": "Shift"
+        },
+        "6": {
+          "label": "Trigger"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Ramp 1"
+        },
+        "1": {
+          "label": "Ramp 2"
+        },
+        "2": {
+          "label": "Ramp 3"
+        },
+        "3": {
+          "label": "Ramp 4"
+        }
+      },
+      "parameters": {
+        "3": {
+          "label": "Frequency",
+          "expose": true,
+          "initial": {
+            "ranges": [[-24, 14]]
+          }
+        },
+        "4": {
+          "label": "Shape",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.22, 0.78]]
+          }
+        },
+        "5": {
+          "label": "Smoothness",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.32, 0.7]]
+          }
+        },
+        "6": {
+          "label": "Slope",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.27, 0.73]]
+          }
+        },
+        "7": {
+          "label": "Shift",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.22, 0.76]]
+          }
+        },
+        "8": {
+          "label": "Slope amount",
+          "expose": {
+            "requiresInputs": [[0]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.8]],
+            "requiresInputs": [[0]]
+          }
+        },
+        "9": {
+          "label": "Frequency amount",
+          "expose": {
+            "requiresInputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.8]],
+            "requiresInputs": [[1]]
+          }
+        },
+        "10": {
+          "label": "Smoothness amount",
+          "expose": {
+            "requiresInputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.8]],
+            "requiresInputs": [[3]]
+          }
+        },
+        "11": {
+          "label": "Shape amount",
+          "expose": {
+            "requiresInputs": [[4]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.8]],
+            "requiresInputs": [[4]]
+          }
+        },
+        "12": {
+          "label": "Shift amount",
+          "expose": {
+            "requiresInputs": [[5]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.8]],
+            "requiresInputs": [[5]]
+          }
+        }
+      },
+      "initialData": {
+        "range": 1,
+        "output": 2,
+        "ramp": 1
+      }
+    },
+    "Clouds": {
+      "description": "Live granular processor in stereo quality and dry/wet blend mode. Right normalizes to left. Grain density starts away from the no-grain center; freeze and buffer actions are left manual.",
+      "inputs": {
+        "1": {
+          "label": "Trigger",
+          "requiresInputs": [[6, 7]]
+        },
+        "2": {
+          "label": "Position",
+          "requiresInputs": [[6, 7]]
+        },
+        "3": {
+          "label": "Size",
+          "requiresInputs": [[6, 7]]
+        },
+        "4": {
+          "label": "Pitch",
+          "requiresInputs": [[6, 7]]
+        },
+        "5": {
+          "label": "Blend",
+          "requiresInputs": [[6, 7]]
+        },
+        "6": {
+          "label": "Left audio"
+        },
+        "7": {
+          "label": "Right audio"
+        },
+        "8": {
+          "label": "Density",
+          "requiresInputs": [[6, 7]]
+        },
+        "9": {
+          "label": "Texture",
+          "requiresInputs": [[6, 7]]
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Left",
+          "requiresInputs": [[6]]
+        },
+        "1": {
+          "label": "Right",
+          "requiresInputs": [[6, 7]]
+        }
+      },
+      "parameters": {
+        "3": {
+          "label": "Position",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.08, 0.4]]
+          }
+        },
+        "4": {
+          "label": "Grain size",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.28, 0.68]]
+          }
+        },
+        "5": {
+          "label": "Grain pitch",
+          "expose": true,
+          "initial": {
+            "ranges": [[-0.35, 0.35]]
+          }
+        },
+        "6": {
+          "label": "Input gain",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.52, 0.82]]
+          }
+        },
+        "7": {
+          "label": "Grain density",
+          "expose": true,
+          "initial": {
+            "choices": [0.22, 0.35, 0.67, 0.79]
+          }
+        },
+        "8": {
+          "label": "Texture",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.25, 0.67]]
+          }
+        },
+        "9": {
+          "label": "Dry/wet",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.35, 0.72]]
+          }
+        },
+        "10": {
+          "label": "Stereo spread",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.1, 0.5]]
+          }
+        },
+        "11": {
+          "label": "Feedback",
+          "expose": true,
+          "initial": {
+            "ranges": [[0, 0.27]]
+          }
+        },
+        "12": {
+          "label": "Reverb",
+          "expose": true,
+          "initial": {
+            "ranges": [[0, 0.28]]
+          }
+        }
+      },
+      "preferredOutputs": [0],
+      "initialData": {
+        "playback": 0,
+        "quality": 0,
+        "blendMode": 0
+      }
+    },
+    "Warps": {
+      "description": "External carrier mode. Main cross-modulation needs both signals; the auxiliary output can carry either post-VCA source. Initialize in the wavefolding/ring-modulation region.",
+      "inputs": {
+        "0": {
+          "label": "Carrier level CV",
+          "requiresInputs": [[4]]
+        },
+        "1": {
+          "label": "Modulator level CV",
+          "requiresInputs": [[5]]
+        },
+        "2": {
+          "label": "Algorithm CV",
+          "requiresInputs": [[4], [5]],
+          "requiresOutputs": [[0]]
+        },
+        "3": {
+          "label": "Timbre CV",
+          "requiresInputs": [[4], [5]],
+          "requiresOutputs": [[0]]
+        },
+        "4": {
+          "label": "Carrier audio"
+        },
+        "5": {
+          "label": "Modulator audio"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Modulator",
+          "requiresInputs": [[4], [5]]
+        },
+        "1": {
+          "label": "Auxiliary sum",
+          "requiresInputs": [[4, 5]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Algorithm",
+          "expose": {
+            "requiresOutputs": [[0]]
+          },
+          "initial": {
+            "ranges": [[1.3, 3.5]],
+            "requiresOutputs": [[0]]
+          }
+        },
+        "1": {
+          "label": "Timbre",
+          "expose": {
+            "requiresOutputs": [[0]]
+          },
+          "initial": {
+            "ranges": [[0.25, 0.72]],
+            "requiresOutputs": [[0]]
+          }
+        },
+        "3": {
+          "label": "Carrier level",
+          "expose": {
+            "requiresInputs": [[4]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.72]],
+            "requiresInputs": [[4]]
+          }
+        },
+        "4": {
+          "label": "Modulator level",
+          "expose": {
+            "requiresInputs": [[5]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.72]],
+            "requiresInputs": [[5]]
+          }
+        }
+      },
+      "preferredOutputs": [0],
+      "initialData": {
+        "shape": 0
+      }
+    },
+    "Rings": {
+      "description": "One-voice modal resonator. Either strum the internal exciter or feed external audio; pitch-change strumming is available but the recipe does not assume pitch CV will change.",
+      "inputs": {
+        "0": {
+          "label": "Brightness CV"
+        },
+        "1": {
+          "label": "Frequency CV"
+        },
+        "2": {
+          "label": "Damping CV"
+        },
+        "3": {
+          "label": "Structure CV"
+        },
+        "4": {
+          "label": "Position CV"
+        },
+        "5": {
+          "label": "Strum"
+        },
+        "6": {
+          "label": "Pitch (1V/oct)"
+        },
+        "7": {
+          "label": "Audio"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Odd",
+          "requiresInputs": [[5, 7]]
+        },
+        "1": {
+          "label": "Even",
+          "requiresInputs": [[5, 7]]
+        }
+      },
+      "parameters": {
+        "2": {
+          "label": "Frequency",
+          "expose": true,
+          "initial": {
+            "ranges": [[23, 42]]
+          }
+        },
+        "3": {
+          "label": "Structure",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.22, 0.65]]
+          }
+        },
+        "4": {
+          "label": "Brightness",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.4, 0.75]]
+          }
+        },
+        "5": {
+          "label": "Damping",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.38, 0.72]]
+          }
+        },
+        "6": {
+          "label": "Position",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.22, 0.72]]
+          }
+        },
+        "7": {
+          "label": "Brightness amount",
+          "expose": {
+            "requiresInputs": [[0]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.8]],
+            "requiresInputs": [[0]]
+          }
+        },
+        "8": {
+          "label": "Frequency amount",
+          "expose": {
+            "requiresInputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.8]],
+            "requiresInputs": [[1]]
+          }
+        },
+        "9": {
+          "label": "Damping amount",
+          "expose": {
+            "requiresInputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.8]],
+            "requiresInputs": [[2]]
+          }
+        },
+        "10": {
+          "label": "Structure amount",
+          "expose": {
+            "requiresInputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.8]],
+            "requiresInputs": [[3]]
+          }
+        },
+        "11": {
+          "label": "Position amount",
+          "expose": {
+            "requiresInputs": [[4]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.8]],
+            "requiresInputs": [[4]]
+          }
+        }
+      },
+      "initialData": {
+        "polyphony": 0,
+        "model": 0,
+        "easterEgg": false
+      }
+    },
+    "Links": {
+      "description": "Three independent utility sections: buffered mult, two-input sum, and three-input averager. Each output needs at least one input in its own section.",
+      "inputs": {
+        "0": {
+          "label": "Mult input",
+          "requiresOutputs": [[0, 1, 2]]
+        },
+        "1": {
+          "label": "Sum 1",
+          "requiresOutputs": [[3, 4]]
+        },
+        "2": {
+          "label": "Sum 2",
+          "requiresOutputs": [[3, 4]]
+        },
+        "3": {
+          "label": "Average 1",
+          "requiresOutputs": [[5]]
+        },
+        "4": {
+          "label": "Average 2",
+          "requiresOutputs": [[5]]
+        },
+        "5": {
+          "label": "Average 3",
+          "requiresOutputs": [[5]]
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Mult 1",
+          "requiresInputs": [[0]]
+        },
+        "1": {
+          "label": "Mult 2",
+          "requiresInputs": [[0]]
+        },
+        "2": {
+          "label": "Mult 3",
+          "requiresInputs": [[0]]
+        },
+        "3": {
+          "label": "Sum 1",
+          "requiresInputs": [[1, 2]]
+        },
+        "4": {
+          "label": "Sum 2",
+          "requiresInputs": [[1, 2]]
+        },
+        "5": {
+          "label": "Average",
+          "requiresInputs": [[3, 4, 5]]
+        }
+      },
+      "parameters": {}
+    },
+    "Kinks": {
+      "description": "Independent rectifier, analog logic, noise and sample/hold. S&H needs a trigger; its signal input normalizes to noise.",
+      "inputs": {
+        "0": {
+          "label": "Sign",
+          "requiresOutputs": [[0, 1, 2]]
+        },
+        "1": {
+          "label": "Logic A",
+          "requiresOutputs": [[3, 4]]
+        },
+        "2": {
+          "label": "Logic B",
+          "requiresOutputs": [[3, 4]]
+        },
+        "3": {
+          "label": "Sample input",
+          "requiresInputs": [[4]],
+          "requiresOutputs": [[6]]
+        },
+        "4": {
+          "label": "S&H trigger"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Invert",
+          "requiresInputs": [[0]]
+        },
+        "1": {
+          "label": "Half rectified",
+          "requiresInputs": [[0]]
+        },
+        "2": {
+          "label": "Full rectified",
+          "requiresInputs": [[0]]
+        },
+        "3": {
+          "label": "Maximum",
+          "requiresInputs": [[1, 2]]
+        },
+        "4": {
+          "label": "Minimum",
+          "requiresInputs": [[1, 2]]
+        },
+        "5": {
+          "label": "Noise"
+        },
+        "6": {
+          "label": "Sample & hold",
+          "requiresInputs": [[4]]
+        }
+      },
+      "parameters": {}
+    },
+    "Branches": {
+      "description": "Two Bernoulli gate channels in normal gate mode. Channel 2 gate normalizes to channel 1; probability CV is only useful with a gate and a corresponding output.",
+      "inputs": {
+        "0": {
+          "label": "Gate 1"
+        },
+        "1": {
+          "label": "Gate 2"
+        },
+        "2": {
+          "label": "Probability 1 CV",
+          "requiresInputs": [[0]],
+          "requiresOutputs": [[0, 2]]
+        },
+        "3": {
+          "label": "Probability 2 CV",
+          "requiresInputs": [[0, 1]],
+          "requiresOutputs": [[1, 3]]
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Channel 1 A",
+          "requiresInputs": [[0]]
+        },
+        "1": {
+          "label": "Channel 2 A",
+          "requiresInputs": [[0, 1]]
+        },
+        "2": {
+          "label": "Channel 1 B",
+          "requiresInputs": [[0]]
+        },
+        "3": {
+          "label": "Channel 2 B",
+          "requiresInputs": [[0, 1]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Probability 1",
+          "expose": {
+            "requiresOutputs": [[0, 2]]
+          },
+          "initial": {
+            "ranges": [[0.26, 0.74]],
+            "requiresOutputs": [[0, 2]]
+          }
+        },
+        "1": {
+          "label": "Probability 2",
+          "expose": {
+            "requiresOutputs": [[1, 3]]
+          },
+          "initial": {
+            "ranges": [[0.26, 0.74]],
+            "requiresOutputs": [[1, 3]]
+          }
+        }
+      },
+      "initialData": {
+        "modes": [false, false]
+      }
+    },
+    "Shades": {
+      "randomGeneration": false,
+      "description": "Cascading channels used as individual signal paths. Require a signal at the matching input so a patched earlier output cannot steal the source. Leave unused normalled inputs neutral.",
+      "inputs": {
+        "0": {
+          "label": "Channel 1",
+          "requiresOutputs": [[0]]
+        },
+        "1": {
+          "label": "Channel 2",
+          "requiresOutputs": [[1]]
+        },
+        "2": {
+          "label": "Channel 3",
+          "requiresOutputs": [[2]]
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Channel 1",
+          "requiresInputs": [[0]]
+        },
+        "1": {
+          "label": "Channel 2",
+          "requiresInputs": [[1]]
+        },
+        "2": {
+          "label": "Channel 3",
+          "requiresInputs": [[2]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Channel 1 gain",
+          "expose": {
+            "requiresInputs": [[0]],
+            "requiresOutputs": [[0]]
+          },
+          "initial": {
+            "ranges": [[0.69, 0.88]],
+            "requiresInputs": [[0]],
+            "requiresOutputs": [[0]]
+          }
+        },
+        "3": {
+          "label": "Channel 1 mode",
+          "expose": false
+        },
+        "1": {
+          "label": "Channel 2 gain",
+          "expose": {
+            "requiresInputs": [[1]],
+            "requiresOutputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[0.69, 0.88]],
+            "requiresInputs": [[1]],
+            "requiresOutputs": [[1]]
+          }
+        },
+        "4": {
+          "label": "Channel 2 mode",
+          "expose": false
+        },
+        "2": {
+          "label": "Channel 3 gain",
+          "expose": {
+            "requiresInputs": [[2]],
+            "requiresOutputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[0.69, 0.88]],
+            "requiresInputs": [[2]],
+            "requiresOutputs": [[2]]
+          }
+        },
+        "5": {
+          "label": "Channel 3 mode",
+          "expose": false
+        }
+      },
+      "channels": [
+        {
+          "inputs": [0],
+          "outputs": [0],
+          "parameters": [0, 3]
+        },
+        {
+          "inputs": [1],
+          "outputs": [1],
+          "parameters": [1, 4]
+        },
+        {
+          "inputs": [2],
+          "outputs": [2],
+          "parameters": [2, 5]
+        }
+      ]
+    },
+    "Blinds": {
+      "randomGeneration": false,
+      "description": "Cascading channels used as individual signal paths. Require a signal at the matching input so a patched earlier output cannot steal the source. Leave unused normalled inputs neutral.",
+      "inputs": {
+        "0": {
+          "label": "Channel 1",
+          "requiresOutputs": [[0]]
+        },
+        "4": {
+          "label": "Channel 1 CV",
+          "requiresInputs": [[0]],
+          "requiresOutputs": [[0]]
+        },
+        "1": {
+          "label": "Channel 2",
+          "requiresOutputs": [[1]]
+        },
+        "5": {
+          "label": "Channel 2 CV",
+          "requiresInputs": [[1]],
+          "requiresOutputs": [[1]]
+        },
+        "2": {
+          "label": "Channel 3",
+          "requiresOutputs": [[2]]
+        },
+        "6": {
+          "label": "Channel 3 CV",
+          "requiresInputs": [[2]],
+          "requiresOutputs": [[2]]
+        },
+        "3": {
+          "label": "Channel 4",
+          "requiresOutputs": [[3]]
+        },
+        "7": {
+          "label": "Channel 4 CV",
+          "requiresInputs": [[3]],
+          "requiresOutputs": [[3]]
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Channel 1",
+          "requiresInputs": [[0]]
+        },
+        "1": {
+          "label": "Channel 2",
+          "requiresInputs": [[1]]
+        },
+        "2": {
+          "label": "Channel 3",
+          "requiresInputs": [[2]]
+        },
+        "3": {
+          "label": "Channel 4",
+          "requiresInputs": [[3]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Channel 1 gain",
+          "expose": {
+            "requiresInputs": [[0]],
+            "requiresOutputs": [[0]]
+          },
+          "initial": {
+            "ranges": [[0.35, 0.68]],
+            "requiresInputs": [[0]],
+            "requiresOutputs": [[0]]
+          }
+        },
+        "4": {
+          "label": "Channel 1 CV amount",
+          "expose": {
+            "requiresInputs": [[0], [4]],
+            "requiresOutputs": [[0]]
+          },
+          "initial": {
+            "ranges": [[0.35, 0.65]],
+            "requiresInputs": [[0], [4]],
+            "requiresOutputs": [[0]]
+          }
+        },
+        "1": {
+          "label": "Channel 2 gain",
+          "expose": {
+            "requiresInputs": [[1]],
+            "requiresOutputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[0.35, 0.68]],
+            "requiresInputs": [[1]],
+            "requiresOutputs": [[1]]
+          }
+        },
+        "5": {
+          "label": "Channel 2 CV amount",
+          "expose": {
+            "requiresInputs": [[1], [5]],
+            "requiresOutputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[0.35, 0.65]],
+            "requiresInputs": [[1], [5]],
+            "requiresOutputs": [[1]]
+          }
+        },
+        "2": {
+          "label": "Channel 3 gain",
+          "expose": {
+            "requiresInputs": [[2]],
+            "requiresOutputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[0.35, 0.68]],
+            "requiresInputs": [[2]],
+            "requiresOutputs": [[2]]
+          }
+        },
+        "6": {
+          "label": "Channel 3 CV amount",
+          "expose": {
+            "requiresInputs": [[2], [6]],
+            "requiresOutputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[0.35, 0.65]],
+            "requiresInputs": [[2], [6]],
+            "requiresOutputs": [[2]]
+          }
+        },
+        "3": {
+          "label": "Channel 4 gain",
+          "expose": {
+            "requiresInputs": [[3]],
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[0.35, 0.68]],
+            "requiresInputs": [[3]],
+            "requiresOutputs": [[3]]
+          }
+        },
+        "7": {
+          "label": "Channel 4 CV amount",
+          "expose": {
+            "requiresInputs": [[3], [7]],
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[0.35, 0.65]],
+            "requiresInputs": [[3], [7]],
+            "requiresOutputs": [[3]]
+          }
+        }
+      },
+      "channels": [
+        {
+          "inputs": [0, 4],
+          "outputs": [0],
+          "parameters": [0, 4]
+        },
+        {
+          "inputs": [1, 5],
+          "outputs": [1],
+          "parameters": [1, 5]
+        },
+        {
+          "inputs": [2, 6],
+          "outputs": [2],
+          "parameters": [2, 6]
+        },
+        {
+          "inputs": [3, 7],
+          "outputs": [3],
+          "parameters": [3, 7]
+        }
+      ]
+    },
+    "Veils": {
+      "description": "Cascading channels used as individual signal paths. Require a signal at the matching input so a patched earlier output cannot steal the source. Leave unused normalled inputs neutral.",
+      "inputs": {
+        "0": {
+          "label": "Channel 1",
+          "requiresOutputs": [[0]]
+        },
+        "4": {
+          "label": "Channel 1 CV",
+          "requiresInputs": [[0]],
+          "requiresOutputs": [[0]]
+        },
+        "1": {
+          "label": "Channel 2",
+          "requiresOutputs": [[1]]
+        },
+        "5": {
+          "label": "Channel 2 CV",
+          "requiresInputs": [[1]],
+          "requiresOutputs": [[1]]
+        },
+        "2": {
+          "label": "Channel 3",
+          "requiresOutputs": [[2]]
+        },
+        "6": {
+          "label": "Channel 3 CV",
+          "requiresInputs": [[2]],
+          "requiresOutputs": [[2]]
+        },
+        "3": {
+          "label": "Channel 4",
+          "requiresOutputs": [[3]]
+        },
+        "7": {
+          "label": "Channel 4 CV",
+          "requiresInputs": [[3]],
+          "requiresOutputs": [[3]]
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "Channel 1",
+          "requiresInputs": [[0]]
+        },
+        "1": {
+          "label": "Channel 2",
+          "requiresInputs": [[1]]
+        },
+        "2": {
+          "label": "Channel 3",
+          "requiresInputs": [[2]]
+        },
+        "3": {
+          "label": "Channel 4",
+          "requiresInputs": [[3]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Channel 1 gain",
+          "expose": {
+            "requiresInputs": [[0]],
+            "requiresOutputs": [[0]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.78]],
+            "requiresInputs": [[0]],
+            "requiresOutputs": [[0]]
+          }
+        },
+        "4": {
+          "label": "Channel 1 response",
+          "expose": {
+            "requiresInputs": [[0], [4]],
+            "requiresOutputs": [[0]]
+          },
+          "initial": {
+            "ranges": [[0.82, 1]],
+            "requiresInputs": [[0], [4]],
+            "requiresOutputs": [[0]]
+          }
+        },
+        "1": {
+          "label": "Channel 2 gain",
+          "expose": {
+            "requiresInputs": [[1]],
+            "requiresOutputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.78]],
+            "requiresInputs": [[1]],
+            "requiresOutputs": [[1]]
+          }
+        },
+        "5": {
+          "label": "Channel 2 response",
+          "expose": {
+            "requiresInputs": [[1], [5]],
+            "requiresOutputs": [[1]]
+          },
+          "initial": {
+            "ranges": [[0.82, 1]],
+            "requiresInputs": [[1], [5]],
+            "requiresOutputs": [[1]]
+          }
+        },
+        "2": {
+          "label": "Channel 3 gain",
+          "expose": {
+            "requiresInputs": [[2]],
+            "requiresOutputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.78]],
+            "requiresInputs": [[2]],
+            "requiresOutputs": [[2]]
+          }
+        },
+        "6": {
+          "label": "Channel 3 response",
+          "expose": {
+            "requiresInputs": [[2], [6]],
+            "requiresOutputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[0.82, 1]],
+            "requiresInputs": [[2], [6]],
+            "requiresOutputs": [[2]]
+          }
+        },
+        "3": {
+          "label": "Channel 4 gain",
+          "expose": {
+            "requiresInputs": [[3]],
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[0.45, 0.78]],
+            "requiresInputs": [[3]],
+            "requiresOutputs": [[3]]
+          }
+        },
+        "7": {
+          "label": "Channel 4 response",
+          "expose": {
+            "requiresInputs": [[3], [7]],
+            "requiresOutputs": [[3]]
+          },
+          "initial": {
+            "ranges": [[0.82, 1]],
+            "requiresInputs": [[3], [7]],
+            "requiresOutputs": [[3]]
+          }
+        }
+      },
+      "channels": [
+        {
+          "inputs": [0, 4],
+          "outputs": [0],
+          "parameters": [0, 4]
+        },
+        {
+          "inputs": [1, 5],
+          "outputs": [1],
+          "parameters": [1, 5]
+        },
+        {
+          "inputs": [2, 6],
+          "outputs": [2],
+          "parameters": [2, 6]
+        },
+        {
+          "inputs": [3, 7],
+          "outputs": [3],
+          "parameters": [3, 7]
+        }
+      ]
+    },
+    "Marbles": {
+      "randomGeneration": false,
+      "description": "Use the internal clock for gates and stepped CV; external clocks, sampling and Deja Vu loops stay manual. Match CV controls to the T or X outputs they affect.",
+      "inputs": {
+        "0": {
+          "label": "T bias",
+          "requiresOutputs": [[0, 2]]
+        },
+        "1": {
+          "label": "X bias",
+          "requiresOutputs": [[4, 5, 6]]
+        },
+        "3": {
+          "label": "T rate"
+        },
+        "4": {
+          "label": "T jitter"
+        },
+        "6": {
+          "label": "X steps",
+          "requiresOutputs": [[4, 5, 6]]
+        },
+        "7": {
+          "label": "X spread",
+          "requiresOutputs": [[4, 5, 6]]
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "T1 gate"
+        },
+        "1": {
+          "label": "T2 clock"
+        },
+        "2": {
+          "label": "T3 gate"
+        },
+        "3": {
+          "label": "Y random"
+        },
+        "4": {
+          "label": "X1 random"
+        },
+        "5": {
+          "label": "X2 random"
+        },
+        "6": {
+          "label": "X3 random"
+        }
+      },
+      "parameters": {
+        "3": {
+          "label": "Clock rate",
+          "expose": true,
+          "initial": {
+            "ranges": [[-0.25, 0.26]]
+          }
+        },
+        "4": {
+          "label": "X spread",
+          "expose": {
+            "requiresOutputs": [[4, 5, 6]]
+          },
+          "initial": {
+            "ranges": [[0.36, 0.68]],
+            "requiresOutputs": [[4, 5, 6]]
+          }
+        },
+        "8": {
+          "label": "T bias",
+          "expose": {
+            "requiresOutputs": [[0, 2]]
+          },
+          "initial": {
+            "ranges": [[0.32, 0.68]],
+            "requiresOutputs": [[0, 2]]
+          }
+        },
+        "9": {
+          "label": "X bias",
+          "expose": {
+            "requiresOutputs": [[4, 5, 6]]
+          },
+          "initial": {
+            "ranges": [[0.34, 0.66]],
+            "requiresOutputs": [[4, 5, 6]]
+          }
+        },
+        "13": {
+          "label": "T jitter",
+          "expose": true,
+          "initial": {
+            "ranges": [[0, 0.21]]
+          }
+        },
+        "14": {
+          "label": "X steps",
+          "expose": {
+            "requiresOutputs": [[4, 5, 6]]
+          },
+          "initial": {
+            "ranges": [[0.31, 0.67]],
+            "requiresOutputs": [[4, 5, 6]]
+          }
+        }
+      },
+      "initialData": {
+        "t_deja_vu": false,
+        "x_deja_vu": false,
+        "t_mode": 0,
+        "x_mode": 0,
+        "t_range": 1,
+        "x_range": 1,
+        "external": false,
+        "x_scale": 0,
+        "x_clock_source_internal": 0
+      }
+    },
+    "Ripples": {
+      "description": "Original Ripples used as a filter, with an audio source. Gain CV affects only the four-pole VCA output. Cutoff values are log2(Hz).",
+      "inputs": {
+        "0": {
+          "label": "Resonance CV",
+          "requiresInputs": [[3]]
+        },
+        "1": {
+          "label": "Frequency CV",
+          "requiresInputs": [[3]]
+        },
+        "2": {
+          "label": "FM",
+          "requiresInputs": [[3]]
+        },
+        "3": {
+          "label": "Audio"
+        },
+        "4": {
+          "label": "Gain CV",
+          "requiresInputs": [[3]],
+          "requiresOutputs": [[3]]
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "BP 2 pole",
+          "requiresInputs": [[3]]
+        },
+        "1": {
+          "label": "LP 2 pole",
+          "requiresInputs": [[3]]
+        },
+        "2": {
+          "label": "LP 4 pole",
+          "requiresInputs": [[3]]
+        },
+        "3": {
+          "label": "LP 4 pole VCA",
+          "requiresInputs": [[3]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "Resonance",
+          "expose": true,
+          "initial": {
+            "ranges": [[0.06, 0.58]]
+          }
+        },
+        "1": {
+          "label": "Frequency",
+          "expose": true,
+          "initial": {
+            "ranges": [[8.3, 12.3]]
+          }
+        },
+        "2": {
+          "label": "FM amount",
+          "expose": {
+            "requiresInputs": [[2]]
+          },
+          "initial": {
+            "ranges": [[0.2, 0.48]],
+            "requiresInputs": [[2]]
+          }
+        }
+      },
+      "preferredOutputs": [2]
+    },
+    "Shelves": {
+      "description": "Audio input feeds the equalizer and both parametric filter taps. Shelf and EQ-gain controls target the mixed EQ output; parametric frequency/Q also affect their own taps.",
+      "inputs": {
+        "0": {
+          "label": "High shelf frequency",
+          "requiresInputs": [[12]],
+          "requiresOutputs": [[6]]
+        },
+        "1": {
+          "label": "High shelf gain",
+          "requiresInputs": [[12]],
+          "requiresOutputs": [[6]]
+        },
+        "2": {
+          "label": "Parametric 1 frequency",
+          "requiresInputs": [[12]],
+          "requiresOutputs": [[0, 1, 2, 6]]
+        },
+        "3": {
+          "label": "Parametric 1 gain",
+          "requiresInputs": [[12]],
+          "requiresOutputs": [[6]]
+        },
+        "4": {
+          "label": "Parametric 1 Q",
+          "requiresInputs": [[12]],
+          "requiresOutputs": [[0, 1, 2, 6]]
+        },
+        "5": {
+          "label": "Parametric 2 frequency",
+          "requiresInputs": [[12]],
+          "requiresOutputs": [[3, 4, 5, 6]]
+        },
+        "6": {
+          "label": "Parametric 2 gain",
+          "requiresInputs": [[12]],
+          "requiresOutputs": [[6]]
+        },
+        "7": {
+          "label": "Parametric 2 Q",
+          "requiresInputs": [[12]],
+          "requiresOutputs": [[3, 4, 5, 6]]
+        },
+        "8": {
+          "label": "Low shelf frequency",
+          "requiresInputs": [[12]],
+          "requiresOutputs": [[6]]
+        },
+        "9": {
+          "label": "Low shelf gain",
+          "requiresInputs": [[12]],
+          "requiresOutputs": [[6]]
+        },
+        "10": {
+          "label": "All frequencies",
+          "requiresInputs": [[12]]
+        },
+        "11": {
+          "label": "All gains",
+          "requiresInputs": [[12]],
+          "requiresOutputs": [[6]]
+        },
+        "12": {
+          "label": "Audio"
+        }
+      },
+      "outputs": {
+        "0": {
+          "label": "P1 HP",
+          "requiresInputs": [[12]]
+        },
+        "1": {
+          "label": "P1 BP",
+          "requiresInputs": [[12]]
+        },
+        "2": {
+          "label": "P1 LP",
+          "requiresInputs": [[12]]
+        },
+        "3": {
+          "label": "P2 HP",
+          "requiresInputs": [[12]]
+        },
+        "4": {
+          "label": "P2 BP",
+          "requiresInputs": [[12]]
+        },
+        "5": {
+          "label": "P2 LP",
+          "requiresInputs": [[12]]
+        },
+        "6": {
+          "label": "EQ audio",
+          "requiresInputs": [[12]]
+        }
+      },
+      "parameters": {
+        "0": {
+          "label": "High shelf frequency",
+          "expose": {
+            "requiresOutputs": [[6]]
+          },
+          "initial": {
+            "ranges": [[10.5, 12.2]],
+            "requiresOutputs": [[6]]
+          }
+        },
+        "1": {
+          "label": "High shelf gain",
+          "expose": {
+            "requiresOutputs": [[6]]
+          },
+          "initial": {
+            "ranges": [[-3.5, 3.5]],
+            "requiresOutputs": [[6]]
+          }
+        },
+        "2": {
+          "label": "Parametric 1 frequency",
+          "expose": {
+            "requiresOutputs": [[0, 1, 2, 6]]
+          },
+          "initial": {
+            "ranges": [[8.1, 11.5]],
+            "requiresOutputs": [[0, 1, 2, 6]]
+          }
+        },
+        "3": {
+          "label": "Parametric 1 gain",
+          "expose": {
+            "requiresOutputs": [[6]]
+          },
+          "initial": {
+            "ranges": [[-3.5, 3.5]],
+            "requiresOutputs": [[6]]
+          }
+        },
+        "4": {
+          "label": "Parametric 1 Q",
+          "expose": {
+            "requiresOutputs": [[0, 1, 2, 6]]
+          }
+        },
+        "5": {
+          "label": "Parametric 2 frequency",
+          "expose": {
+            "requiresOutputs": [[3, 4, 5, 6]]
+          },
+          "initial": {
+            "ranges": [[8.1, 11.5]],
+            "requiresOutputs": [[3, 4, 5, 6]]
+          }
+        },
+        "6": {
+          "label": "Parametric 2 gain",
+          "expose": {
+            "requiresOutputs": [[6]]
+          },
+          "initial": {
+            "ranges": [[-3.5, 3.5]],
+            "requiresOutputs": [[6]]
+          }
+        },
+        "7": {
+          "label": "Parametric 2 Q",
+          "expose": {
+            "requiresOutputs": [[3, 4, 5, 6]]
+          }
+        },
+        "8": {
+          "label": "Low shelf frequency",
+          "expose": {
+            "requiresOutputs": [[6]]
+          },
+          "initial": {
+            "ranges": [[7, 8.4]],
+            "requiresOutputs": [[6]]
+          }
+        },
+        "9": {
+          "label": "Low shelf gain",
+          "expose": {
+            "requiresOutputs": [[6]]
+          },
+          "initial": {
+            "ranges": [[-3.5, 3.5]],
+            "requiresOutputs": [[6]]
+          }
+        }
+      },
+      "preferredOutputs": [6]
+    }
+  }
+}

@@ -205,7 +205,6 @@ struct HorseSequencer {
 };
 
 struct ComputerscareHorseADoodleDoo : ComputerscareMenuParamModule {
-  int counter = 0;
   float currentValues[16] = {0.f};
   bool atFirstStepPoly[16] = {false};
   int previousStep[16] = {-1};
@@ -286,6 +285,7 @@ struct ComputerscareHorseADoodleDoo : ComputerscareMenuParamModule {
 
   int mode = 1;
   int gateMode = 1;
+  bool persistStepPosition = true;
 
   int seqVal[16] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   float cvVal[16] = {0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f, 0.f,
@@ -370,6 +370,10 @@ struct ComputerscareHorseADoodleDoo : ComputerscareMenuParamModule {
 
   ComputerscareHorseADoodleDoo() {
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
+    // Preserve unused IDs so saved parameter mappings keep their indices.
+    for (int id : {WEIRDNESS_KNOB, WEIRDNESS_TRIM}) {
+      configParam(id, 0.f, 0.f, 0.f, "Unused")->randomizeEnabled = false;
+    }
 
     configParam<HorsePatternParamQ>(PATTERN_KNOB, 0.f, 10.f, 0.f, "Pattern");
     configParam(STEPS_KNOB, 2.f, 64.f, 8.f, "Number of Steps");
@@ -544,6 +548,44 @@ struct ComputerscareHorseADoodleDoo : ComputerscareMenuParamModule {
 
   void setMode(int newMode) { params[MODE_KNOB].setValue(newMode); }
   void setGateMode(int newGateMode) { params[GATE_MODE].setValue(newGateMode); }
+
+  void applyPendingSequenceChanges() {
+    for (int i = 0; i < 16; i++) {
+      if (seq[i].pendingChange || seq[i].forceChange) {
+        seq[i].change(seq[i].pendingPattern, seq[i].pendingNumSteps,
+                      seq[i].pendingDensity, seq[i].pendingPhase,
+                      seq[i].pendingPhase2, seq[i].pendingGatePhase);
+        seq[i].pendingChange = false;
+        seq[i].forceChange = false;
+      }
+    }
+  }
+
+  void restoreCurrentSteps(json_t* stepsJ) {
+    if (!stepsJ) {
+      return;
+    }
+
+    checkKnobChanges();
+    applyPendingSequenceChanges();
+
+    for (int i = 0; i < 16; i++) {
+      json_t* stepJ = json_array_get(stepsJ, i);
+      if (!stepJ) {
+        continue;
+      }
+
+      int step = json_integer_value(stepJ);
+      seq[i].currentStep =
+          step < 0 ? -1 : math::clamp(step, 0, seq[i].numSteps - 1);
+      previousStep[i] = seq[i].currentStep;
+      if (seq[i].currentStep >= 0) {
+        seqVal[i] = seq[i].get();
+        cvVal[i] = seq[i].getCV();
+        cv2Val[i] = seq[i].getCV2();
+      }
+    }
+  }
 
   void checkKnobChanges() {
     int pattNum = inputs[PATTERN_CV].getChannels();
@@ -789,6 +831,40 @@ struct ComputerscareHorseADoodleDoo : ComputerscareMenuParamModule {
     }
   }
   void checkPoly() override { checkKnobChanges(); }
+  json_t* dataToJson() override {
+    json_t* rootJ = json_object();
+    json_object_set_new(rootJ, "persistStepPosition",
+                        json_boolean(persistStepPosition));
+    if (persistStepPosition) {
+      json_t* stepsJ = json_array();
+      for (int i = 0; i < 16; i++) {
+        json_array_append_new(stepsJ, json_integer(seq[i].currentStep));
+      }
+      json_object_set_new(rootJ, "currentSteps", stepsJ);
+    }
+    return rootJ;
+  }
+
+  void dataFromJson(json_t* rootJ) override {
+    json_t* persistStepPositionJ =
+        json_object_get(rootJ, "persistStepPosition");
+    if (persistStepPositionJ) {
+      persistStepPosition = json_boolean_value(persistStepPositionJ);
+    }
+
+    if (persistStepPosition) {
+      restoreCurrentSteps(json_object_get(rootJ, "currentSteps"));
+    }
+  }
+
+  void fromJson(json_t* rootJ) override {
+    json_t* dataJ = json_object_get(rootJ, "data");
+    if (!dataJ || !json_object_get(dataJ, "persistStepPosition")) {
+      persistStepPosition = false;
+    }
+    Module::fromJson(rootJ);
+  }
+
   void paramsFromJson(json_t* rootJ) override {
     // There was no GATE_MODE param prior to v2, so set the value to 0 (clock
     // passthrough)
@@ -798,7 +874,7 @@ struct ComputerscareHorseADoodleDoo : ComputerscareMenuParamModule {
 };
 
 struct NumStepsOverKnobDisplay : SmallLetterDisplay {
-  ComputerscareHorseADoodleDoo* module;
+  ComputerscareHorseADoodleDoo* module = nullptr;
   int knobConnection = 1;
   NumStepsOverKnobDisplay(int type) {
     letterSpacing = 1.f;
@@ -823,8 +899,8 @@ struct NumStepsOverKnobDisplay : SmallLetterDisplay {
 };
 
 struct setModeItem : MenuItem {
-  ComputerscareHorseADoodleDoo* horse;
-  int mySetVal;
+  ComputerscareHorseADoodleDoo* horse = nullptr;
+  int mySetVal = 0;
   setModeItem(int setVal) { mySetVal = setVal; }
 
   void onAction(const event::Action& e) override { horse->setMode(mySetVal); }
@@ -837,8 +913,8 @@ struct setModeItem : MenuItem {
 };
 
 struct HorseModeMenuItem : MenuItem {
-  ComputerscareHorseADoodleDoo* horse;
-  int mySetVal;
+  ComputerscareHorseADoodleDoo* horse = nullptr;
+  int mySetVal = 0;
   std::string description;
 
   HorseModeMenuItem(int setVal) {
@@ -931,8 +1007,8 @@ struct HorseModeKnob : ScrambleSnapKnobNoRandom {
 };
 
 struct setGateModeItem : MenuItem {
-  ComputerscareHorseADoodleDoo* horse;
-  int mySetVal;
+  ComputerscareHorseADoodleDoo* horse = nullptr;
+  int mySetVal = 0;
   setGateModeItem(int setVal) { mySetVal = setVal; }
 
   void onAction(const event::Action& e) override {
@@ -1036,31 +1112,33 @@ struct ComputerscareHorseADoodleDooWidget : ModuleWidget {
     addParam(createParam<ComputerscareClockButton>(
         Vec(2, inputY - 6), module,
         ComputerscareHorseADoodleDoo::MANUAL_CLOCK_BUTTON));
-    addInput(createInput<InPort>(Vec(2, inputY + 10), module,
-                                 ComputerscareHorseADoodleDoo::CLOCK_INPUT));
+    addInput(createInput<JackLargePointingDown>(
+        Vec(2, inputY + 10), module,
+        ComputerscareHorseADoodleDoo::CLOCK_INPUT));
 
     addParam(createParam<ComputerscareResetButton>(
         Vec(2, inputY + dy + 16), module,
         ComputerscareHorseADoodleDoo::MANUAL_RESET_BUTTON));
 
-    addInput(createInput<InPort>(Vec(2, inputY + 2 * dy), module,
-                                 ComputerscareHorseADoodleDoo::RESET_INPUT));
+    addInput(createInput<JackLargePointingDown>(
+        Vec(2, inputY + 2 * dy), module,
+        ComputerscareHorseADoodleDoo::RESET_INPUT));
 
     channelWidget =
         new PolyOutputChannelsWidget(Vec(outputX + 18, inputY - 22), module,
                                      ComputerscareHorseADoodleDoo::POLY_KNOB);
     addChild(channelWidget);
 
-    addOutput(createOutput<PointingUpPentagonPort>(
+    addOutput(createOutput<JackLargePointingUp>(
         Vec(outputX, outputY), module,
         ComputerscareHorseADoodleDoo::TRIGGER_OUTPUT));
-    addOutput(createOutput<PointingUpPentagonPort>(
+    addOutput(createOutput<JackLargePointingUp>(
         Vec(outputX, outputY + dy), module,
         ComputerscareHorseADoodleDoo::EOC_OUTPUT));
-    addOutput(createOutput<PointingUpPentagonPort>(
+    addOutput(createOutput<JackLargePointingUp>(
         Vec(outputX, outputY + dy * 2), module,
         ComputerscareHorseADoodleDoo::CV_OUTPUT));
-    addOutput(createOutput<PointingUpPentagonPort>(
+    addOutput(createOutput<JackLargePointingUp>(
         Vec(outputX, outputY + dy * 3), module,
         ComputerscareHorseADoodleDoo::CV2_OUTPUT));
   }
@@ -1095,13 +1173,14 @@ struct ComputerscareHorseADoodleDooWidget : ModuleWidget {
       if (knobType == 1) {
         // trim knob
         // addParam(createParam<SmallKnob>(Vec(x + 30, y), module, knobIndex +
-        // 1)); addInput(createInput<TinyJack>(Vec(x + 40, y), module,
-        // inputIndex)); addParam(createParam<ScrambleKnob>(Vec(x+30, y+20),
-        // module, scrambleIndex));
+        // 1)); addInput(createInput<JackSmallPointingUp>(Vec(x + 40, y),
+        // module, inputIndex)); addParam(createParam<ScrambleKnob>(Vec(x+30,
+        // y+20), module, scrambleIndex));
       }
     }
     addParam(createParam<SmallKnob>(Vec(x + 32, y + 5), module, knobIndex + 1));
-    addInput(createInput<TinyJack>(Vec(x + 54, y + 6), module, inputIndex));
+    addInput(createInput<JackSmallPointingUp>(Vec(x + 54, y + 6), module,
+                                              inputIndex));
     if (allowScrambleRandom) {
       addParam(createParam<ScrambleKnob>(Vec(x + 55, y - 15), module,
                                          scrambleIndex));
@@ -1193,6 +1272,9 @@ struct ComputerscareHorseADoodleDooWidget : ModuleWidget {
     gateModeMenu->rightText = RIGHT_ARROW;
     gateModeMenu->horse = horse;
     menu->addChild(gateModeMenu);
+
+    menu->addChild(createBoolPtrMenuItem("Persist current step on save", "",
+                                         &horse->persistStepPosition));
 
     menu->addChild(construct<MenuLabel>(&MenuLabel::text, ""));
 

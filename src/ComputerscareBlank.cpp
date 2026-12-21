@@ -111,7 +111,7 @@ struct ComputerscareBlank : ComputerscareMenuParamModule {
 
   dsp::PulseGenerator resetTriggerPulse;
 
-  ComputerscareSVGPanel* panelRef;
+  ComputerscareSVGPanel* panelRef = nullptr;
 
   float leftMessages[2][11] = {};
 
@@ -163,6 +163,9 @@ struct ComputerscareBlank : ComputerscareMenuParamModule {
     nextFileDescriptions.push_back("Load Random File from Directory");
 
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
+    // Preserve unused IDs so saved parameter mappings keep their indices.
+    configParam(END_BEHAVIOR, 0.f, 0.f, 0.f, "Unused")->randomizeEnabled =
+        false;
 
     configMenuParam(ANIMATION_SPEED, -1.f, 1.f, 0.f, "Animation Speed", 2, "x",
                     20.f);
@@ -790,8 +793,8 @@ struct LoadImageItem : MenuItem {
   }
 };
 struct ImageFitModeItem : MenuItem {
-  ComputerscareBlank* blank;
-  int imageFitEnum;
+  ComputerscareBlank* blank = nullptr;
+  int imageFitEnum = 0;
   void onAction(const event::Action& e) override {
     blank->imageFitEnum = imageFitEnum;
   }
@@ -801,7 +804,7 @@ struct ImageFitModeItem : MenuItem {
   }
 };
 struct InvertYMenuItem : MenuItem {
-  ComputerscareBlank* blank;
+  ComputerscareBlank* blank = nullptr;
   InvertYMenuItem() {}
   void onAction(const event::Action& e) override {
     blank->invertY = !blank->invertY;
@@ -902,6 +905,7 @@ struct CustomBlankGifPlayback {
   std::vector<std::vector<int>> frameScripts;
 
   void clear() {
+    if (gifBuddy.initialized) gifBuddy = {};
     imageHandle = 0;
     imageWidth = 0;
     imageHeight = 0;
@@ -1006,10 +1010,12 @@ struct CustomBlankGifPlayback {
 
 template <class TBase>
 struct tPNGDisplay : TBase {
-  ComputerscareBlank* blankModule;
+  ComputerscareBlank* blankModule = nullptr;
 
-  int imgWidth, imgHeight;
-  float imgRatio, widgetRatio;
+  int imgWidth = 1;
+  int imgHeight = 1;
+  float imgRatio = 1.f;
+  float widgetRatio = 1.f;
   int lastEnum = -1;
   std::string path = "empty";
   int img = 0;
@@ -1087,9 +1093,23 @@ struct tPNGDisplay : TBase {
     nvgRestore(args.vg);
   }
 
+  void onContextDestroy(const widget::Widget::ContextDestroyEvent& e) override {
+    img = gifBuddy.imageHandle = 0;
+    previousPlayback.imageHandle = previousPlayback.gifBuddy.imageHandle = 0;
+    TBase::onContextDestroy(e);
+  }
+
   void drawImage(const BGPanel::DrawArgs& args) {
     if (blankModule && blankModule->loadedJSON) {
       std::string modulePath = blankModule->getPath();
+      // Restore decoded frames without resetting playback, zoom or a crossfade.
+      if (!img && gifBuddy.initialized)
+        img = gifBuddy.restoreImage(args.vg, imgWidth, imgHeight,
+                                    displayedMappedFrame);
+      if (hasPreviousImage && !previousPlayback.imageHandle)
+        previousPlayback.imageHandle = previousPlayback.gifBuddy.restoreImage(
+            args.vg, previousPlayback.imageWidth, previousPlayback.imageHeight,
+            previousPlayback.mappedFrame);
       if (path != modulePath) {
         if (blankModule->crossfadePending && img > 0 && imgWidth > 0 &&
             imgHeight > 0) {
@@ -1255,13 +1275,13 @@ struct PNGDisplay : Widget {
     Widget::step();
   }
   PNGDisplayTransparentWidget* pngTransparent;
-  ComputerscareBlank* module;
+  ComputerscareBlank* module = nullptr;
 };
 
 struct GiantFrameDisplay : TransparentWidget {
-  ComputerscareBlank* module;
-  SmallLetterDisplay* description;
-  SmallLetterDisplay* frameDisplay;
+  ComputerscareBlank* module = nullptr;
+  SmallLetterDisplay* description = nullptr;
+  SmallLetterDisplay* frameDisplay = nullptr;
   GiantFrameDisplay() {
     box.size = Vec(200, 380);
 
@@ -1474,7 +1494,7 @@ struct ComputerscareBlankWidget : ModuleWidget {
     menu->addChild(kbMenu);
   }
   void step() override {
-    if (module) {
+    if (module && blankModule) {
       if (blankModule && !blankModule->loadedJSON) {
         box.size.x = blankModule->width;
         panel->box.size.x = blankModule->width;
@@ -1592,21 +1612,6 @@ struct ComputerscareBlankWidget : ModuleWidget {
       }
     }
     ModuleWidget::onHoverKey(e);
-  }
-
-  void onHover(const HoverEvent& e) override {
-    ModuleWidget::onHover(e);
-    float hw = RACK_GRID_WIDTH;
-    bool overHandle = (e.pos.x <= hw) || (e.pos.x >= box.size.x - hw);
-    static GLFWcursor* resizeCursor = nullptr;
-    if (!resizeCursor)
-      resizeCursor = glfwCreateStandardCursor(GLFW_HRESIZE_CURSOR);
-    glfwSetCursor(APP->window->win, overHandle ? resizeCursor : nullptr);
-  }
-
-  void onLeave(const LeaveEvent& e) override {
-    ModuleWidget::onLeave(e);
-    glfwSetCursor(APP->window->win, nullptr);
   }
 
   void onPathDrop(const PathDropEvent& e) override {

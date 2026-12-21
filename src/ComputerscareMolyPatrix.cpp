@@ -10,9 +10,8 @@ const int numColumns = 16;
 const int numOutputs = 1;
 
 struct ComputerscareMolyPatrix : ComputerscarePolyModule {
-  int counter = 0;
   int numInputChannels = 0;
-  ComputerscareSVGPanel* panelRef;
+  ComputerscareSVGPanel* panelRef = nullptr;
   enum ParamIds {
     KNOB,
     INPUT_ROW_TRIM = KNOB + numKnobs,
@@ -130,10 +129,15 @@ struct ComputerscareMolyPatrix : ComputerscarePolyModule {
   }
   void process(const ProcessArgs& args) override {
     ComputerscarePolyModule::checkCounter();
+    if (!outputs[POLY_OUTPUT].isConnected()) {
+      return;
+    }
+
     float outTrim = params[OUTPUT_TRIM].getValue();
     float outOffset = params[OUTPUT_OFFSET].getValue();
 
     float inOffset = params[INPUT_OFFSET].getValue();
+    float inputTrim = params[INPUT_TRIM].getValue();
 
     int numInputTrimChannels = inputs[INPUT_ATTENUATION_CV].getChannels();
     int numOutputTrimChannels = inputs[OUTPUT_ATTENUATION_CV].getChannels();
@@ -155,24 +159,22 @@ struct ComputerscareMolyPatrix : ComputerscarePolyModule {
     for (int outIndex = 0; outIndex < numRows; outIndex++) {
       float outVoltage = 0.f;
       for (int i = 0; i < numColumns; i++) {
+        float inputRowTrim = params[INPUT_ROW_TRIM + i].getValue();
+        float inputTrimCv =
+            numInputTrimChannels > 0
+                ? inputTrims[numInputTrimChannels == 1 ? 0 : i] / 10
+                : 1;
         outVoltage += params[KNOB + i * 16 + outIndex].getValue() *
-                      (inputVals[i] + inOffset) *
-                      params[INPUT_ROW_TRIM + i].getValue() *
-                      (params[INPUT_TRIM].getValue() *
-                       (numInputTrimChannels > 0
-                            ? inputTrims[numInputTrimChannels == 1 ? 0 : i] / 10
-                            : 1));
+                      (inputVals[i] + inOffset) * inputRowTrim * inputTrim *
+                      inputTrimCv;
       }
+      float outputColumnTrim = params[OUTPUT_COLUMN_TRIM + outIndex].getValue();
+      float outputTrimCv =
+          numOutputTrimChannels > 0
+              ? outputTrims[numOutputTrimChannels == 1 ? 0 : outIndex] / 10
+              : 1;
       outputs[POLY_OUTPUT].setVoltage(
-          params[OUTPUT_COLUMN_TRIM + outIndex].getValue() *
-                  (outTrim *
-                   (numOutputTrimChannels > 0
-                        ? outputTrims[numOutputTrimChannels == 1 ? 0
-                                                                 : outIndex] /
-                              10
-                        : 1)) *
-                  outVoltage +
-              outOffset,
+          outputColumnTrim * outTrim * outputTrimCv * outVoltage + outOffset,
           outIndex);
     }
   }
@@ -198,7 +200,7 @@ struct DisableableSmallKnob : ComputerscareRoundKnob {
   bool disabled = false;
   bool initialized = false;
   bool randomizable = true;
-  ComputerscareMolyPatrix* module;
+  ComputerscareMolyPatrix* module = nullptr;
   bool previewMode = false;
   int previewNumInputChannels = 16;
   int previewPolyChannels = 16;
@@ -226,7 +228,8 @@ struct DisableableSmallKnob : ComputerscareRoundKnob {
       if (disabled != candidateDisabled || !initialized) {
         setSvg(candidateDisabled ? disabledSvg : enabledThemes[themeIndex]);
         disabled = candidateDisabled;
-        onChange(*(new event::Change()));
+        event::Change eChange;
+        onChange(eChange);
         fb->dirty = true;
         initialized = true;
       }
@@ -286,13 +289,13 @@ struct ComputerscareMolyPatrixWidget : ModuleWidget {
 
     float inX = 28;
 
-    addInput(createInput<PointingUpPentagonPort>(
+    addInput(createInput<JackLargePointingUp>(
         Vec(inX + 0, 12), module, ComputerscareMolyPatrix::POLY_INPUT));
     addKnob(inX + 28, 12, module, ComputerscareMolyPatrix::INPUT_TRIM, 0, 0, 1,
             0);
-    addInput(
-        createInput<TinyJack>(Vec(inX + 41, 25), module,
-                              ComputerscareMolyPatrix::INPUT_ATTENUATION_CV));
+    addInput(createInput<JackSmallPointingUp>(
+        Vec(inX + 41, 25), module,
+        ComputerscareMolyPatrix::INPUT_ATTENUATION_CV));
 
     inputOffsetKnob = createParam<SmoothKnobNoRandom>(
         Vec(inX + 58, 14), module, ComputerscareMolyPatrix::INPUT_OFFSET);
@@ -317,9 +320,9 @@ struct ComputerscareMolyPatrixWidget : ModuleWidget {
 
     addKnob(outX + 0, 1, module, ComputerscareMolyPatrix::OUTPUT_TRIM, 0, 0, 1,
             0);
-    addInput(
-        createInput<TinyJack>(Vec(outX + 10, 15), module,
-                              ComputerscareMolyPatrix::OUTPUT_ATTENUATION_CV));
+    addInput(createInput<JackSmallPointingUp>(
+        Vec(outX + 10, 15), module,
+        ComputerscareMolyPatrix::OUTPUT_ATTENUATION_CV));
 
     outputOffsetKnob = createParam<SmoothKnobNoRandom>(
         Vec(outX + 28, 4), module, ComputerscareMolyPatrix::OUTPUT_OFFSET);
@@ -330,8 +333,8 @@ struct ComputerscareMolyPatrixWidget : ModuleWidget {
         Vec(outX + 55, 1), module, ComputerscareMolyPatrix::POLY_CHANNELS);
     addChild(channelWidget);
 
-    addOutput(createOutput<InPort>(Vec(outX + 80, 1), module,
-                                   ComputerscareMolyPatrix::POLY_OUTPUT));
+    addOutput(createOutput<JackLargePointingDown>(
+        Vec(outX + 80, 1), module, ComputerscareMolyPatrix::POLY_OUTPUT));
   }
 
   void randomizePreviewKnob(ComputerscareRoundKnob* previewKnob) {
