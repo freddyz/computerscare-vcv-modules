@@ -127,7 +127,7 @@ void testBeekEverythingStress(const std::string& output,Add add,Require require,
   if(jooperPath)testPlugins.push_back("NYSTHI");
   for(const auto& slug:testPlugins) {
     auto path=slug=="NYSTHI"?std::string(jooperPath):asset::system(std::string("plugins/")+slug);
-    auto binary=asset::plugin(pluginInstance,std::string("build/previews/")+slug+"-stress.dylib");
+    auto binary=asset::plugin(pluginInstance,std::string("build/integration/")+slug+"-stress.dylib");
     void* library=dlopen(binary.c_str(),RTLD_NOW|RTLD_LOCAL|RTLD_FIRST);
     if(!library)throw std::runtime_error(dlerror());
     auto* plugin=new plugin::Plugin;plugin->path=path;

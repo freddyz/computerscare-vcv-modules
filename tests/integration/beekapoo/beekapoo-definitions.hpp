@@ -119,7 +119,7 @@ template <class Add, class Require>
 void testBeekAudibleDefinitions(Add add, Require require) {
   using namespace beekapoo;
   const auto pluginPath = asset::system("plugins/AudibleInstruments");
-  const auto libraryPath = asset::plugin(pluginInstance, "build/previews/audible-preview.dylib");
+  const auto libraryPath = asset::plugin(pluginInstance, "build/integration/audible-preview.dylib");
   void* library = dlopen(libraryPath.c_str(), RTLD_NOW | RTLD_LOCAL | RTLD_FIRST);
   if (!library) throw std::runtime_error(dlerror());
   DEFER({ dlclose(library); });

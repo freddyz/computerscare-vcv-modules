@@ -96,7 +96,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   rack->clear();APP->history->clear();
   require(!beekapoo::generated::plan(),"Missing Fundamental must not create a partial patch");
   auto path=asset::system("plugins/Fundamental");
-  void* library=dlopen(asset::plugin(pluginInstance,"build/previews/fundamental-preview.dylib").c_str(),RTLD_NOW|RTLD_LOCAL|RTLD_FIRST);
+  void* library=dlopen(asset::plugin(pluginInstance,"build/integration/fundamental-preview.dylib").c_str(),RTLD_NOW|RTLD_LOCAL|RTLD_FIRST);
   if(!library)throw std::runtime_error(dlerror());
   auto* fundamental=new plugin::Plugin;
   fundamental->path=path;
