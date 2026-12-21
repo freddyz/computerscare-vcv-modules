@@ -1,0 +1,79 @@
+# Either entry point works with existing shell profiles.
+if (( ! $+functions[_vcvmon_dev] )); then
+	source "${${(%):-%x}:A:h}/vcvmon.zsh"
+	return
+fi
+_vcv_plugins () {
+	local arch
+	arch=$(_vcv_arch) || return 1
+	python3 "$VCVMON_REPO/scripts/vcv-plugins.py" "$VCVMON_RACK" "$VCVMON_USER_DIR/plugins-mac-$arch" "$@"
+}
+
+vcv () {
+	emulate -L zsh
+	local action=${1:-help}
+	(( $# )) && shift
+	case $action in
+		dev) (( $# == 0 )) || { print -u2 "Usage: vcv dev"; return 1; }; _vcvmon_dev ;;
+		mon) vcvmon "$@" ;;
+		dist) _vcv_dist "$@" ;;
+		plugins) _vcv_plugins "$@" ;;
+		preset) _vcv_plugins preset "$@" ;;
+		pause) touch "$VCVMON_PAUSE" ;;
+		resume) rm -f "$VCVMON_PAUSE" ;;
+		rebuild) print rebuild > "$VCVMON_PAUSE.command" ;;
+		status)
+			local state=stopped last=0
+			if [[ -r "$VCVMON_PAUSE.status" ]]; then
+				read -r state last < "$VCVMON_PAUSE.status"
+				if [[ $state != building ]] && (( $(date +%s) - last > 5 )); then state=offline; fi
+			fi
+			print -r -- "vcv dev: $state"
+			print -r -- "Repo: $VCVMON_REPO"
+			print -r -- "Rack: $VCVMON_RACK"
+			;;
+		logs) tail -n 60 -F "${VCVMON_DEV_LOG:-$VCVMON_RACK/vcvmon.log}" ;;
+		build|check) (cd "$VCVMON_REPO" && scripts/dev.sh "$action") ;;
+		preview) (cd "$VCVMON_REPO" && scripts/preview-module.sh "$@") ;;
+		help|-h|--help)
+			print -r -- 'vcv dev                       Build, launch and watch dev Rack
+vcv dist [latest|VERSION]     Install once and open Rack (default: local build)
+vcv plugins [list|reset]      List plugins or disable CLI-managed links
+vcv plugins on|off NAME...    Enable or disable dev plugins
+vcv plugins build NAME        Clone if configured and build a source plugin
+vcv preset [NAME]             List or apply dev plugin presets
+vcv pause|resume|rebuild      Control the dev watcher
+vcv status|logs               Inspect the dev watcher
+vcv build|check|preview       Run project tools'
+			;;
+		*) print -u2 "Unknown command: $action. Try vcv help"; return 1 ;;
+	esac
+}
+
+vcvmon () {
+	if [[ ${1:-dev} == dist ]]; then
+		vcv "$@"
+	elif [[ ${1:-dev} == dev && $# -le 1 ]]; then
+		_vcvmon_dev
+	else
+		print -u2 'Usage: vcvmon [dev|dist [latest|VERSION]]'
+		return 1
+	fi
+}
+
+_vcv_complete () {
+	if (( CURRENT == 2 )); then
+		compadd dev dist plugins preset pause resume rebuild status logs build check preview help
+	elif [[ $words[2] == plugins && CURRENT -eq 3 ]]; then
+		compadd list on off reset build
+	elif [[ $words[2] == plugins || $words[2] == preset ]]; then
+		local action=$words[3]
+		[[ $words[2] == preset ]] && action=preset
+		local -a candidates
+		candidates=(${(f)"$(_vcv_plugins complete "$action")"})
+		compadd -a candidates
+	elif [[ $words[2] == dist ]]; then
+		compadd latest ${(f)"$(git -C "$VCVMON_REPO" tag --list 'v2.*' | sed 's/^v//')"}
+	fi
+}
+if (( $+functions[compdef] )); then compdef _vcv_complete vcv; fi

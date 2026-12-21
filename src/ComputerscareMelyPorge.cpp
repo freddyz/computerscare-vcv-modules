@@ -454,8 +454,6 @@ struct MelyPorgeBlockNumber : Widget {
   std::string value;
   std::string fontPath =
       asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf");
-  std::shared_ptr<Font> font;
-  std::string loadedFontPath;
 
   void draw(const DrawArgs& args) override {
     std::shared_ptr<Font> font = getFont();
@@ -470,13 +468,7 @@ struct MelyPorgeBlockNumber : Widget {
     nvgText(args.vg, box.size.x, box.size.y * 0.5f, value.c_str(), NULL);
   }
 
-  std::shared_ptr<Font> getFont() {
-    if (!font || loadedFontPath != fontPath) {
-      loadedFontPath = fontPath;
-      font = APP->window->loadFont(fontPath);
-    }
-    return font;
-  }
+  std::shared_ptr<Font> getFont() { return APP->window->loadFont(fontPath); }
 };
 
 struct MelyPorgeDisableableSmallKnob : ComputerscareRoundKnob {
@@ -950,7 +942,6 @@ struct MelyPorgeModeButton : ComputerscareBlankButton {
   ui::Tooltip* hoverTooltip = NULL;
   int blockIndex = 0;
   int menuFrame = -1;
-  std::shared_ptr<Font> font;
 
   MelyPorgeModeButton() {
     iconUpPos = Vec(0.f, 0.f);
@@ -1026,11 +1017,8 @@ struct MelyPorgeModeButton : ComputerscareBlankButton {
   }
 
   std::shared_ptr<Font> getFont() {
-    if (!font) {
-      font = APP->window->loadFont(
-          asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
-    }
-    return font;
+    return APP->window->loadFont(
+        asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
   }
 
   void draw(const DrawArgs& args) override {

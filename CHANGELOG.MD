@@ -1,5 +1,12 @@
+# 2.4.6
+
+- **Portaloof, Custom Blank** — Fix browser crash and missing images after reopening Rack.
+- Improve resize cursor stability.
+- **Beekapoo** — Improve stability when editing and regenerating subpatches.
+
 # 2.4.5
 
+- **Beekapoo** — Default to 8 HP. Put Edit first in the three-dot menu.
 - **Beekapoo** — Fixed missing titles on browser add.
 - **Phlooper** — Grouped recording menu actions.
 - **Blunch** — Raised logo.

@@ -43,6 +43,11 @@ void testBeekSavedExposure(const std::string& output,float scale,Add add,Require
   std::string phase="create";
   auto verify=[&] {
     owner->step();
+    if (APP->window->win) {
+      APP->event->setHoveredWidget(owner->leftHandle);
+      APP->event->setHoveredWidget(owner->rightHandle);
+      APP->event->setHoveredWidget(nullptr);
+    }
     for(auto* w:children) {
       auto* state=w->module->toJson();
       // Adjacency is Rack bookkeeping, not module parameter/custom state.

@@ -220,6 +220,12 @@ momentary/toggle key actions, button-bank release, transport, repeat suppression
 text/browser/menu guards and mapping identity. It renders the actual shortcut
 overlay on distinct light and dark panels.
 
+## Rack Pro window lifecycle
+
+Run `scripts/preview-module.sh window-reopen` on macOS with a built Rack source tree. The runner uses hidden GLFW windows and the local plugin build. It keeps the same scene, browser previews, and live panel widgets across three window replacements. It discovers models through plugin registration, so new models participate automatically. The checks include Portaloof effects, backdrop, freeze, and a Custom Blank crossfade. The final preview is in `build/previews/window-reopen/portaloof-reopened.png`.
+
+Use Rack's framebuffer widgets and current window font cache where possible. For custom graphics, release framebuffer wrappers while their context is valid, invalidate every cached handle and capture flag, and forward the context event to children. Recreate resources on first draw. Preserve patch state and decoded data across window changes. Extend `window-reopen.cpp` for behavior that requires specific settings or inputs.
+
 ## Printable context menus
 
 Capture each real module panel beside its actual main context menu, with light

@@ -161,7 +161,7 @@ struct ScopedSubviewRack {
   ~ScopedSubviewRack();
 };
 struct Module : engine::Module {
-  std::atomic<float> panelWidth{90.f};
+  std::atomic<float> panelWidth{8 * RACK_GRID_WIDTH};
   std::atomic<int> panelTheme{0};
   std::atomic<bool> showEditPanel{true};
   std::atomic<bool> hideControls{false};
@@ -238,6 +238,7 @@ struct Module : engine::Module {
   static constexpr int RECALL_STEP_CHANNEL = 15;
   static constexpr int ACTION_CHANNEL_COUNT = 16;
   enum PendingAction : unsigned {
+    RegenerateAction = 1u << 6,
     GrowAction = 1u << 7,
     SaveNewStepAction = 1u << 8,
     SaveStepAction = 1u << 9,
@@ -2257,10 +2258,9 @@ struct Beekapoo : app::ModuleWidget {
       menu->box.pos =
           growButton->getAbsoluteOffset(Vec(0, growButton->box.size.y));
       WeakPtr<Beekapoo> live = this;
-      if (!managementButtons[0]->visible)
-        menu->addChild(createMenuItem("Edit Subpatch", "", [live] {
-          if (live) live->editSubpatch();
-        }));
+      menu->addChild(createMenuItem("Edit Subpatch", "", [live] {
+        if (live) live->editSubpatch();
+      }));
       menu->addChild(createMenuItem("Simplify exposed ports", "", [live] {
         if (live) live->compactSubpatch();
       }));
@@ -2667,6 +2667,7 @@ struct Beekapoo : app::ModuleWidget {
     for (auto& member : members) {
       auto* w = member.widget.get();
       auto* holder = member.holder.get();
+      if (!w || !w->parent) continue;
       if (!holder) {
         auto* parent = w->parent;
         rack->select(w, false);
@@ -2833,7 +2834,22 @@ struct Beekapoo : app::ModuleWidget {
             std::min(56.f, width - rightMargin - end - controlGap);
         result.logo.pos.x = width - rightMargin - result.logo.size.x;
       }
-      if (width <= 90) {
+      if (width >= 90 && !result.visible[0]) {
+        // Keep Edit and the count legible on compact panels.
+        const float centerY = width == 90 ? 41.f : 46.f;
+        const float logoSize = std::min(32.f, width - 74.f);
+        result.visible[0] = true;
+        result.actions = Rect(Vec(3, centerY - 8), Vec(16, 16));
+        result.logo =
+            Rect(Vec(width - (width == 90 ? 5.f : rightMargin) - logoSize,
+                     centerY - 10),
+                 Vec(logoSize, 20));
+        result.buttons[2] =
+            Rect(Vec(result.logo.pos.x - 2 - menuWidth, centerY - 9),
+                 Vec(menuWidth, 18));
+        result.buttons[0] =
+            Rect(Vec(21, centerY - 9), Vec(result.buttons[2].pos.x - 23, 18));
+      } else if (width < 90) {
         const float centerY = 41;
         const float logoSize = std::min(24.f, width - 16 - menuWidth - 5);
         // Keep the CV jack and menu at their actual widths even at 3 HP.
@@ -4676,6 +4692,8 @@ struct Beekapoo : app::ModuleWidget {
     if (!members.empty()) {
       if (!expanded) return;
       closeView();
+      // Native Delete and Done/Escape can arrive before the next UI step.
+      pruneMissingMembers();
       for (auto& member : members)
         if (auto* w = homeRack->getModule(member.id))
           member.position = w->box.pos;
@@ -4788,7 +4806,15 @@ struct Beekapoo : app::ModuleWidget {
       for (int i = 0; i < 6; ++i)
         if (actions & (1u << i))
           parameterAction(i, (histories & (1u << i)) != 0);
-      if (actions & (1u << 6)) regeneratePatch();
+      // Rack menus and drags can retain native controls and cables. Keep
+      // structural triggers queued until Rack releases those references.
+      const unsigned structural =
+          actions & (Module::RegenerateAction | Module::GrowAction);
+      if (structural && (APP->event->getDraggedWidget() || menuOpen())) {
+        m->pendingActions.fetch_or(structural, std::memory_order_relaxed);
+        actions &= ~structural;
+      }
+      if (actions & Module::RegenerateAction) regeneratePatch();
       if (actions & Module::GrowAction) growPatch();
       if (actions & Module::SaveStepAction) {
         refreshSequenceModified();

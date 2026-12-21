@@ -11,7 +11,6 @@ static const float DISPLAY_X = CONTROLS_WIDTH - RACK_GRID_WIDTH;  // 10 HP
 
 struct PortaloofKaleidModeKnob : MediumDotSnapKnob {
   static constexpr float PAD = 6.f;
-  std::shared_ptr<Font> font;
 
   PortaloofKaleidModeKnob() {
     if (!sw || !sw->svg) return;
@@ -39,10 +38,8 @@ struct PortaloofKaleidModeKnob : MediumDotSnapKnob {
     std::string label = mode == 0 ? "off"
                                   : (mode > 0 ? string::f("p%d", mode)
                                               : string::f("c%d", -mode));
-    if (!font) {
-      font = APP->window->loadFont(
-          asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
-    }
+    auto font = APP->window->loadFont(
+        asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
     if (!font) return;
 
     nvgSave(args.vg);
@@ -179,7 +176,7 @@ struct PortaloofRectSelectionOverlay : widget::OpaqueWidget {
   }
 };
 
-struct ComputerscarePortaloofWidget : ModuleWidget {
+struct ComputerscarePortaloofWidget : ModuleWidget, PortaloofGraphics {
   struct HiddenPortPlacement {
     PortWidget* port = nullptr;
     Vec visiblePos;
@@ -189,15 +186,7 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
   BGPanel* bgPanel;
   PortaloofPanelWidget* panelWidget = nullptr;
   ComputerscareResizeHandle* rightHandle;
-  ScreenCapture screenCap;
-  ColorTransformFBO colorFBOs[2];
-  SourceBlendFBO sourceBlendFBO;
   PortaloofLayerFBO sourceLayerFBOs[2];
-  PortaloofTextureCopyFBO frozenSourceFBOs[2];
-  FlowerKaleidFBO flowerKaleidFBOs[2];
-  ClassicKaleidFBO classicKaleidFBOs[2];
-  PortaloofRackModuleSource rackSources[2];
-  PortaloofRectSource rectSources[2];
   PortaloofBackdropWidget* backdropWidget = nullptr;
   std::shared_ptr<window::Svg> panelSvg;
   std::shared_ptr<window::Svg> minimizedPanelSvg;
@@ -208,17 +197,6 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
   bool hiddenUiApplied = false;
   bool lastHideUiForSizing = false;
 
-  // Triggered mode cache holding the last rendered frame's parameters.
-  bool cachedRowEnabled[2][10] = {};
-  float cachedRowValue[2][10] = {};
-  bool hasValidCache = false;
-  bool hasFrozenSourceCache = false;
-  bool frozenSourceValid[2] = {};
-
-  // Loaded image injection
-  std::string lastImagePath[2];
-  int loadedNvgImg[2] = {-1, -1};
-  GLuint loadedTexId[2] = {0, 0};
   SmallLetterDisplay* mixLeftLabel = nullptr;
   SmallLetterDisplay* mixRightLabel = nullptr;
   PortaloofMouseControl mouseControl;
@@ -232,8 +210,15 @@ struct ComputerscarePortaloofWidget : ModuleWidget {
     }
   }
 
+  void onContextDestroy(const ContextDestroyEvent& e) override {
+    releaseTransientFramebuffers();
+    resetGraphics();
+    ModuleWidget::onContextDestroy(e);
+  }
+
   void onRemove(const RemoveEvent& e) override {
     if (APP && APP->window) {
+      releaseCaptureBuffers();
       releaseTransientFramebuffers();
     }
     ModuleWidget::onRemove(e);

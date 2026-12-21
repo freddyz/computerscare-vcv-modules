@@ -13,6 +13,18 @@ void testBeekHeaderTitle(const std::string& output,float scale,Add add,Require r
     require(!fresh->getModule<beekapoo::Module>()->getPatchName().empty() &&
             fresh->headerArtworkArea.size.y>0,
             "Browser add must show the generated title before any resize");
+    auto* edit=fresh->managementButtons[0];
+    require(fresh->box.size.x==8*RACK_GRID_WIDTH && edit->visible && edit->icon==3 && edit->iconAndText &&
+            edit->label()==std::to_string(fresh->members.size()),
+            "Default browser add shows the Edit eye and count at 8 HP");
+    fresh->growButton->action();
+    auto* overlay=dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
+    require(overlay,"Three-dot menu opens");
+    auto* menu=dynamic_cast<ui::Menu*>(overlay->children.front());
+    require(menu && !menu->children.empty(),"Three-dot menu has entries");
+    auto* first=dynamic_cast<ui::MenuItem*>(menu->children.front());
+    require(first && first->text=="Edit Subpatch","Edit Subpatch is first with Edit visible");
+    APP->scene->removeChild(overlay);delete overlay;
     auto* parent=fresh->parent;
     parent->removeChild(fresh);fresh->box.pos=Vec();
     capture(fresh,output+"/browser-add.png",scale,false);
@@ -73,10 +85,10 @@ void testBeekHeaderTitle(const std::string& output,float scale,Add add,Require r
   auto savedMembers=owner->members;
   auto* edit=owner->managementButtons[0];
   auto savedPressed=edit->pressed;
-  for(int count:{6,24,123}) for(float width:{45.f,60.f,75.f,90.f,150.f,165.f,180.f}) {
+  for(int count:{6,24,123}) for(float width:{45.f,60.f,75.f,90.f,105.f,120.f,150.f,165.f,180.f}) {
     owner->members.resize(count);
     owner->layoutHeaderControls(width);
-    if(width<=90) {
+    if(width<90) {
       auto* cv=owner->getInput(beekapoo::Module::ACTIONS_INPUT);
       require(!edit->visible && cv->box.getRight()<owner->growButton->box.pos.x &&
               owner->growButton->box.getRight()<owner->headerLogoArea.pos.x,

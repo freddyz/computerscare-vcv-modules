@@ -2,8 +2,7 @@
 # Source from ~/.zshrc, for example:
 #   source ~/dev/computerscare-vcv-modules/scripts/vcvmon.zsh
 #
-# Modes: vcvmon (or vcvmon dev) uses the source checkout; vcvmon dist
-# builds this plugin against the SDK and runs the installed Rack app.
+# vcv dev watches the source checkout. vcv dist installs once and returns.
 #
 # Optional overrides:
 #   VCVMON_REPO=/path/to/plugin/repo
@@ -16,7 +15,8 @@
 
 : ${VCVMON_PAUSE:=/tmp/vcvmon.pause}
 : ${VCVMON_RACK:=$HOME/dev/VCV-Rack/Rack}
-VCVMON_VERSION=toolbar-v6
+VCVMON_VERSION=toolbar-v7
+: ${VCVMON_REPO:=${${(%):-%x}:A:h:h}}
 : ${VCVMON_SDK:=$HOME/dev/VCV-Rack/Rack-SDK}
 : ${VCVMON_APP:=/Applications/VCV Rack 2 Pro.app}
 : ${VCVMON_USER_DIR:=${RACK_USER_DIR:-$HOME/Library/Application Support/Rack2}}
@@ -60,7 +60,14 @@ _vcvmon_build_dev () {
 		for plugin_dir in plugins/*(N); do
 			[[ -d "$plugin_dir" ]] || continue
 			[[ -f "$plugin_dir/Makefile" || -f "$plugin_dir/makefile" || -f "$plugin_dir/GNUmakefile" ]] || continue
-			make -C "$plugin_dir" || exit $?
+			if [[ ${plugin_dir:A} == ${VCVMON_RACK:A:h}/plugins/* ||
+			      ( -L ".vcv-links/${plugin_dir:t}" && "$plugin_dir" -ef ".vcv-links/${plugin_dir:t}" ) ]]; then
+				# Never run a Makefile from an installed binary package.
+				[[ ${plugin_dir:A} == ${VCVMON_USER_DIR:A}/plugins-mac-*/* ]] && continue
+				make -C "$plugin_dir" RACK_DIR="$VCVMON_RACK" || exit $?
+			else
+				make -C "$plugin_dir" || exit $?
+			fi
 		done
 		make all
 	)
@@ -106,31 +113,17 @@ _vcvmon_stop_owned_tree () {
   return 1
 }
 
-vcvmon () {
+_vcvmon_dev () {
 	emulate -L zsh
 	unsetopt BG_NICE
 	setopt LOCAL_TRAPS
-	local mode=${1:-dev}
-	if (( $# > 1 )) || [[ "$mode" != dev && "$mode" != dist ]]; then
-		print -u2 "Usage: vcvmon [dev|dist]"
-		return 1
-	fi
-	if [[ -z "$VCVMON_REPO" ]]; then
-		VCVMON_REPO=$PWD
-	fi
 	if [[ ! -f "$VCVMON_REPO/plugin.json" ]]; then
 		print -u2 "vcvmon: set VCVMON_REPO or run vcvmon from the plugin repo root"
 		return 1
 	fi
-	if [[ "$mode" == dev && ! -d "$VCVMON_RACK" ]]; then
+	if [[ ! -d "$VCVMON_RACK" ]]; then
 		print -u2 "vcvmon: set VCVMON_RACK to your Rack source directory"
 		return 1
-	fi
-	if [[ "$mode" == dist ]]; then
-		if [[ ! -f "$VCVMON_SDK/plugin.mk" || ! -x "$VCVMON_APP/Contents/MacOS/Rack" ]]; then
-			print -u2 "vcvmon: dist needs VCVMON_SDK and VCVMON_APP pointing to the SDK and installed Rack app"
-			return 1
-		fi
 	fi
 	# One watcher owns a control path. Kernel locks also recover after a crash.
 	zmodload zsh/system || return 1
@@ -141,16 +134,14 @@ vcvmon () {
 		return 1
 	fi
 	local dev_log
-	if [[ "$mode" == dev ]]; then
-		dev_log=${VCVMON_DEV_LOG:-$VCVMON_RACK/vcvmon.log}
-		dev_log=${dev_log:a}
-		if ! : >> "$dev_log"; then
-			print -u2 "vcvmon: cannot append to development log $dev_log"
-			exec {watcher_lock_fd}>&-
-			return 1
-		fi
-		print -r -- "vcvmon: development Rack log $dev_log"
+	dev_log=${VCVMON_DEV_LOG:-$VCVMON_RACK/vcvmon.log}
+	dev_log=${dev_log:a}
+	if ! : >> "$dev_log"; then
+		print -u2 "vcvmon: cannot append to development log $dev_log"
+		exec {watcher_lock_fd}>&-
+		return 1
 	fi
+	print -r -- "vcvmon: development Rack log $dev_log"
 	local quitting=0
 	trap 'quitting=1' INT TERM HUP
 	rm -f "$VCVMON_PAUSE" "$VCVMON_PAUSE.command"
@@ -162,39 +153,8 @@ vcvmon () {
 	}
 	local last_scan=0 now=0
 
-	_vcvmon_dist_pids () {
-		local pid executable
-		while read -r pid executable; do
-			[[ "$executable" == "$VCVMON_APP/Contents/MacOS/Rack" ]] && print -r -- "$pid"
-		done < <(ps -ax -o pid= -o comm=)
-		return 0
-	}
-
-	_vcvmon_close_dist () {
-		local pids=$(_vcvmon_dist_pids) attempt
-		[[ -z "$pids" ]] && return 0
-		# Quit through the app so Rack can save its session. Never force-kill
-		# an installed Rack that is waiting for a dialog.
-		/usr/bin/osascript -e 'on run argv' \
-			-e 'with timeout of 10 seconds' \
-			-e 'tell application (item 1 of argv) to quit' \
-			-e 'end timeout' -e 'end run' \
-			"$VCVMON_APP" || return 1
-		for attempt in {1..50}; do
-			[[ -z "$(_vcvmon_dist_pids)" ]] && return 0
-			sleep 0.2
-		done
-		print -u2 "vcvmon: Rack has not quit; close its dialog and press r to retry"
-		return 1
-	}
-
 	_vcvmon_start_rack () {
 		(( quitting )) && return 1
-		if [[ "$mode" == dist ]]; then
-			(cd "$VCVMON_APP/Contents/MacOS" && VCVMON_CONTROL="$VCVMON_PAUSE" RACK_USER_DIR="$VCVMON_USER_DIR" exec ./Rack) &!
-			runner_pid=$!
-			return
-		fi
 		printf '\n--- Rack development launch %s ---\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" >> "$dev_log" || return 1
 		(
 			cd "$VCVMON_RACK" || exit 1
@@ -208,11 +168,6 @@ vcvmon () {
 	}
 
 	_vcvmon_stop_rack () {
-		if [[ "$mode" == dist ]]; then
-			(( runner_pid > 0 )) && _vcvmon_close_dist
-			runner_pid=0
-			return
-		fi
 		if (( runner_pid > 0 )) && kill -0 "$runner_pid" 2>/dev/null; then
 			local parent_pid=$(command ps -p "$runner_pid" -o ppid= 2>/dev/null)
 			parent_pid=${parent_pid//[[:space:]]/}
@@ -228,53 +183,23 @@ vcvmon () {
 		[[ -n "$message" ]] && _vcvmon_banner "1;30;42" "$message"
 		_vcvmon_status building
 		failed=0
-		if [[ "$mode" == dist ]]; then
-			local arch package plugins_dir
-			case $(uname -m) in
-				arm64) arch=arm64 ;;
-				x86_64) arch=x64 ;;
-				*) print -u2 "vcvmon: unsupported Mac architecture"; return 1 ;;
-			esac
-			if ! (cd "$VCVMON_REPO" && make RACK_DIR="$VCVMON_SDK" dist); then
-				_vcvmon_banner "1;97;41" "VCVMON BUILD FAILED - Rack left running   [r] retry"
-				failed=1; dirty=0; _vcvmon_status failed
-				return 1
-			fi
-			local packages=("$VCVMON_REPO"/dist/*-mac-$arch.vcvplugin(N))
-			if (( ${#packages} != 1 )); then
-				print -u2 "vcvmon: expected one dist package for mac-$arch"
-				failed=1; dirty=0; _vcvmon_status failed
-				return 1
-			fi
-			package=$packages[1]
-			_vcvmon_close_dist || { failed=1; dirty=0; _vcvmon_status failed; return 1; }
-			runner_pid=0
-			plugins_dir="$VCVMON_USER_DIR/plugins-mac-$arch"
-			if ! mkdir -p "$plugins_dir" || ! cp -f "$package" "$plugins_dir/"; then
-				print -u2 "vcvmon: install failed"
-				_vcvmon_start_rack
-				failed=1; dirty=0; _vcvmon_status failed
-				return 1
-			fi
-		else
-			if ! _vcvmon_build_dev; then
-				failed=1; dirty=0; _vcvmon_status failed
-				_vcvmon_banner "1;97;41" "VCVMON BUILD FAILED - Rack left running   [r] retry"
-				return 1
-			fi
-			# Dev rebuilds must also clean up a stuck owned Rack, just like Ctrl+C.
-			_vcvmon_stop_rack 1 || { failed=1; dirty=0; _vcvmon_status failed; return 1; }
+		if ! _vcvmon_build_dev; then
+			failed=1; dirty=0; _vcvmon_status failed
+			_vcvmon_banner "1;97;41" "VCVMON BUILD FAILED - Rack left running   [r] retry"
+			return 1
 		fi
+		# Dev rebuilds must also clean up a stuck owned Rack, just like Ctrl+C.
+		_vcvmon_stop_rack 1 || { failed=1; dirty=0; _vcvmon_status failed; return 1; }
 		_vcvmon_start_rack || { failed=1; dirty=0; _vcvmon_status failed; return 1; }
 		stamp=$build_stamp
 		dirty=0
 		if [[ -f "$VCVMON_PAUSE" ]]; then _vcvmon_status paused; else _vcvmon_status watching; fi
 	}
 
-	_vcvmon_banner "1;30;42" "VCVMON $VCVMON_VERSION $mode RUNNING   [space] pause/resume   [r] rebuild   [q] quit"
+	_vcvmon_banner "1;30;42" "VCVMON $VCVMON_VERSION dev RUNNING   [space] pause/resume   [r] rebuild   [q] quit"
 	{
 		stamp=$(_vcvmon_stamp)
-		_vcvmon_restart_rack "VCVMON $mode - building + launching Rack" || true
+		_vcvmon_restart_rack "VCVMON dev - building + launching Rack" || true
 		while (( ! quitting )); do
 			command=""
 			if read -t 0.5 -sk1 key; then
@@ -334,3 +259,7 @@ vcvmon () {
 # still usable from other terminals (or by an agent)
 alias vcvpause='touch $VCVMON_PAUSE; echo "vcvmon paused"'
 alias vcvresume='rm -f $VCVMON_PAUSE; echo "vcvmon resumed"'
+
+# Existing .zshrc files source this file directly.
+source "${${(%):-%x}:A:h}/vcv-dist.zsh"
+source "${${(%):-%x}:A:h}/vcv.zsh"

@@ -650,8 +650,6 @@ struct StringDisplayWidget3 : Widget {
   std::string fontPath = "res/fonts/Oswald-Regular.ttf";
   ComputerscareDebug* module = nullptr;
   DebugPreviewState* preview = nullptr;
-  std::shared_ptr<Font> font;
-  std::string loadedFontPath;
 
   StringDisplayWidget3() {};
 
@@ -863,11 +861,7 @@ struct StringDisplayWidget3 : Widget {
   }
 
   std::shared_ptr<Font> getFont() {
-    if (!font || loadedFontPath != fontPath) {
-      loadedFontPath = fontPath;
-      font = APP->window->loadFont(asset::plugin(pluginInstance, fontPath));
-    }
-    return font;
+    return APP->window->loadFont(asset::plugin(pluginInstance, fontPath));
   }
 };
 struct ConnectedSmallLetter : SmallLetterDisplay {
@@ -1156,7 +1150,6 @@ struct DebugLabelHoverButton : ComputerscareBlankButton {
   int control = 0;
   int menuFrame = -1;
   bool hovering = false;
-  std::shared_ptr<Font> font;
 
   enum Control {
     DISPLAY_CONTROL,
@@ -1299,11 +1292,8 @@ struct DebugLabelHoverButton : ComputerscareBlankButton {
   }
 
   std::shared_ptr<Font> getFont() {
-    if (!font) {
-      font = APP->window->loadFont(
-          asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
-    }
-    return font;
+    return APP->window->loadFont(
+        asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
   }
 
   void onDragEnd(const event::DragEnd& e) override {

@@ -8,6 +8,8 @@ To hide the command, uncheck **Plugin settings → Show "Create Beekapoo" in Rac
 
 The original modules are still there, running their DSP exactly as before, with all the same internal and external cable connections. Beekapoo merely hides them from view. There is no additional latency introduced by Modulizing a section of a patch.
 
+New Beekapoos start at 8 HP. Click the eye button on the panel or choose **Edit Subpatch** from the three-dot menu.
+
 Choose **Eject Subpatch** in the three-dot or right-click menu to return all Subpatch modules to the main rack and remove the Beekapoo.
 
 More modules can be added to a Beekapoo's Subpatch, just select another set of modules and click the chomping Beekapoo logo to add the selection to that Subpatch.
@@ -92,6 +94,8 @@ A single polyphonic cable is used to control the various functions. A monophonic
 | 16      | Recall current sequence step |
 
 Amount and probability CV add to their knobs: +10 V adds 100 percentage points. The result is limited to 0–100%.
+
+Triggers on channels 8 and 9 wait until menus close and drags end. Repeated triggers on the same channel count once during that wait.
 
 Grow and Save New triggers require one second without a rising edge before they can trigger again. The panel buttons work during this wait.
 

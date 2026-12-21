@@ -34,6 +34,8 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
 
 #pragma once
+#include <memory>
+
 #include "rack.hpp"
 
 using namespace rack;
@@ -51,14 +53,14 @@ struct ComputerscareResizeHandle : OpaqueWidget {
   void onEnter(const event::Enter& e) override {
     OpaqueWidget::onEnter(e);
     if (!APP || !APP->window || !APP->window->win) return;
-    static GLFWcursor* resizeCursor = nullptr;
-    if (!resizeCursor)
-      resizeCursor = glfwCreateStandardCursor(GLFW_HRESIZE_CURSOR);
-    glfwSetCursor(APP->window->win, resizeCursor);
+    // Never reuse a native cursor across hover sessions or Rack windows.
+    if (resizeCursor) return;
+    resizeCursor.reset(glfwCreateStandardCursor(GLFW_HRESIZE_CURSOR));
+    if (resizeCursor) glfwSetCursor(APP->window->win, resizeCursor.get());
   }
   void onLeave(const event::Leave& e) override {
     OpaqueWidget::onLeave(e);
-    resetCursor();
+    resizeCursor.reset();
   }
   void onDragStart(const event::DragStart& e) override {
     if (e.button != GLFW_MOUSE_BUTTON_LEFT) return;
@@ -105,13 +107,12 @@ struct ComputerscareResizeHandle : OpaqueWidget {
 
   void onDragEnd(const event::DragEnd& e) override {
     OpaqueWidget::onDragEnd(e);
-    resetCursor();
+    resizeCursor.reset();
   }
 
  private:
-  static void resetCursor() {
-    // Rack finalizes hovered/dragged widgets after destroying its window.
-    if (APP && APP->window && APP->window->win)
-      glfwSetCursor(APP->window->win, nullptr);
-  }
+  // GLFW restores the default pointer only if this cursor is still in use.
+  // No window access when Rack finalizes a hovered or dragged widget.
+  std::unique_ptr<GLFWcursor, decltype(&glfwDestroyCursor)> resizeCursor{
+      nullptr, glfwDestroyCursor};
 };
