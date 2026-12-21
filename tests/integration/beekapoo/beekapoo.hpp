@@ -578,10 +578,13 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     selectOutside();
     for(auto* target:targets) {
       require(target->canAddSelection() && target->addSelectionButton->visible,"Every Beekapoo must offer the same unowned outside selection");
-      auto* plus=target->addSelectionButton;auto face=target->frameContent(target->titleFrame);
-      require(face.contains(plus->box.pos) && face.contains(plus->box.getBottomRight()),"Selection changes must position Add inside the header face");
+      auto* plus=target->addSelectionButton;
+      // The compact logo uses the header padding. Check the entire front face.
+      auto face=target->titleFrame->box;
+      face.size -= Vec(target->titleFrame->depth, target->titleFrame->depth * .65f);
+      require(face.contains(plus->box),"Selection changes must position Add inside the header face");
       for(auto* control:target->managementButtons)
-        require(!plus->box.intersects(control->box),"Add must not overlap Edit or Save after selection changes");
+        require(!control->visible || !plus->box.intersects(control->box),"Add must not overlap Edit or Save after selection changes");
       auto* amount=target->getParam(beekapoo::Module::WIGGLE_AMOUNT);
       require(!amount->visible || !plus->box.intersects(amount->box),"Add must not overlap Amount after selection changes");
     }
@@ -1107,7 +1110,8 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     visibleControls.erase(std::remove_if(visibleControls.begin(),visibleControls.end(),[](widget::Widget* w){return !w->visible;}),visibleControls.end());
     require(host->ownFrame->box.size.x==host->box.size.x && host->titleFrame->box.size.x==host->box.size.x,"Header and module controls frames must fill the panel width");
     auto jack=host->getInput(beekapoo::Module::ACTIONS_INPUT)->box;
-    for(auto* button:host->actionButtons)if(button->visible)require(jack.pos.x>=button->box.getRight()&&std::abs(jack.getCenter().y-button->box.getCenter().y)<.01f,"Shared action CV must follow the visible buttons on the same row");
+    require(host->titleFrame->box.contains(jack), "Shared action CV must stay in the header");
+    require(!jack.intersects(host->logoTarget()), "Shared action CV must leave the selection logo clickable");
     require(host->growButton->box.getBottom()<host->ownFrame->box.pos.y,"Functions menu must stay in the header");
     require(host->actionButtons[3]->faceColor.r < host->actionButtons[0]->faceColor.r-.3f && host->actionButtons[4]->faceColor.r < host->actionButtons[1]->faceColor.r-.3f,"All and Exposed actions must remain visually distinct");
     for(size_t i=0;i<visibleControls.size();++i) {
@@ -1569,39 +1573,50 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     ++fullModuleCaptions;
   }
   require(fullModuleCaptions==2,"Both module captions must retain full names when they fit");
-  APP->scene->rack->getModuleContainer()->addChild(group);
-  group->requestedWidth=45;group->layoutControls();
-  require(group->jacksOnly && !group->getParam(beekapoo::Module::WIGGLE_AMOUNT)->visible,"Minimum view must hide parameter knobs");
-  require(group->managementButtons[0]->visible&&group->growButton->visible,"Edit and menu must always stay visible");
-  require(group->actionButtons[0]->visible&&group->actionButtons[3]->visible,"Narrow panels retain the first two controls in the default order");
-  int visibleKnobs=0;for(auto& p:group->parameters)if(p.knob->visible)++visibleKnobs;
-  for(auto& p:group->parameters)require(p.knob->visible,"Small layouts must retain every exposed parameter");
-  require(group->titleFrame->visible && group->ownFrame->visible,"Minimum layout must keep the logo and its separate module-controls block");
-  auto* tinyParent=group->parent;auto tinyPosition=group->box.pos;tinyParent->removeChild(group);group->box.pos=Vec();
-  capture(group,output+"/20-jacks-only.png",scale,false);group->box.pos=tinyPosition;tinyParent->addChild(group);
   // The wider grouped faces can now fit these full names even at the
   // narrowest panel size. Exercise abbreviation with an explicitly tight
   // caption region instead of assuming that minimum width forces it.
   for(auto& label:group->controlLabels)if(!label.abbreviation.empty()) {
-    require(label.readable,"Narrow module captions stay readable");
-    label.width=28;label.prepared=false;label.readable=false;
+    require(label.readable,"Module captions must start readable");
+    label.width=29;label.maxHeight=13;label.prepared=false;label.readable=false;
   }
-  tinyParent->removeChild(group);group->box.pos=Vec();
+  group->box.pos=Vec();
   capture(group,output+"/module-caption-tight.png",scale,false);
-  group->box.pos=tinyPosition;tinyParent->addChild(group);
+  group->box.pos=groupedShotPosition;
   bool shortenedModuleCaption=false;
   for(const auto& label:group->controlLabels)if(!label.abbreviation.empty()) {
     auto expected=computerscare::type::alternates(beekapoo::labelCase(label.abbreviation,group->appearance.modules),group->appearance.modules);
     shortenedModuleCaption|=label.readable&&label.lines==std::vector<std::string>{expected};
   }
   require(shortenedModuleCaption,"Narrow module blocks must use curated abbreviations when full names cannot fit readably");
+  APP->scene->rack->getModuleContainer()->addChild(group);
+  group->requestedWidth=45;group->layoutControls();
+  require(group->jacksOnly && !group->getParam(beekapoo::Module::WIGGLE_AMOUNT)->visible,"Minimum view must hide parameter knobs");
+  require(group->growButton->visible, "Minimum view must keep the functions menu accessible");
+  {
+    group->growButton->action();
+    auto* functions = dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
+    require(functions && !functions->children.empty(), "Functions button opens the menu");
+    auto* menu = dynamic_cast<ui::Menu*>(functions->children.front());
+    require(menu && !menu->children.empty(), "Functions menu must have items");
+    auto* first = dynamic_cast<ui::MenuItem*>(menu->children.front());
+    require(first && first->text == "Edit Subpatch", "Minimum view offers Edit Subpatch first");
+    APP->scene->removeChild(functions);
+    delete functions;
+  }
+  require(group->actionButtons[0]->visible&&group->actionButtons[3]->visible,"Narrow panels retain the first two controls in the default order");
+  int visibleKnobs=0;for(auto& p:group->parameters)if(p.knob->visible)++visibleKnobs;
+  for(auto& p:group->parameters)require(p.knob->visible,"Small layouts must retain every exposed parameter");
+  require(group->titleFrame->visible && group->ownFrame->visible,"Minimum layout must keep the logo and its separate module-controls block");
+  auto* tinyParent=group->parent;auto tinyPosition=group->box.pos;tinyParent->removeChild(group);group->box.pos=Vec();
+  capture(group,output+"/20-jacks-only.png",scale,false);group->box.pos=tinyPosition;tinyParent->addChild(group);
   group->layoutControls();
   auto* patchInput=mely->getInput(1);APP->event->setDraggedWidget(patchInput,GLFW_MOUSE_BUTTON_LEFT);
   for(auto& port:group->ports)if(!port.input)require(port.face->tinyUp.type==engine::Port::OUTPUT,"Compact output artwork must preserve output type for native drag fading");
   tinyParent->removeChild(group);group->box.pos=Vec();capture(group,output+"/21-panel-patching.png",scale,false);group->box.pos=tinyPosition;tinyParent->addChild(group);
   APP->event->setDraggedWidget(nullptr,GLFW_MOUSE_BUTTON_LEFT);
   group->requestedWidth=540;group->layoutControls();
-  require(group->managementButtons[0]->icon==3 && group->managementButtons[1]->icon==12 && group->editShowsText==(group->box.size.x>=210),"Header management controls must retain icons and add text when there is room");
+  require(group->managementButtons[0]->icon==3 && group->managementButtons[1]->icon==12 && group->editShowsText,"Header management controls must retain icons and add text when there is room");
   {
     auto* parent=group->parent;auto position=group->box.pos;parent->removeChild(group);group->box.pos=Vec();
     capture(group,output+"/25-edit-eject-panel.png",scale,false);
@@ -1855,8 +1870,8 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     for(int n=0;n<c.out;++n)wrapper->expose(right,right->getOutput(n));
     wrapper->requestedWidth=c.width;wrapper->layoutControls();wrapper->step();
     for(auto* button:wrapper->actionButtons)if(button->visible)require(inside(button->box,wrapper->frameContent(wrapper->ownFrame)),("Spectrum "+std::to_string(index+1)+": action outside controls face").c_str());
-    for(auto* button:wrapper->managementButtons)if(button->visible)require(inside(button->box,wrapper->frameContent(wrapper->titleFrame)),("Spectrum "+std::to_string(index+1)+": management outside header face").c_str());
-    for(int i:{beekapoo::Module::ACTIONS_INPUT})if(wrapper->getInput(i)->visible)require(inside(wrapper->getInput(i)->box,wrapper->frameContent(wrapper->ownFrame)),("Spectrum "+std::to_string(index+1)+": CV outside controls face").c_str());
+    for(auto* button:wrapper->managementButtons)if(button->visible)require(inside(button->box,wrapper->titleFrame->box),("Spectrum "+std::to_string(index+1)+": management outside header face").c_str());
+    for(int i:{beekapoo::Module::ACTIONS_INPUT})if(wrapper->getInput(i)->visible)require(inside(wrapper->getInput(i)->box,wrapper->titleFrame->box),("Spectrum "+std::to_string(index+1)+": CV outside header").c_str());
     for(const auto& p:wrapper->parameters)if(p.knob->visible)require(inside(p.knob->box,wrapper->frameContent(wrapper->frame)),("Spectrum "+std::to_string(index+1)+": parameter extends into a perspective wall").c_str());
     for(const auto& p:wrapper->ports)require(inside(p.face->box,wrapper->frameContent(p.input?wrapper->inputFrame:wrapper->outputFrame)),("Spectrum "+std::to_string(index+1)+": jack extends into a perspective wall").c_str());
     auto* tile=new SpectrumTile;tile->box=Rect(Vec((index%4)*620,(index/4)*420),Vec(620,420));

@@ -31,8 +31,8 @@ inline void renderContextMenus(plugin::Plugin& plugin, const std::string& output
       modelComputerscareBlankExpander, modelComputerscareStolyFickPigure,
       modelComputerscareGolyPenerator, modelComputerscareMolyPatrix,
       modelComputerscareHorseADoodleDoo, modelComputerscarePortaloof,
-      modelComputerscareSlolyPit, modelBlunchPreview,
-      modelComputerscareMelyPorge, modelPhlooperPreview, modelBeekapooPreview};
+      modelComputerscareSlolyPit, modelComputerscareBlunch,
+      modelComputerscareMelyPorge, modelComputerscarePhlooper, modelComputerscareBeekapoo};
   auto* manifest = json_load_file((plugin.path + "/plugin.json").c_str(), 0, nullptr);
   if (!manifest) throw std::runtime_error("Missing plugin manifest");
   DEFER({ json_decref(manifest); });

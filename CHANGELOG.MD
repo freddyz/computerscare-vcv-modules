@@ -1,3 +1,7 @@
+# 2.4.7
+
+- Separate previews from integration tests.
+
 # 2.4.6
 
 - **Portaloof, Custom Blank** — Fix browser crash and missing images after reopening Rack.
