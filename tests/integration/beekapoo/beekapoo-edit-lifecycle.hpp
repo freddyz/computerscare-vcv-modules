@@ -102,6 +102,18 @@ void testBeekEditLifecycle(Add add, Require require) {
   auto otherId = other->module->id;
   rack->deselectAll(); rack->select(other, true);
   owner->addSelection();
+  require(owner->editSession && rack->getModule(otherId), "Opening merge choices must leave Edit intact");
+  auto* mergeOverlay = dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
+  require(mergeOverlay && !mergeOverlay->children.empty(), "Chomp should show exposure choices");
+  auto* mergeMenu = dynamic_cast<ui::Menu*>(mergeOverlay->children.front());
+  ui::MenuItem* keepAll = nullptr;
+  for (auto* child : mergeMenu->children)
+    if (auto* item = dynamic_cast<ui::MenuItem*>(child))
+      if (item->text == "Keep all exposures") keepAll = item;
+  require(keepAll, "Merge must offer to keep all exposures");
+  keepAll->doAction();
+  APP->scene->removeChild(mergeOverlay);
+  delete mergeOverlay;
   require(!owner->editSession && !owner->expanded, "Chomp closing Edit must pack the surviving owner");
   for (const auto& m : owner->members)
     require(m.holder && !m.holder->visible && !rack->isSelected(m.holder.get()),

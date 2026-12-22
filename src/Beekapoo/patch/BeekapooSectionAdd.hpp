@@ -251,19 +251,24 @@ void Beekapoo::clearExposure(int kind) {
   finishAction(action);
 }
 // The caller owns layout, persistence, and the enclosing undo transaction.
-bool Beekapoo::clearExposureMappings(int kind) {
+bool Beekapoo::clearExposureMappings(int kind, const std::set<int64_t>& keep) {
   bool changed = false;
   if ((kind == 0 || kind == 3) && !parameters.empty()) {
     releaseButtonKeys();
-    for (const auto& p : parameters) {
-      controls->removeChild(p.knob);
-      delete p.knob;
+    for (auto it = parameters.begin(); it != parameters.end();) {
+      if (keep.count(it->id)) {
+        ++it;
+        continue;
+      }
+      controls->removeChild(it->knob);
+      delete it->knob;
+      it = parameters.erase(it);
+      changed = true;
     }
-    parameters.clear();
-    changed = true;
   }
   for (auto it = ports.begin(); it != ports.end();) {
-    if ((kind != 3 && kind != (it->input ? 1 : 2)) || !canClearExposure(*it)) {
+    if (keep.count(it->id) || (kind != 3 && kind != (it->input ? 1 : 2)) ||
+        !canClearExposure(*it)) {
       ++it;
       continue;
     }

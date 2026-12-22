@@ -16,7 +16,13 @@ struct MergedControls {
   std::vector<Mapping> mappings;
   std::set<std::pair<int64_t, int>> parameters, locks;
   std::set<int64_t> panels, routed;
+  MergeExposure choice;
+  std::set<int64_t> keep;
+  explicit MergedControls(MergeExposure choice = {}) : choice(choice) {}
   void collect(Beekapoo* owner) {
+    if (choice.mode == MergeExposure::Source &&
+        owner->module->id == choice.source)
+      for (const auto& member : owner->members) keep.insert(member.id);
     labels.insert(owner->customLabels.begin(), owner->customLabels.end());
     for (const auto& p : owner->parameters)
       parameters.insert({p.id, p.paramId});
@@ -64,6 +70,12 @@ struct MergedControls {
         } else if (source)
           owner->expose(w, source);
       }
+    // Restore routes first. Only unpatched jacks can be removed safely.
+    if (choice.mode != MergeExposure::All) {
+      owner->clearExposureMappings(3, keep);
+      if (choice.mode == MergeExposure::Random)
+        owner->exposeSelectionDefaults();
+    }
   }
 };
 inline bool canCreateSelectedGroup() {
@@ -78,14 +90,14 @@ inline bool canCreateSelectedGroup() {
   }
   return true;
 }
-inline void createSelectedGroup() {
+inline void createSelectedGroup(MergeExposure choice = {}) {
   if (!canCreateSelectedGroup()) return;
   auto* rack = APP->scene->rack;
   auto selected = rack->getSelected();
   Vec minimum(INFINITY, INFINITY), maximum(-INFINITY, -INFINITY);
   std::set<int64_t> children;
   std::vector<int64_t> owners;
-  MergedControls controls;
+  MergedControls controls(choice);
   for (auto* w : selected) {
     minimum.x = std::min(minimum.x, w->box.pos.x);
     minimum.y = std::min(minimum.y, w->box.pos.y);
@@ -129,10 +141,10 @@ inline void createSelectedGroup() {
   auto* change = group->beginAction("create Beekapoo");
   group->collapse();
   controls.apply(group);
-  if (preferences().startEmpty) {
+  if (owners.size() < 2 && preferences().startEmpty) {
     group->clearExposureMappings(3);
     group->layoutControls();
-  } else
+  } else if (owners.size() < 2)
     group->exposeSelectionDefaults();
   group->syncInputCables(false);
   mutation.finish();
@@ -155,11 +167,11 @@ inline void createSelectedGroup() {
 // Their native Eject transactions preserve IDs; re-exposure restores input
 // shared inputs, locks and feedback, including connections between the old
 // panels.
-void Beekapoo::mergeSelection() {
+void Beekapoo::mergeSelection(MergeExposure choice) {
   auto* rack = homeRack;
   std::vector<int64_t> owners;
   std::set<int64_t> children;
-  MergedControls controls;
+  MergedControls controls(choice);
   controls.collect(this);
   for (auto* selected : rack->getSelected()) {
     if (!canAbsorb(selected)) continue;
@@ -199,4 +211,80 @@ void Beekapoo::mergeSelection() {
   rack->deselectAll();
   rack->select(this, true);
   APP->history->push(transaction);
+}
+
+struct MergeSourceItem : ui::MenuItem {
+  WeakPtr<Beekapoo> source;
+  ~MergeSourceItem() override {
+    if (source) source->mergeHighlighted = false;
+  }
+  void onEnter(const EnterEvent& e) override {
+    ui::MenuItem::onEnter(e);
+    if (source) source->mergeHighlighted = true;
+  }
+  void onLeave(const LeaveEvent& e) override {
+    if (source) source->mergeHighlighted = false;
+    ui::MenuItem::onLeave(e);
+  }
+};
+
+inline void chooseMergeExposure(Beekapoo* destination) {
+  auto* rack = APP->scene->rack;
+  std::vector<Beekapoo*> sources;
+  if (destination) sources.push_back(destination);
+  std::set<int64_t> selection;
+  for (auto* w : rack->getSelected()) {
+    if (!w->module) return;
+    selection.insert(w->module->id);
+    if (destination && !destination->canAbsorb(w)) continue;
+    if (auto* owner = dynamic_cast<Beekapoo*>(w)) sources.push_back(owner);
+  }
+  if (sources.size() < 2) {
+    if (!destination) createSelectedGroup();
+    return;
+  }
+  std::sort(sources.begin() + (destination ? 1 : 0), sources.end(),
+            [](Beekapoo* a, Beekapoo* b) {
+              return a->box.pos.y == b->box.pos.y ? a->box.pos.x < b->box.pos.x
+                                                  : a->box.pos.y < b->box.pos.y;
+            });
+  int64_t target = destination ? destination->module->id : -1;
+  auto merge = [target, selection](MergeExposure choice) {
+    auto* rack = APP->scene->rack;
+    if (rack->getSelected().size() != selection.size()) return;
+    for (auto* w : rack->getSelected())
+      if (!w->module || !selection.count(w->module->id)) return;
+    if (target < 0) {
+      createSelectedGroup(choice);
+      return;
+    }
+    auto* owner = dynamic_cast<Beekapoo*>(rack->getModule(target));
+    if (owner && owner->canAddSelection()) owner->mergeSelection(choice);
+  };
+  auto* menu = createMenu();
+  menu->addChild(createMenuLabel("Exposures after merge"));
+  menu->addChild(createMenuItem(
+      "Random exposures", "", [merge] { merge(MergeExposure::Random); }, false,
+      true));
+  menu->addChild(createMenuItem(
+      "No exposures", "", [merge] { merge(MergeExposure::Empty); }, false,
+      true));
+  menu->addChild(new ui::MenuSeparator);
+  int number = 0;
+  for (auto* source : sources) {
+    auto id = source->module->id;
+    auto name = source->getModule<Module>()->displayPatchName(
+        source->appearance.modules);
+    auto label = "Keep from " + std::to_string(++number) + ". " +
+                 (name.empty() ? "Beekapoo" : name);
+    auto* item = createMenuItem<MergeSourceItem>(
+        label, source == destination ? "Destination" : "",
+        [merge, id] { merge({MergeExposure::Source, id}); }, false, true);
+    item->source = source;
+    menu->addChild(item);
+  }
+  menu->addChild(createMenuItem(
+      "Keep all exposures", "", [merge] { merge(MergeExposure::All); }, false,
+      true));
+  menu->addChild(createMenuLabel("Patched jacks stay exposed"));
 }

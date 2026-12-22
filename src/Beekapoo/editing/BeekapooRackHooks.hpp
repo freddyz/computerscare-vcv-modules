@@ -60,7 +60,7 @@ struct CreateBeekapooMenuItem : ui::MenuItem {
     disabled = !canCreateSelectedGroup();
   }
   void onAction(const ActionEvent&) override {
-    if (!disabled && showCreateBeekapooInMenus()) createSelectedGroup();
+    if (!disabled && showCreateBeekapooInMenus()) chooseMergeExposure(nullptr);
   }
 };
 struct RemoveBeekapooMembersMenuItem : ui::MenuItem {

@@ -2,9 +2,9 @@
 template <class Add, class Require>
 void testBeekCombine(Add add, Require require, plugin::Model* gainModel) {
   auto* rack = APP->scene->rack;
-  for (int scenario = 0; scenario < 5; ++scenario) {
-    bool absorb = scenario >= 3;
-    int variant = absorb ? scenario - 2 : scenario;
+  for (int scenario = 0; scenario < 11; ++scenario) {
+    bool absorb = scenario >= 3 && scenario <= 7;
+    int variant = scenario > 4 ? 1 : absorb ? scenario - 2 : scenario;
     rack->clear(); APP->history->clear();
     auto make = [&](float x) {
       auto* a = add(gainModel, Vec(x,0));
@@ -13,6 +13,7 @@ void testBeekCombine(Add add, Require require, plugin::Model* gainModel) {
       rack->deselectAll(); rack->select(a,true); rack->select(b,true); owner->collapse();
       owner->exposeParameter(a->module->id,3);
       owner->expose(a,a->getInput(0)); owner->expose(b,b->getOutput(0));
+      owner->expose(a,a->getInput(1)); owner->expose(b,b->getOutput(1));
       for (auto& p:owner->ports) if(p.input) routeBeekInput(owner,p);
       owner->saveGroup(); return owner;
     };
@@ -67,10 +68,37 @@ void testBeekCombine(Add add, Require require, plugin::Model* gainModel) {
     if(variant!=1)rack->select(ordinary,true);
     if(variant==2)rack->select(rack->getModule(first->members.front().id),true);
     require(beekapoo::canCreateSelectedGroup(),"Selected Beeks and ordinary modules must be combinable");
+    auto firstParam = first->parameters.front().id;
+    auto secondParam = second ? second->parameters.front().id : -1;
+    int option = scenario <= 4 ? 4 : (scenario == 5 || scenario == 8) ? 2 :
+                 (scenario == 6 || scenario == 9) ? 3 : scenario == 7 ? 1 : 0;
     if (absorb) {
       require(first->canAddSelection() && second->canAddSelection(),"Both selected Beeks must offer absorbing the other");
       first->addSelectionButton->action();
-    } else beekapoo::createSelectedGroup();
+    } else beekapoo::chooseMergeExposure(nullptr);
+    if (second) {
+      auto* overlay = dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
+      require(overlay && !overlay->children.empty(), "Merge must ask before modifying the patch");
+      auto* menu = dynamic_cast<ui::Menu*>(overlay->children.front());
+      std::vector<ui::MenuItem*> choices;
+      for (auto* child : menu->children)
+        if (auto* item = dynamic_cast<ui::MenuItem*>(child)) choices.push_back(item);
+      require(choices.size()==5 && graph()==before,"Merge menu must offer random, none, both sources and all");
+      auto* sourceItem = dynamic_cast<beekapoo::MergeSourceItem*>(choices[2]);
+      require(sourceItem && sourceItem->source, "Expected a source choice");
+      if (sourceItem->source.get() != first) {
+        require(!absorb && sourceItem->source.get() == second, "Destination must come first");
+        std::swap(choices[2], choices[3]);
+      }
+      APP->event->setHoveredWidget(choices[2]);
+      choices[2]->step();
+      require(first->mergeHighlighted, "Hover identifies the first source");
+      APP->event->setHoveredWidget(nullptr);
+      require(!first->mergeHighlighted, "Leaving a choice clears the highlight");
+      choices[option]->doAction();
+      APP->scene->removeChild(overlay);
+      delete overlay;
+    }
     beekapoo::Beekapoo* combined=nullptr;
     for(auto* w:rack->getSelected())if(auto* owner=dynamic_cast<beekapoo::Beekapoo*>(w))combined=owner;
     require(combined && (absorb ? combined->module->id==firstId : !rack->getModule(firstId)) && (!second||!rack->getModule(secondId)),"Combine must keep the chosen owner only when absorbing through its logo");
@@ -84,6 +112,19 @@ void testBeekCombine(Add add, Require require, plugin::Model* gainModel) {
           actualNeighbors.insert({a.id,b.id});
       }
       require(actualNeighbors==expectedNeighbors,"Combining groups must preserve existing expander adjacency without creating new neighbors");
+      if (secondId >= 0 && option != 0) {
+        std::set<int64_t> params, inputs;
+        int outputs = 0;
+        for (auto& p : combined->parameters) params.insert(p.id);
+        for (auto& p : combined->ports) if (p.portId == 1) {
+          if (p.input) inputs.insert(p.id); else ++outputs;
+        }
+        std::set<int64_t> kept;
+        if (option==2 || option==4) kept.insert(firstParam);
+        if (option==3 || option==4) kept.insert(secondParam);
+        require(params==kept && inputs==kept && outputs==int(kept.size()),
+                "Merge choice must preserve exactly the chosen parameters and unpatched jacks");
+      }
       require(combined->randomLocks==expectedLocks,"Merges preserve sequence locks through Undo/Redo");
       require(actual==expected&&graph()==before,"Combine must preserve module IDs, stacked cables, cross-Beek cables, loopbacks and exterior wires");
       require(rack->getModule(outsideId)&&!combined->contains(outside->module),"Unselected modules must remain outside");

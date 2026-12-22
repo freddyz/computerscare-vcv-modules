@@ -712,6 +712,14 @@ struct Holder : app::ModuleWidget {
   }
 };
 struct Beekapoo;
+struct MergeExposure {
+  enum Mode { All, Empty, Random, Source };
+  Mode mode;
+  int64_t source;
+  MergeExposure(Mode mode = All, int64_t source = -1)
+      : mode(mode), source(source) {}
+};
+void chooseMergeExposure(Beekapoo* destination);
 struct RackLayoutSnapshot {
   std::map<int64_t, Vec> positions;
   std::vector<int64_t> selected;
@@ -1700,6 +1708,7 @@ struct Beekapoo : app::ModuleWidget {
   std::map<int64_t, PlugWidgets> plugWidgets;
   float actionPulse[6]{};
   float returnHighlight = 0;
+  bool mergeHighlighted = false;
   std::vector<Port> ports;
   widget::Widget* controls = nullptr;
   Lettering* lettering = nullptr;
@@ -1962,7 +1971,7 @@ struct Beekapoo : app::ModuleWidget {
   bool sectionPortProtected(const Port& p);
   void appendClearExposureMenu(ui::Menu* menu);
   void clearExposure(int kind);
-  bool clearExposureMappings(int kind);
+  bool clearExposureMappings(int kind, const std::set<int64_t>& keep = {});
   bool canClearExposure(const Port& port);
   bool addExposedControl(int kind, int64_t memberId = -1);
   bool rerollExposedControls(int kind, int64_t memberId = -1);
@@ -4325,7 +4334,7 @@ struct Beekapoo : app::ModuleWidget {
       if (canAbsorb(w)) return true;
     return false;
   }
-  void mergeSelection();
+  void mergeSelection(MergeExposure choice = {});
   void addSelection(history::ComplexAction* parent = nullptr,
                     bool preservePanelRoutes = false) {
     if (!module) return;
@@ -4333,14 +4342,15 @@ struct Beekapoo : app::ModuleWidget {
     for (auto* w : homeRack->getSelected())
       if (canAbsorb(w)) {
         if (dynamic_cast<Beekapoo*>(w)) {
-          mergeSelection();
+          chooseMergeExposure(this);
           return;
         }
         added.push_back(w);
       }
     if (added.empty()) return;
     if (members.empty() && !editSession) {
-      groupAction(true, true, parent);
+      // A merge applies its chosen exposures after restoring all routes.
+      groupAction(true, !preservePanelRoutes, parent);
       return;
     }
     auto* action = beginAction("add selected modules to abstraction");
@@ -4879,8 +4889,9 @@ struct Beekapoo : app::ModuleWidget {
   void draw(const DrawArgs& args) override {
     lettering->box.size = box.size;
     ModuleWidget::draw(args);
-    if (returnHighlight > 0 && !editSession) {
-      drawing::drawReturnHighlight(args.vg, box.size, returnHighlight,
+    if (mergeHighlighted || (returnHighlight > 0 && !editSession)) {
+      drawing::drawReturnHighlight(args.vg, box.size,
+                                   mergeHighlighted ? .8f : returnHighlight,
                                    COLOR_COMPUTERSCARE_GREEN);
     }
     auto font = computerscare::type::font();
