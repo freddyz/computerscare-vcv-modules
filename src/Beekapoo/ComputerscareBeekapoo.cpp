@@ -3236,13 +3236,11 @@ struct Beekapoo : app::ModuleWidget {
       int count = 0;
     };
     std::map<std::string, Caption> captions;
+    const auto captionKeys = paramCaptionKeys(metadata, arrangeByModule);
     auto sourceCaptionKey = [&](const ParamCell& cell) {
       if (cell.block >= 0)
         return std::string("block:") + std::to_string(cell.block);
-      return (arrangeByModule
-                  ? std::to_string(metadata[cell.index].module) + ":"
-                  : "") +
-             paramFamily(metadata[cell.index].label);
+      return captionKeys[cell.index];
     };
     // Split captions within the canonical layout; names never enter geometry
     // planning or artwork identity. Different names share the existing space.

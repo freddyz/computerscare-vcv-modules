@@ -24,7 +24,7 @@ std::vector<PanelModuleGroup> panelModuleGroups(
     groups.push_back({id, {}, {}, {}});
     return groups.back();
   };
-  // The existing ordered parameter/port lists define the module order.
+  // Each list is already sorted by source control ID within a member.
   for (auto* item : knobs) {
     auto* p = static_cast<app::ParamWidget*>(item);
     if (p->module) get(p->module->id).params.push_back(item);
@@ -37,6 +37,20 @@ std::vector<PanelModuleGroup> panelModuleGroups(
           (kind ? g.outputs : g.inputs).push_back(item);
           break;
         }
+  // Include jack-only members in spatial order, even when gathered last.
+  std::map<int64_t, Vec> positions;
+  for (const auto& member : members) {
+    auto saved = subpatchPositions.find(member.id);
+    positions[member.id] =
+        saved == subpatchPositions.end() ? member.position : saved->second;
+  }
+  std::stable_sort(groups.begin(), groups.end(),
+                   [&](const PanelModuleGroup& a, const PanelModuleGroup& b) {
+                     const auto& left = positions.at(a.id);
+                     const auto& right = positions.at(b.id);
+                     return left.y == right.y ? left.x < right.x
+                                              : left.y < right.y;
+                   });
   return groups;
 }
 void layoutGroupedControls(

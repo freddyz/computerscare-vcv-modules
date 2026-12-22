@@ -2271,6 +2271,28 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     rack->deselectAll();rack->select(source,true);panel->collapse();
     for(int id:{0,5,1,2})panel->exposeParameter(source->module->id,id);
     panel->expose(source,source->getInput(0));panel->expose(source,source->getOutput(0));
+    // Exposure order is 0,5,1,2 and alphabetic order is 0,1,5,2.
+    for (int mode : {1, 2}) {
+      panel->arrangeByModule = true;
+      panel->groupPortsByModule = mode == 2;
+      for (float width : {120.f, 240.f, 450.f}) {
+        panel->requestedWidth = width;
+        panel->layoutControls();
+        std::map<int, Vec> centers;
+        for (const auto& param : panel->parameters)
+          centers[param.paramId] = param.knob->box.getCenter();
+        require(centers.size() == 4, "Expected four exposed source controls");
+        Vec previous(-1, -1);
+        for (auto& entry : centers) {
+          Vec pos = entry.second;
+          require(pos.y > previous.y + .1f ||
+                      (std::abs(pos.y - previous.y) <= .1f && pos.x > previous.x),
+                  "Controls must read in source parameter ID order after resizing");
+          previous = pos;
+        }
+      }
+    }
+    panel->arrangeByModule = panel->groupPortsByModule = false;
     panel->requestedWidth=240;panel->layoutControls();
     auto* parent=panel->parent;parent->removeChild(panel);panel->box.pos=Vec();
     capture(panel,output+"/36-discrete-dot-knob.png",scale,false);

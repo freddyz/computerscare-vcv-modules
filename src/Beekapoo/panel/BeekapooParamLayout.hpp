@@ -148,10 +148,12 @@ inline std::vector<std::vector<int>> paramGroups(
     groups[groupIndex[key]].push_back(i);
   }
   if (!singles.empty()) groups.push_back(singles);
+  // layoutControls already collects each module's parameters by paramId.
+  if (byModule) return groups;
   for (auto& group : groups) {
     bool singletonGroup = group == singles;
     std::stable_sort(group.begin(), group.end(), [&](int a, int b) {
-      if (byModule || singletonGroup) {
+      if (singletonGroup) {
         if (items[a].module != items[b].module)
           return items[a].module < items[b].module;
         auto fa = paramFamily(items[a].label), fb = paramFamily(items[b].label);
@@ -168,6 +170,24 @@ inline std::vector<std::vector<int>> paramGroups(
     });
   }
   return groups;
+}
+// In source order, only adjacent controls may share a caption. A repeated
+// name after a different control must not span that intervening control.
+inline std::vector<std::string> paramCaptionKeys(
+    const std::vector<ParamLayoutItem>& items, bool byModule) {
+  std::vector<std::string> keys;
+  std::string previous;
+  for (size_t i = 0; i < items.size(); ++i) {
+    auto family = paramFamily(items[i].label);
+    if (!byModule)
+      keys.push_back(family);
+    else if (i && items[i].module == items[i - 1].module && family == previous)
+      keys.push_back(keys.back());
+    else
+      keys.push_back(std::to_string(i));
+    previous = family;
+  }
+  return keys;
 }
 // Dense view: retain every control, choosing the largest regular grid.
 inline std::vector<ParamCell> compactParams(
@@ -269,10 +289,8 @@ inline std::vector<ParamCell> rowParams(
   std::vector<int> order;
   for (const auto& group : paramGroups(items, byModule))
     order.insert(order.end(), group.begin(), group.end());
-  auto key = [&](int index) {
-    return (byModule ? std::to_string(items[index].module) + ":" : "") +
-           paramFamily(items[index].label);
-  };
+  const auto keys = paramCaptionKeys(items, byModule);
+  auto key = [&](int index) -> const std::string& { return keys[index]; };
   std::map<std::string, int> last, counts;
   for (int i = 0; i < int(order.size()); ++i) {
     last[key(order[i])] = i;

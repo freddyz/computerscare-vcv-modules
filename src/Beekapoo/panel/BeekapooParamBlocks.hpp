@@ -199,16 +199,14 @@ inline void place(const Plan& plan, const std::vector<Family>& families,
   }
 }
 inline std::vector<ParamCell> layout(const std::vector<ParamLayoutItem>& items,
-                                     float width, float height, bool byModule) {
+                                     float width, float height) {
   if (items.empty() || items.size() > 128 || width < 32 || height < 48)
     return {};
   std::vector<Family> families;
   std::map<std::string, int> familyIndex;
-  for (const auto& group : paramGroups(items, byModule))
+  for (const auto& group : paramGroups(items, false))
     for (int i : group) {
-      std::string key =
-          (byModule ? std::to_string(items[i].module) + ":" : "") +
-          paramFamily(items[i].label);
+      std::string key = paramFamily(items[i].label);
       if (!familyIndex.count(key)) {
         familyIndex[key] = int(families.size());
         families.emplace_back();
@@ -235,7 +233,6 @@ inline std::vector<ParamCell> layout(const std::vector<ParamLayoutItem>& items,
       // The smallest option is for crowded groups, not a handful of knobs.
       if (items.size() <= 4 && base < 32) continue;
       std::vector<Choices> children;
-      std::vector<int> modules;
       for (int f = 0; f < int(families.size()); ++f) {
         const auto& family = families[f];
         int count = int(family.indices.size());
@@ -253,18 +250,6 @@ inline std::vector<ParamCell> layout(const std::vector<ParamLayoutItem>& items,
           shapes.push_back(node);
         }
         children.push_back(frontier(std::move(shapes)));
-        modules.push_back(items[family.indices.front()].module);
-      }
-      if (byModule) {
-        std::vector<Choices> moduleBlocks;
-        for (int begin = 0; begin < int(children.size());) {
-          int end = begin + 1;
-          while (end < int(children.size()) && modules[begin] == modules[end])
-            ++end;
-          moduleBlocks.push_back(pack(children, begin, end, width, height));
-          begin = end;
-        }
-        children = std::move(moduleBlocks);
       }
       for (const auto& plan :
            pack(children, 0, int(children.size()), width, height)) {
@@ -290,7 +275,9 @@ inline std::vector<ParamCell> layout(const std::vector<ParamLayoutItem>& items,
 inline std::vector<ParamCell> layoutParams(
     const std::vector<ParamLayoutItem>& items, float width, float height,
     bool byModule) {
-  auto blocks = param_blocks::layout(items, width, height, byModule);
+  // Packing independent family rectangles can change reading order.
+  if (byModule) return rowParams(items, width, height, true);
+  auto blocks = param_blocks::layout(items, width, height);
   if (!blocks.empty()) return blocks;
   // Extremely narrow/dense panels still retain every control.
   return rowParams(items, width, height, byModule);

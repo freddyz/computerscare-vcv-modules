@@ -424,6 +424,19 @@ int main() {
           });
           for (size_t i = 0; i < cells.size(); ++i) assert(cells[i].index == expected[i]);
         }
+    std::vector<beekapoo::ParamLayoutItem> source{
+        {"Z 10",0},{"Attack",0},{"Z 2",0},{"Z 1",0},{"Bias",0}};
+    auto keys = beekapoo::paramCaptionKeys(source, true);
+    assert(keys[0] != keys[2] && keys[2] == keys[3]);
+    for (float width : {45.f, 120.f, 400.f}) {
+      auto cells = beekapoo::layoutParams(source, width, 175, true);
+      assert(cells.size() == source.size());
+      for (size_t i = 0; i < cells.size(); ++i) {
+        assert(cells[i].index == int(i));
+        if (i) assert(cells[i].y > cells[i-1].y ||
+                      (cells[i].y == cells[i-1].y && cells[i].x > cells[i-1].x));
+      }
+    }
     std::vector<beekapoo::ParamLayoutItem> ties{
         {"Channel 02", 0}, {"Channel 2", 0}, {"Channel 10", 0}};
     assert((beekapoo::paramGroups(ties, false).front() == std::vector<int>{0, 1, 2}));
