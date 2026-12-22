@@ -14,13 +14,15 @@ struct PerspectivePentagonGeometry {
   int pointCount = 5;
 };
 
+enum class PanelTone { Normal, Light, Output };
+
 struct PerspectivePentagonDisplay : Widget {
   PerspectivePentagonSettings* settings = nullptr;
   int seed = 0;
   Vec ownerPos;
   Vec canvasSize = Vec(120.f, 380.f);
-  NVGcolor faceColor = nvgRGB(0xa9, 0xad, 0xaa);
-  NVGcolor sideColor = nvgRGB(0x69, 0x6e, 0x6b);
+  PanelTone tone = PanelTone::Normal;
+  bool lightFaces = false;
   int baseFaceShade = 0xb2;
   int baseSideShade = 0x8a;
   int sideShadeStep = 0x0c;
@@ -53,7 +55,7 @@ struct PerspectivePentagonDisplay : Widget {
     g.depletion = depletion;
 
     Vec inset = faceInset();
-    float maxJitter = std::min(box.size.x, box.size.y) * 0.04f;
+    float maxJitter = std::min(2.f, std::min(box.size.x, box.size.y) * 0.04f);
     g.pointCount = 4;
     Vec points[4] = {Vec(inset.x, inset.y), Vec(box.size.x - inset.x, inset.y),
                      Vec(box.size.x - inset.x, box.size.y - inset.y),
@@ -95,7 +97,7 @@ struct PerspectivePentagonDisplay : Widget {
 
   void drawFaceHighlight(const DrawArgs& args) {
     PerspectivePentagonGeometry g = geometry();
-    NVGcolor highlightColor = nvgRGBA(238, 209, 61, 58);
+    NVGcolor highlightColor = nvgRGBA(30, 220, 173, 65);
     nvgBeginPath(args.vg);
     drawFacePath(args.vg, g);
     nvgFillColor(args.vg, highlightColor);
@@ -139,8 +141,14 @@ struct PerspectivePentagonDisplay : Widget {
           std::max(0, std::min(255, baseSideShade + sideShadeStep * slot +
                                         sideOrientationShadeOffset(g, i) +
                                         shadeOffset(i)));
+      shade = settings::preferDarkPanels
+                  ? (lightFaces ? 32 + shade / 2 : 18 + shade / 6)
+                  : 45 + shade / 2;
       nvgFillColor(args.vg, nvgRGB(shade, shade, shade));
       nvgFill(args.vg);
+      nvgStrokeWidth(args.vg, .7f);
+      nvgStrokeColor(args.vg, nvgRGB(12, 12, 12));
+      nvgStroke(args.vg);
     }
   }
 
@@ -150,8 +158,18 @@ struct PerspectivePentagonDisplay : Widget {
     drawFacePath(args.vg, g);
     int faceShade =
         std::max(0, std::min(255, baseFaceShade + shadeOffset(43, 0.6f)));
+    // The black mathematical glyphs sit on lighter faces in both themes.
+    if (tone == PanelTone::Output)
+      faceShade = (settings::preferDarkPanels ? 91 : 113) + faceShade / 5;
+    else if (!settings::preferDarkPanels || lightFaces)
+      faceShade = (settings::preferDarkPanels ? 99 : 115) + faceShade / 2;
+    else
+      faceShade = (tone == PanelTone::Light ? 119 : 16) + faceShade / 4;
     nvgFillColor(args.vg, nvgRGB(faceShade, faceShade, faceShade));
     nvgFill(args.vg);
+    nvgStrokeColor(args.vg, nvgRGB(9, 9, 9));
+    nvgStrokeWidth(args.vg, 1.15f);
+    nvgStroke(args.vg);
   }
 
   void drawBack(const DrawArgs& args) {

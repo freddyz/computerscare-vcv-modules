@@ -1,5 +1,6 @@
 #include "Computerscare.hpp"
 #include "CvControlGroup.hpp"
+#include "complex/ComplexPanel.hpp"
 #include "complex/ComplexWidgets.hpp"
 #include "complex/CompolyPortMapping.hpp"
 #include "complex/math/ComplexMath.hpp"
@@ -145,13 +146,13 @@ struct ComputerscareCompolyLane : ComputerscareComplexBase {
 
       std::string role;
       if (TRole == 0) {
-        role = "Scale";
+        role = "Mult";
       } else if (TRole == 1) {
-        role = "Scale CV Amount";
+        role = "Mult CV Amount";
       } else if (TRole == 2) {
-        role = "Offset";
+        role = "Add";
       } else {
-        role = "Offset CV Amount";
+        role = "Add CV Amount";
       }
       return name + " " + coordinate + " " + role;
     }
@@ -167,9 +168,9 @@ struct ComputerscareCompolyLane : ComputerscareComplexBase {
 
       std::string role;
       if (TRole == 1) {
-        role = " Scale CV";
+        role = " Mult CV";
       } else if (TRole == 2) {
-        role = " Offset CV";
+        role = " Add CV";
       }
       return name + " " + coordinate + role;
     }
@@ -581,9 +582,9 @@ struct CompolyLaneOutputOperationLabel : app::ParamWidget {
   cpx::ScaledSvgWidget* label = nullptr;
   std::string lastFilename;
   bool hovering = false;
-  float labelScale = 0.44f;
+  float labelScale = 0.34f;
   float rightEdgeX = 0.f;
-  float minWidth = 38.f;
+  float minWidth = 22.f;
   float paddingX = 4.f;
   float paddingY = 2.f;
 
@@ -601,7 +602,19 @@ struct CompolyLaneOutputOperationLabel : app::ParamWidget {
   }
 
   int operation() const {
-    if (!laneModule || paramId < 0) return ComputerscareCompolyLane::OP_Z;
+    if (!laneModule || paramId < 0) {
+      using Lane = ComputerscareCompolyLane;
+      switch (paramId) {
+        case Lane::W_OUTPUT_OPERATION:
+          return Lane::OP_W;
+        case Lane::SUM_OUTPUT_OPERATION:
+          return Lane::OP_Z_PLUS_W;
+        case Lane::PRODUCT_OUTPUT_OPERATION:
+          return Lane::OP_Z_TIMES_W;
+        default:
+          return Lane::OP_Z;
+      }
+    }
     return laneModule->params[paramId].getValue();
   }
 
@@ -700,35 +713,60 @@ struct CompolyLaneOutputOperationLabel : app::ParamWidget {
   }
 };
 
+struct LaneModeSwitch : cpx::CompolyTypeLabelSwitch {
+  LaneModeSwitch() { box.size = Vec(22, 14); }
+  void draw(const DrawArgs& args) override {
+    nvgBeginPath(args.vg);
+    nvgRect(args.vg, 0, 0, box.size.x, box.size.y);
+    nvgFillColor(args.vg, nvgRGBA(36, 201, 166, 85));
+    nvgFill(args.vg);
+    nvgStrokeWidth(args.vg, .85f);
+    nvgStrokeColor(args.vg, nvgRGB(25, 33, 30));
+    nvgStroke(args.vg);
+    nvgTranslate(args.vg, 2, 2);
+    nvgScale(args.vg, .48f, .48f);
+    cpx::CompolyTypeLabelSwitch::draw(args);
+  }
+};
+
 struct ComputerscareCompolyLaneWidget : ModuleWidget {
   ComputerscareCompolyLaneWidget(ComputerscareCompolyLane* module) {
     setModule(module);
     box.size = Vec(12 * 15, 380);
-    {
-      ComputerscareSVGPanel* panel = new ComputerscareSVGPanel();
-      panel->box.size = box.size;
-      panel->setBackground(APP->window->loadSvg(asset::plugin(
-          pluginInstance, "res/panels/ComputerscareCompolyLanePanel.svg")));
-      addChild(panel);
+    cpx::panelHeader(this, 2, "compoly lane");
+    // Extrusions recede down and left, so paint the right column first.
+    for (int col = 1; col >= 0; --col) {
+      float x = col * 90;
+      int seed = 310 + col * 10;
+      cpx::panelBlock(this, Rect(x, 33, 90, 54), seed, cpx::PanelTone::Light);
+      cpx::panelBlock(this, Rect(x, 85, 90, 97), seed + 1);
+      cpx::panelBlock(this, Rect(x, 180, 90, 97), seed + 2);
+      cpx::panelBlock(this, Rect(x, 276, 90, 51), seed + 3,
+                      cpx::PanelTone::Output);
+      cpx::panelBlock(this, Rect(x, 326, 90, 52), seed + 4,
+                      cpx::PanelTone::Output);
+      addChild(
+          new cpx::PanelLettering(Rect(x + 21, 88, 48, 12), "Mult", 11, seed));
+      addChild(
+          new cpx::PanelLettering(Rect(x + 21, 183, 48, 12), "Add", 11, seed));
     }
-
     auto* laneWidget = new CompolyLaneCountWidget(
-        Vec(142.f, 1.f), module, ComputerscareCompolyLane::COMPOLY_CHANNELS,
+        Vec(149.f, 5.f), module, ComputerscareCompolyLane::COMPOLY_CHANNELS,
         module ? &module->compolyChannels : nullptr);
     addChild(laneWidget);
 
-    addParam(createParam<cpx::CompolyTypeLabelSwitch>(
-        Vec(12.f, 8.f), module, ComputerscareCompolyLane::Z_INPUT_MODE));
-    addParam(createParam<cpx::CompolyTypeLabelSwitch>(
-        Vec(94.f, 8.f), module, ComputerscareCompolyLane::W_INPUT_MODE));
+    addParam(createParam<LaneModeSwitch>(
+        Vec(34.f, 39.f), module, ComputerscareCompolyLane::Z_INPUT_MODE));
+    addParam(createParam<LaneModeSwitch>(
+        Vec(124.f, 39.f), module, ComputerscareCompolyLane::W_INPUT_MODE));
 
-    const Vec lanePos[4] = {Vec(16.f, 48.f), Vec(53.f, 48.f), Vec(98.f, 48.f),
-                            Vec(135.f, 48.f)};
+    const Vec lanePos[4] = {Vec(12, 54), Vec(50, 54), Vec(102, 54),
+                            Vec(140, 54)};
     const computerscare::CvControlGroupLayout laneControlLayout = {
         Vec(28.f, 76.f),
         Vec(0.f, 0.f),
         Vec(4.f, 28.f),
-        Vec(0.f, 56.f),
+        Vec(0.f, 50.f),
     };
     const int inputModes[4] = {ComputerscareCompolyLane::Z_INPUT_MODE,
                                ComputerscareCompolyLane::Z_INPUT_MODE,
@@ -763,22 +801,22 @@ struct ComputerscareCompolyLaneWidget : ModuleWidget {
                                ComputerscareCompolyLane::D_OFFSET_VAL};
 
     for (int i = 0; i < 4; ++i) {
-      addCoordinateLabel(lanePos[i].plus(Vec(7.f, -10.f)), module,
-                         inputModes[i], i % 2 == 1);
+      addCoordinateLabel(lanePos[i].plus(Vec(i % 2 ? 10.f : 4.f, -13.f)),
+                         module, inputModes[i], i % 2 == 1);
 
       addInput(createInput<JackLargePointingDown>(lanePos[i], module,
                                                   valueInputs[i]));
 
       computerscare::addCvControlGroup<SmoothKnob, SmallKnob,
                                        JackLargePointingUp>(
-          this, module, lanePos[i].plus(Vec(0.f, 38.f)),
+          this, module, lanePos[i].plus(Vec(0.f, 45.f)),
           computerscare::CvControlGroupIds(scaleVals[i], scaleTrims[i],
                                            scaleCvs[i]),
           laneControlLayout);
 
       computerscare::addCvControlGroup<SmoothKnob, ComputerscareDotKnob,
                                        JackLargePointingUp>(
-          this, module, lanePos[i].plus(Vec(0.f, 146.f)),
+          this, module, lanePos[i].plus(Vec(0.f, 140.f)),
           computerscare::CvControlGroupIds(offsetVals[i], offsetTrims[i],
                                            offsetCvs[i]),
           laneControlLayout);
@@ -787,19 +825,19 @@ struct ComputerscareCompolyLaneWidget : ModuleWidget {
     constexpr float outputBlockXLeft = 27.f;
     constexpr float outputBlockXRight = 117.f;
 
-    addOutputPair(Vec(outputBlockXLeft, 288.f), module,
+    addOutputPair(Vec(outputBlockXLeft, 294.f), module,
                   ComputerscareCompolyLane::Z_OUTPUT_A,
                   ComputerscareCompolyLane::Z_OUTPUT_MODE,
                   ComputerscareCompolyLane::Z_OUTPUT_OPERATION, "z");
-    addOutputPair(Vec(outputBlockXRight, 288.f), module,
+    addOutputPair(Vec(outputBlockXRight, 294.f), module,
                   ComputerscareCompolyLane::W_OUTPUT_A,
                   ComputerscareCompolyLane::W_OUTPUT_MODE,
                   ComputerscareCompolyLane::W_OUTPUT_OPERATION, "w");
-    addOutputPair(Vec(outputBlockXLeft, 334.f), module,
+    addOutputPair(Vec(outputBlockXLeft, 344.f), module,
                   ComputerscareCompolyLane::SUM_OUTPUT_A,
                   ComputerscareCompolyLane::SUM_OUTPUT_MODE,
                   ComputerscareCompolyLane::SUM_OUTPUT_OPERATION, "zplusw");
-    addOutputPair(Vec(outputBlockXRight, 334.f), module,
+    addOutputPair(Vec(outputBlockXRight, 344.f), module,
                   ComputerscareCompolyLane::PRODUCT_OUTPUT_A,
                   ComputerscareCompolyLane::PRODUCT_OUTPUT_MODE,
                   ComputerscareCompolyLane::PRODUCT_OUTPUT_OPERATION,
@@ -826,7 +864,7 @@ struct ComputerscareCompolyLaneWidget : ModuleWidget {
 
     CompolyLaneOutputOperationLabel* operationLabel =
         new CompolyLaneOutputOperationLabel(module, operationParamId);
-    operationLabel->rightEdgeX = pos.x + 6.f;
+    operationLabel->rightEdgeX = pos.x + 2.f;
     operationLabel->box.pos = Vec(
         operationLabel->rightEdgeX - operationLabel->box.size.x, pos.y + 6.f);
     addChild(operationLabel);

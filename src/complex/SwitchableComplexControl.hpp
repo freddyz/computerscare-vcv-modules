@@ -1,20 +1,28 @@
 #pragma once
 
+#include "../ComputerscareTypeface.hpp"
 #include "ComplexControl.hpp"
 
 namespace cpx {
+inline NVGcolor panelInk(bool lightFaces) {
+  return settings::preferDarkPanels && !lightFaces ? nvgRGB(247, 247, 242)
+                                                   : nvgRGB(20, 20, 20);
+}
 
 struct ComplexControlViewModeSwitch : app::Switch {
   std::string label;
+  bool lightFaces = false;
   int textAlign = NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE;
-  float fontSize = 9.f;
+  float fontSize = 10.f;
+  computerscare::type::Face face = computerscare::type::Face::Text;
 
   void onButton(const event::Button& e) override { Widget::onButton(e); }
 
   void draw(const DrawArgs& args) override {
+    nvgFontFaceId(args.vg, computerscare::type::handle(face));
     nvgFontSize(args.vg, fontSize);
     nvgTextAlign(args.vg, textAlign);
-    nvgFillColor(args.vg, nvgRGB(28, 34, 28));
+    nvgFillColor(args.vg, panelInk(lightFaces));
     float textX = box.size.x * 0.5f;
     if (textAlign & NVG_ALIGN_RIGHT)
       textX = box.size.x - 1.f;
@@ -192,7 +200,9 @@ struct SwitchableComplexControl : Widget {
       nvgBeginPath(args.vg);
       nvgEllipse(args.vg, box.size.x * 0.5f, box.size.y * 0.5f,
                  box.size.x * 0.5f, box.size.y * 0.5f);
-      nvgFillColor(args.vg, disabledOverlayColor);
+      nvgFillColor(args.vg, settings::preferDarkPanels
+                                ? nvgRGBA(25, 25, 25, 125)
+                                : disabledOverlayColor);
       nvgFill(args.vg);
     }
   }
@@ -219,7 +229,13 @@ struct LabeledSwitchableComplexControl : Widget {
     modeSwitch = createParam<ComplexControlViewModeSwitch>(labelPos, module,
                                                            modeParamId);
     modeSwitch->box = Rect(labelPos, labelSize);
-    modeSwitch->label = label;
+    if (laneIndex < 0) {
+      modeSwitch->face = computerscare::type::Face::Display;
+      modeSwitch->fontSize = 11.f;
+      modeSwitch->label = computerscare::type::alternates(label, modeParamId);
+    } else {
+      modeSwitch->label = label;
+    }
     modeSwitch->textAlign = labelTextAlign;
     addChild(modeSwitch);
   }

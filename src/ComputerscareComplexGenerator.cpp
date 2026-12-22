@@ -2,6 +2,7 @@
 
 #include "Computerscare.hpp"
 #include "complex/ComplexControl.hpp"
+#include "complex/ComplexPanel.hpp"
 #include "complex/PerspectivePentagonWidget.hpp"
 #include "complex/SwitchableComplexControl.hpp"
 
@@ -95,13 +96,13 @@ struct ComputerscareComplexGenerator : ComputerscareComplexBase {
       getParamQuantity(LANE_POLAR + 2 * i + 1)->randomizeEnabled = false;
     }
 
-    configParam(SCALE_VAL_AB, -3.f, 3.f, 1.f, "Scale Real");
-    configParam(SCALE_VAL_AB + 1, -3.f, 3.f, 0.f, "Scale Imaginary");
+    configParam(SCALE_VAL_AB, -3.f, 3.f, 1.f, "Mult Real");
+    configParam(SCALE_VAL_AB + 1, -3.f, 3.f, 0.f, "Mult Imaginary");
     getParamQuantity(SCALE_VAL_AB)->randomizeEnabled = false;
     getParamQuantity(SCALE_VAL_AB + 1)->randomizeEnabled = false;
 
-    configParam(OFFSET_VAL_AB, -10.f, 10.f, 0.f, "Offset Real");
-    configParam(OFFSET_VAL_AB + 1, -10.f, 10.f, 0.f, "Offset Imaginary");
+    configParam(OFFSET_VAL_AB, -10.f, 10.f, 0.f, "Add Real");
+    configParam(OFFSET_VAL_AB + 1, -10.f, 10.f, 0.f, "Add Imaginary");
     getParamQuantity(OFFSET_VAL_AB)->randomizeEnabled = false;
     getParamQuantity(OFFSET_VAL_AB + 1)->randomizeEnabled = false;
 
@@ -109,10 +110,10 @@ struct ComputerscareComplexGenerator : ComputerscareComplexBase {
                                       cpx::ComplexControlPreset::RThetaKnobs);
     cpx::ComplexControl::configParams(this, OFFSET_POLAR,
                                       cpx::ComplexControlPreset::RThetaKnobs);
-    getParamQuantity(SCALE_POLAR)->name = "Scale Radius";
-    getParamQuantity(SCALE_POLAR + 1)->name = "Scale Theta";
-    getParamQuantity(OFFSET_POLAR)->name = "Offset Radius";
-    getParamQuantity(OFFSET_POLAR + 1)->name = "Offset Theta";
+    getParamQuantity(SCALE_POLAR)->name = "Mult Radius";
+    getParamQuantity(SCALE_POLAR + 1)->name = "Mult Theta";
+    getParamQuantity(OFFSET_POLAR)->name = "Add Radius";
+    getParamQuantity(OFFSET_POLAR + 1)->name = "Add Theta";
     getParamQuantity(SCALE_POLAR)->maxValue = 3.f;
     getParamQuantity(SCALE_POLAR)->randomizeEnabled = false;
     getParamQuantity(SCALE_POLAR + 1)->randomizeEnabled = false;
@@ -124,8 +125,8 @@ struct ComputerscareComplexGenerator : ComputerscareComplexBase {
 
     configSwitch(COMPOLY_CHANNELS, 1.f, 16.f, 16.f, "Compoly Lanes",
                  polyChannelLabels(false));
-    configParam(GLOBAL_SCALE, -2.f, 2.f, 1.f, "Scale");
-    configParam(GLOBAL_OFFSET, -10.f, 10.f, 0.f, "Offset", " volts");
+    configParam(GLOBAL_SCALE, -2.f, 2.f, 1.f, "Mult");
+    configParam(GLOBAL_OFFSET, -10.f, 10.f, 0.f, "Add", " volts");
     configParam<cpx::CompolyModeParam>(
         MAIN_OUTPUT_MODE, cpx::complex_math::firstCoordinateModeValue,
         cpx::complex_math::lastCoordinateModeValue,
@@ -136,9 +137,9 @@ struct ComputerscareComplexGenerator : ComputerscareComplexBase {
           "Lane " + std::to_string(i + 1) + " View");
     }
     configParam<cpx::ComplexControlViewModeParam>(SCALE_VIEW_MODE, 0.f, 2.f,
-                                                  0.f, "Scale View");
+                                                  0.f, "Mult View");
     configParam<cpx::ComplexControlViewModeParam>(OFFSET_VIEW_MODE, 0.f, 2.f,
-                                                  0.f, "Offset View");
+                                                  0.f, "Add View");
 
     getParamQuantity(COMPOLY_CHANNELS)->randomizeEnabled = false;
     getParamQuantity(COMPOLY_CHANNELS)->resetEnabled = false;
@@ -349,149 +350,71 @@ struct ComputerscareComplexGeneratorWidget : ModuleWidget {
 
     constexpr float pentLeftX = 2.f;
     constexpr float pentRightX = 62.f;
-    constexpr float pentTopY = 80.f;
-    constexpr float pentRowSpacing = 33.f;
-    Vec titlePos = Vec(2.f, -1.f);
-    Vec titleSize = Vec(58.f, 31.f);
-    Vec channelPos = Vec(64.f, -1.f);
-    Vec channelSize = Vec(54.f, 31.f);
-    Vec outputPos = Vec(2.f, 31.f);
-    Vec outputSize = Vec(116.f, 48.f);
-    constexpr float mainOutputY = 47.f;
-
-    addPerspectiveDisplay(channelPos, channelSize, module, 101, true, false);
-    addPerspectiveDisplay(titlePos, titleSize, module, 100, true, false);
-    addPerspectiveDisplay(outputPos, outputSize, module, 102, true, false);
-
-    addPerspectiveDisplay(channelPos, channelSize, module, 101, false, true);
-    addPerspectiveDisplay(titlePos, titleSize, module, 100, false, true);
-    addPerspectiveDisplay(outputPos, outputSize, module, 102, false, true);
-
-    SmallLetterDisplay* titleDisplay = new SmallLetterDisplay();
-    titleDisplay->box = Rect(titlePos.plus(Vec(5.f, 2.f)), Vec(50.f, 19.f));
-    titleDisplay->value = "complex\ngenerator";
-    titleDisplay->fontSize = 10;
-    titleDisplay->letterSpacing = 0.4f;
-    titleDisplay->textAlign = NVG_ALIGN_LEFT;
-    titleDisplay->breakRowWidth = 58.f;
-    addChild(titleDisplay);
-
+    constexpr float pentTopY = 34.f;
+    constexpr float pentRowSpacing = 32.f;
+    cpx::panelHeader(this, 0, "generator");
     channelWidget = new CompolyLaneCountWidget(
-        Vec(74, 0), module, ComputerscareComplexGenerator::COMPOLY_CHANNELS,
-        module ? &module->polyChannels : nullptr, false, 1.44f, 16.f);
-
-    // addOutput(createOutput<PointingUpPentagonPort>(Vec(30, 22), module,
-    // ComputerscareComplexGenerator::POLY_OUTPUT));
+        Vec(89, 5), module, ComputerscareComplexGenerator::COMPOLY_CHANNELS,
+        module ? &module->polyChannels : nullptr, false, 1.2f, 16.f);
 
     addChild(channelWidget);
 
+    addModeControl("Add", pentRightX, pentTopY, module,
+                   ComputerscareComplexGenerator::OFFSET_VAL_AB,
+                   ComputerscareComplexGenerator::OFFSET_POLAR,
+                   ComputerscareComplexGenerator::OFFSET_VIEW_MODE,
+                   cpx::ComplexXYMaxMode::Rectangular, 10.f);
+    addModeControl("Mult", pentLeftX, pentTopY, module,
+                   ComputerscareComplexGenerator::SCALE_VAL_AB,
+                   ComputerscareComplexGenerator::SCALE_POLAR,
+                   ComputerscareComplexGenerator::SCALE_VIEW_MODE,
+                   cpx::ComplexXYMaxMode::Radial, 3.f);
+
+    for (int i = 8; i < numComplexGeneratorKnobs; i++) {
+      float yy = pentTopY + 7 + pentRowSpacing * (1 + i - 8);
+      addLabeledKnob(std::to_string(i + 1), pentRightX, yy, module, i * 2);
+    }
+    for (int i = 0; i < 8; i++) {
+      float yy = pentTopY + 7 + pentRowSpacing * (1 + i);
+      addLabeledKnob(std::to_string(i + 1), pentLeftX, yy, module, i * 2);
+    }
+
+    constexpr float mainOutputY = 347.f;
+    cpx::panelBlock(this, Rect(2, 331, 116, 49), 102, cpx::PanelTone::Output);
     cpx::CompolyPortsWidget* mainOutput = new cpx::CompolyPortsWidget(
         Vec(45, mainOutputY), module,
         ComputerscareComplexGenerator::COMPOLY_MAIN_OUT_A,
         ComputerscareComplexGenerator::MAIN_OUTPUT_MODE, 0.6);
     mainOutput->compolyLabelTransform->box.pos = Vec(21, mainOutputY + 1.f);
     addChild(mainOutput);
-
-    addModeControl("offset", pentRightX, pentTopY, module,
-                   ComputerscareComplexGenerator::OFFSET_VAL_AB,
-                   ComputerscareComplexGenerator::OFFSET_POLAR,
-                   ComputerscareComplexGenerator::OFFSET_VIEW_MODE,
-                   cpx::ComplexXYMaxMode::Rectangular, 10.f);
-    addModeControl("scale", pentLeftX, pentTopY, module,
-                   ComputerscareComplexGenerator::SCALE_VAL_AB,
-                   ComputerscareComplexGenerator::SCALE_POLAR,
-                   ComputerscareComplexGenerator::SCALE_VIEW_MODE,
-                   cpx::ComplexXYMaxMode::Radial, 3.f);
-
-    // addParam(createParam<NoRandomSmallKnob>(Vec(11, 54), module,
-    // ComputerscareComplexGenerator::GLOBAL_SCALE));
-    // addParam(createParam<NoRandomMediumSmallKnob>(Vec(32, 57), module,
-    // ComputerscareComplexGenerator::GLOBAL_OFFSET));
-
-    for (int i = 8; i < numComplexGeneratorKnobs; i++) {
-      float yy = pentTopY + pentRowSpacing * (1 + i - 8);
-      addLabeledKnob(std::to_string(i + 1), pentRightX, yy, module, i * 2);
-    }
-    for (int i = 0; i < 8; i++) {
-      float yy = pentTopY + pentRowSpacing * (1 + i);
-      addLabeledKnob(std::to_string(i + 1), pentLeftX, yy, module, i * 2);
-    }
   }
-  void addSmallLabel(std::string label, int x, int y, float fontSize) {
-    SmallLetterDisplay* labelDisplay = new SmallLetterDisplay();
-    labelDisplay->box.size = Vec(25, 10);
-    labelDisplay->box.pos = Vec(x, y);
-    labelDisplay->fontSize = fontSize;
-    labelDisplay->value = label;
-    labelDisplay->letterSpacing = 0.2f;
-    labelDisplay->textAlign = 1;
-    addChild(labelDisplay);
-  }
-
-  void addPerspectiveDisplay(float x, float y, Vec size,
-                             ComputerscareComplexGenerator* module, int seed,
-                             bool drawSides, bool drawFace, int faceShade = -1,
-                             int sideShade = -1, int sideStep = 0x0c) {
-    addPerspectiveDisplay(Vec(x, y), size, module, seed, drawSides, drawFace,
-                          faceShade, sideShade, sideStep);
-  }
-
-  void addPerspectiveDisplay(Vec pos, Vec size,
-                             ComputerscareComplexGenerator* module, int seed,
-                             bool drawSides, bool drawFace, int faceShade = -1,
-                             int sideShade = -1, int sideStep = 0x0c) {
-    cpx::PerspectivePentagonWidget* pentagon =
-        new cpx::PerspectivePentagonWidget(
-            module ? &module->pentagonSettings : nullptr, seed);
-    pentagon->box = Rect(pos, size);
-    pentagon->setDrawParts(drawSides, drawFace);
-    if (faceShade >= 0 && sideShade >= 0)
-      pentagon->setBaseShades(faceShade, sideShade, sideStep);
-    addChild(pentagon);
-  }
-
   void addModeControl(std::string label, int x, int y,
                       ComputerscareComplexGenerator* module, int paramIndex,
                       int polarParamIndex, int modeParamId,
                       cpx::ComplexXYMaxMode arrowMaxMode,
                       float arrowMaxVoltage) {
-    std::string controlLabel = label;
-    if (!controlLabel.empty() && controlLabel[0] >= 'a' &&
-        controlLabel[0] <= 'z')
-      controlLabel[0] += 'A' - 'a';
     cpx::PerspectiveLabeledSwitchableComplexControl* control =
         new cpx::PerspectiveLabeledSwitchableComplexControl(
             module ? &module->pentagonSettings : nullptr, paramIndex, module,
             paramIndex, polarParamIndex, modeParamId, arrowMaxMode,
-            arrowMaxVoltage, label, Vec(34.f, 26.f), Vec(17.f, 2.f),
-            Vec(34.f, 10.f), -1, false, controlLabel,
-            NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, Vec(11.f, 7.f));
+            arrowMaxVoltage, label, Vec(34.f, 26.f), Vec(10.f, 3.f),
+            Vec(34.f, 10.f), -1, false, label,
+            NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, Vec(11.f, 12.f));
     control->box = Rect(Vec(x, y), Vec(56.f, 43.f));
     control->setDrawParts(true, true);
     control->setContentFillsBox(true);
     control->setHoverHighlightEnabled(true);
     control->setBaseShades(0xa4, 0xa8, 0x0a);
-    control->setArrowDrawingScale(0.76f);
-    control->setArrowYOffset(-5.f);
+    control->setArrowDrawingScale(0.68f);
+    control->setArrowYOffset(-4.f);
     addChild(control);
   }
 
   void addLabeledKnob(std::string label, float x, float y,
                       ComputerscareComplexGenerator* module, int index) {
-    /*	ParamWidget* pob =  createParam<DisableableSmoothKnob>(Vec(x, y),
-       module, ComputerscareComplexGenerator::KNOB + index);
-
-            DisableableSmoothKnob* fader =
-       dynamic_cast<DisableableSmoothKnob*>(pob);
-
-            fader->module = module;
-            fader->channel = index;
-
-            addParam(fader);*/
-
     float labelWidth = label.size() > 1 ? 16.f : 12.f;
-    Vec labelRel = Vec(56.f - labelWidth - 5.f, 2.f);
-    Vec controlRel = Vec(11.f, 5.f);
+    Vec labelRel = Vec(56.f - labelWidth - 5.f, 4.f);
+    Vec controlRel = Vec(8.f, 5.f);
     Vec wrapperSize = Vec(56.f, 36.f);
 
     cpx::PerspectiveLabeledSwitchableComplexControl* control =
@@ -509,7 +432,7 @@ struct ComputerscareComplexGeneratorWidget : ModuleWidget {
     control->setHoverHighlightEnabled(true);
     control->setArrowDrawingScale(0.76f);
     control->setArrowYOffset(-5.f);
-    control->complexControl->modeSwitch->fontSize = 8.f;
+    control->complexControl->modeSwitch->fontSize = 10.f;
     addChild(control);
   }
 
@@ -523,9 +446,6 @@ struct ComputerscareComplexGeneratorWidget : ModuleWidget {
   }
 
   CompolyLaneCountWidget* channelWidget;
-  PolyChannelsDisplay* channelDisplay;
-  DisableableSmoothKnob* fader;
-  SmallLetterDisplay* smallLetterDisplay;
 };
 
 Model* modelComputerscareComplexGenerator =

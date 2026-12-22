@@ -1,6 +1,7 @@
 #include <array>
 
 #include "Computerscare.hpp"
+#include "complex/ComplexPanel.hpp"
 #include "complex/PerspectivePentagonWidget.hpp"
 #include "complex/SwitchableComplexControl.hpp"
 #include "complex/math/ComplexMath.hpp"
@@ -103,13 +104,13 @@ struct ComputerscareComplexTransformer : ComputerscareComplexBase {
         cpx::complex_math::lastCoordinateModeValue,
         cpx::complex_math::defaultCoordinateModeValue, "c Input Mode");
     configParam<cpx::ComplexControlViewModeParam>(Z_SCALE_VIEW_MODE, 0.f, 2.f,
-                                                  0.f, "z Scale View");
+                                                  0.f, "z Mult View");
     configParam<cpx::ComplexControlViewModeParam>(Z_OFFSET_VIEW_MODE, 0.f, 2.f,
-                                                  0.f, "z Offset View");
+                                                  0.f, "z Add View");
     configParam<cpx::ComplexControlViewModeParam>(W_SCALE_VIEW_MODE, 0.f, 2.f,
-                                                  0.f, "w Scale View");
+                                                  0.f, "w Mult View");
     configParam<cpx::ComplexControlViewModeParam>(W_OFFSET_VIEW_MODE, 0.f, 2.f,
-                                                  0.f, "w Offset View");
+                                                  0.f, "w Add View");
 
     configMenuParam(COMPOLY_WRAP_MODE, cpx::polyphonic::defaultMappingModeValue,
                     "Compoly Wrapping Mode",
@@ -148,22 +149,21 @@ struct ComputerscareComplexTransformer : ComputerscareComplexBase {
   void configComplexAffineParams(int scaleParamId, int offsetParamId,
                                  int scalePolarParamId, int offsetPolarParamId,
                                  const std::string& inputName) {
-    configParam(scaleParamId, -3.f, 3.f, 1.f, inputName + " Scale Real");
+    configParam(scaleParamId, -3.f, 3.f, 1.f, inputName + " Mult Real");
     configParam(scaleParamId + 1, -3.f, 3.f, 0.f,
-                inputName + " Scale Imaginary");
-    configParam(offsetParamId, -10.f, 10.f, 0.f, inputName + " Offset Real");
+                inputName + " Mult Imaginary");
+    configParam(offsetParamId, -10.f, 10.f, 0.f, inputName + " Add Real");
     configParam(offsetParamId + 1, -10.f, 10.f, 0.f,
-                inputName + " Offset Imaginary");
+                inputName + " Add Imaginary");
 
     cpx::ComplexControl::configParams(this, scalePolarParamId,
                                       cpx::ComplexControlPreset::RThetaKnobs);
     cpx::ComplexControl::configParams(this, offsetPolarParamId,
                                       cpx::ComplexControlPreset::RThetaKnobs);
-    getParamQuantity(scalePolarParamId)->name = inputName + " Scale Radius";
-    getParamQuantity(scalePolarParamId + 1)->name = inputName + " Scale Theta";
-    getParamQuantity(offsetPolarParamId)->name = inputName + " Offset Radius";
-    getParamQuantity(offsetPolarParamId + 1)->name =
-        inputName + " Offset Theta";
+    getParamQuantity(scalePolarParamId)->name = inputName + " Mult Radius";
+    getParamQuantity(scalePolarParamId + 1)->name = inputName + " Mult Theta";
+    getParamQuantity(offsetPolarParamId)->name = inputName + " Add Radius";
+    getParamQuantity(offsetPolarParamId + 1)->name = inputName + " Add Theta";
     getParamQuantity(scalePolarParamId)->maxValue = 3.f;
 
     for (int id : {scalePolarParamId, scalePolarParamId + 1, offsetPolarParamId,
@@ -354,31 +354,21 @@ struct ComputerscareComplexTransformerWidget : ModuleWidget {
     setModule(module);
     box.size = Vec(8 * 15, 380);
 
-    addPerspectiveDisplay(Vec(64.f, -1.f), Vec(54.f, 42.f), 201, true, false);
-    addPerspectiveDisplay(Vec(2.f, -1.f), Vec(58.f, 42.f), 200, true, false);
-    addPerspectiveDisplay(Vec(64.f, -1.f), Vec(54.f, 42.f), 201, false, true);
-    addPerspectiveDisplay(Vec(2.f, -1.f), Vec(58.f, 42.f), 200, false, true);
-
-    addTextDisplay(Vec(7.f, 5.f), Vec(58.f, 24.f), "complex\ntransformer", 10.f,
-                   NVG_ALIGN_LEFT, 64.f);
-
+    cpx::panelHeader(this, 1, "transformer");
     channelWidget = new CompolyLaneCountWidget(
-        Vec(74, 4), module, ComputerscareComplexTransformer::COMPOLY_CHANNELS,
+        Vec(89, 5), module, ComputerscareComplexTransformer::COMPOLY_CHANNELS,
         module ? &module->compolyChannelsMainOutput : nullptr, true, 1.2f, 0.f);
-
-    // addOutput(createOutput<PointingUpPentagonPort>(Vec(30, 22), module,
-    // ComputerscareComplexTransformer::POLY_OUTPUT));
 
     addChild(channelWidget);
 
-    addPerspectiveBlock(Vec(2.f, 43.f), Vec(116.f, 47.f), 202);
+    cpx::panelBlock(this, Rect(2, 43, 116, 47), 202, cpx::PanelTone::Light);
 
     cpx::CompolyPortsWidget* zInput = new cpx::CompolyPortsWidget(
         Vec(50, 60), module, ComputerscareComplexTransformer::Z_INPUT,
         ComputerscareComplexTransformer::Z_INPUT_MODE, 0.8, false, "z");
     zInput->compolyLabel->box.pos = Vec(18, 6);
     addChild(zInput);
-    addAffineControls("scale", "offset", Vec(6, 103), module,
+    addAffineControls("Mult", "Add", Vec(6, 103), module,
                       ComputerscareComplexTransformer::Z_SCALE_VAL_AB,
                       ComputerscareComplexTransformer::Z_SCALE_POLAR,
                       ComputerscareComplexTransformer::Z_SCALE_VIEW_MODE,
@@ -386,14 +376,14 @@ struct ComputerscareComplexTransformerWidget : ModuleWidget {
                       ComputerscareComplexTransformer::Z_OFFSET_POLAR,
                       ComputerscareComplexTransformer::Z_OFFSET_VIEW_MODE, "z");
 
-    addPerspectiveBlock(Vec(2.f, 151.f), Vec(116.f, 47.f), 203);
+    cpx::panelBlock(this, Rect(2, 151, 116, 47), 203, cpx::PanelTone::Light);
 
     cpx::CompolyPortsWidget* wInput = new cpx::CompolyPortsWidget(
         Vec(50, 168), module, ComputerscareComplexTransformer::W_INPUT,
         ComputerscareComplexTransformer::W_INPUT_MODE, 1.f, false, "w");
     wInput->compolyLabel->box.pos = Vec(15, 6);
     addChild(wInput);
-    addAffineControls("scale", "offset", Vec(6, 211), module,
+    addAffineControls("Mult", "Add", Vec(6, 211), module,
                       ComputerscareComplexTransformer::W_SCALE_VAL_AB,
                       ComputerscareComplexTransformer::W_SCALE_POLAR,
                       ComputerscareComplexTransformer::W_SCALE_VIEW_MODE,
@@ -401,12 +391,7 @@ struct ComputerscareComplexTransformerWidget : ModuleWidget {
                       ComputerscareComplexTransformer::W_OFFSET_POLAR,
                       ComputerscareComplexTransformer::W_OFFSET_VIEW_MODE, "w");
 
-    // addParam(createParam<NoRandomSmallKnob>(Vec(11, 54), module,
-    // ComputerscareComplexTransformer::GLOBAL_SCALE));
-    // addParam(createParam<NoRandomMediumSmallKnob>(Vec(32, 57), module,
-    // ComputerscareComplexTransformer::GLOBAL_OFFSET));
-
-    addPerspectiveBlock(Vec(2.f, 259.f), Vec(116.f, 47.f), 204);
+    cpx::panelBlock(this, Rect(2, 259, 116, 47), 204, cpx::PanelTone::Output);
 
     cpx::CompolyPortsWidget* mainOutput = new cpx::CompolyPortsWidget(
         Vec(50, 274), module,
@@ -416,7 +401,7 @@ struct ComputerscareComplexTransformerWidget : ModuleWidget {
     mainOutput->compolyLabel->box.pos = Vec(0, 10);
     addChild(mainOutput);
 
-    addPerspectiveBlock(Vec(2.f, 309.f), Vec(116.f, 47.f), 205);
+    cpx::panelBlock(this, Rect(2, 309, 116, 47), 205, cpx::PanelTone::Output);
 
     cpx::CompolyPortsWidget* productOutput = new cpx::CompolyPortsWidget(
         Vec(50, 324), module,
@@ -426,40 +411,16 @@ struct ComputerscareComplexTransformerWidget : ModuleWidget {
     productOutput->compolyLabel->box.pos = Vec(0, 10);
     addChild(productOutput);
 
-    addPerspectiveBlock(Vec(2.f, 359.f), Vec(116.f, 22.f), 206);
-
-    SvgWidget* logo = new SvgWidget();
-    logo->setSvg(APP->window->loadSvg(asset::plugin(
-        pluginInstance, "res/components/computerscare-logo-light.svg")));
-    logo->box.pos = Vec(27.f, 360.f);
-    logo->box.size = Vec(66.f, 20.f);
-    addChild(logo);
-  }
-
-  void addPerspectiveDisplay(Vec pos, Vec size, int seed, bool drawSides,
-                             bool drawFace) {
-    cpx::PerspectivePentagonWidget* block =
-        new cpx::PerspectivePentagonWidget(nullptr, seed);
-    block->box = Rect(pos, size);
-    block->setDrawParts(drawSides, drawFace);
-    addChild(block);
-  }
-
-  void addPerspectiveBlock(Vec pos, Vec size, int seed) {
-    addPerspectiveDisplay(pos, size, seed, true, false);
-    addPerspectiveDisplay(pos, size, seed, false, true);
-  }
-
-  void addTextDisplay(Vec pos, Vec size, std::string text, float fontSize,
-                      int textAlign, float breakRowWidth) {
-    SmallLetterDisplay* display = new SmallLetterDisplay();
-    display->box = Rect(pos, size);
-    display->value = text;
-    display->fontSize = fontSize;
-    display->letterSpacing = 0.4f;
-    display->textAlign = textAlign;
-    display->breakRowWidth = breakRowWidth;
-    addChild(display);
+    cpx::panelBlock(this, Rect(2, 357, 116, 23), 206);
+    addChild(new cpx::PanelLettering(Rect(10, 360, 100, 16), "computerscare",
+                                     13, 206));
+    // Keep all front faces on the same paper palette as the port symbols.
+    for (auto* child : children) {
+      if (auto* block = dynamic_cast<cpx::PerspectivePentagonWidget*>(child))
+        block->display->lightFaces = true;
+      if (auto* lettering = dynamic_cast<cpx::PanelLettering*>(child))
+        lettering->lightFaces = true;
+    }
   }
 
   void addAffineControls(std::string scaleLabel, std::string offsetLabel,
@@ -472,10 +433,10 @@ struct ComputerscareComplexTransformerWidget : ModuleWidget {
     addModeControl(offsetLabel, controlPos.x + 56.f, controlPos.y, module,
                    offsetParamId, offsetPolarParamId, offsetViewModeParamId,
                    cpx::ComplexXYMaxMode::Rectangular, 10.f,
-                   inputName + " Offset");
+                   inputName + " Add");
     addModeControl(scaleLabel, controlPos.x, controlPos.y, module, scaleParamId,
                    scalePolarParamId, scaleViewModeParamId,
-                   cpx::ComplexXYMaxMode::Radial, 3.f, inputName + " Scale");
+                   cpx::ComplexXYMaxMode::Radial, 3.f, inputName + " Mult");
   }
 
   void addModeControl(std::string label, float x, float y,
@@ -487,15 +448,16 @@ struct ComputerscareComplexTransformerWidget : ModuleWidget {
         new cpx::PerspectiveLabeledSwitchableComplexControl(
             nullptr, paramIndex, module, paramIndex, polarParamIndex,
             modeParamId, arrowMaxMode, arrowMaxVoltage, label, Vec(34.f, 26.f),
-            Vec(17.f, 2.f), Vec(34.f, 10.f), -1, false, controlName,
-            NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE, Vec(11.f, 7.f));
+            Vec(11.f, 3.f), Vec(34.f, 10.f), -1, false, controlName,
+            NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE, Vec(11.f, 12.f));
     control->box = Rect(Vec(x, y), Vec(56.f, 43.f));
     control->setDrawParts(true, true);
     control->setContentFillsBox(true);
     control->setHoverHighlightEnabled(true);
     control->setBaseShades(0xa4, 0xa8, 0x0a);
-    control->setArrowDrawingScale(0.76f);
-    control->setArrowYOffset(-5.f);
+    control->complexControl->modeSwitch->lightFaces = true;
+    control->setArrowDrawingScale(0.68f);
+    control->setArrowYOffset(-4.f);
     addChild(control);
   }
 
@@ -519,9 +481,6 @@ struct ComputerscareComplexTransformerWidget : ModuleWidget {
   }
 
   CompolyLaneCountWidget* channelWidget;
-  PolyChannelsDisplay* channelDisplay;
-  DisableableSmoothKnob* fader;
-  SmallLetterDisplay* smallLetterDisplay;
 };
 
 Model* modelComputerscareComplexTransformer =
