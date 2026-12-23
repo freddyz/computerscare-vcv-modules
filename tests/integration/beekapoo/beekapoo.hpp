@@ -355,6 +355,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   if(std::getenv("BEEKAPOO_PANEL_PATCH")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_MODE_CONTROLS")){testBeekModeControls(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_NUMBER_ORDER")){testBeekNumberNamespaces(output,scale,add,require);return;}
+  if(std::getenv("BEEKAPOO_EDIT_BROWSER")){testBeekEditBrowser(add,require);return;}
   if(std::getenv("BEEKAPOO_SELECTION_DEFAULTS")){testBeekSelectionDefaults(output,scale,add,require,gainModel);return;}
   if (std::getenv("BEEKAPOO_LAYOUT")) {
     auto* host = static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview, RACK_OFFSET));
@@ -2310,6 +2311,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   testBeekSerialization(output,scale,add,require,gainModel,mapperModel);
   testBeekArrange(output,scale,add,require,gainModel);
   testBeekCombine(add,require,gainModel);
+  testBeekEditBrowser(add,require);
   testBeekSelectionDefaults(output,scale,add,require,gainModel);
   testBeekPatchFiles(output,scale,add,require,gainModel);
   testBeekGenerator(output,scale,add,require);

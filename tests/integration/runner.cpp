@@ -19,6 +19,7 @@
 
 #include "../../src/DevWatcherToolbar.hpp"
 #include "../../src/PatchSaveNaming.hpp"
+#include <app/Browser.hpp>
 #include "../../scripts/rack/render.hpp"
 #include "../../scripts/rack/playback.hpp"
 #include "blunch/blunch-layers-checks.hpp"

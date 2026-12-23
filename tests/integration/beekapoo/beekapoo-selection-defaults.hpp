@@ -1,5 +1,57 @@
 #pragma once
 
+// The runner creates its scene before it registers the fixture plugin.
+// Build a real Rack browser containing the registered model for this test.
+template <class Add,class Require>
+void testBeekEditBrowser(Add add,Require require) {
+  auto* scene=APP->scene;
+  auto* original=scene->browser;
+  auto* model=modelBeekapooPreview;
+  auto name=model->name;
+  model->name="Beekapoo";
+  app::browserInit();
+  auto* browser=app::browserCreate();
+  browser->hide();
+  scene->addChild(browser);
+  scene->browser=browser;
+  DEFER({
+    scene->rack->clear();
+    APP->history->clear();
+    scene->browser=original;
+    scene->removeChild(browser);
+    delete browser;
+    model->name=name;
+  });
+  auto* group=static_cast<beekapoo::Beekapoo*>(add(model, RACK_OFFSET));
+  auto* search=browser->getFirstDescendantOfType<ui::TextField>();
+  require(search && !model->hidden,"Browser fixture needs a visible Beekapoo");
+  search->setText("Beekapoo");
+  group->editSubpatch();
+  auto count=scene->rack->getModules().size();
+  auto history=APP->history->actionIndex;
+  for(int pass=0;pass<2;++pass) {
+    browser->show();
+    if(pass) {
+      search->setText("");
+      search->setText("Beekapoo");
+    }
+    widget::Widget::ActionEvent enter;
+    search->onAction(enter);
+    require(browser->visible && scene->rack->getModules().size()==count &&
+            APP->history->actionIndex==history, "Edit blocks cached and fresh Beekapoo searches before placement");
+    browser->hide();
+    require(!model->hidden,"Closing the browser releases the edit filter");
+  }
+  group->editSubpatch();
+  browser->show();
+  widget::Widget::ActionEvent enter;
+  search->onAction(enter);
+  require(!browser->visible && scene->rack->getModules().size()==count+1,
+          "Done restores Beekapoo in the current browser search");
+  std::puts("Edit browser filtering and restoration passed");
+}
+
+
 template <class Require>
 void testBeekSelectionAvailability(Require require) {
   auto* model = modelBeekapooPreview;

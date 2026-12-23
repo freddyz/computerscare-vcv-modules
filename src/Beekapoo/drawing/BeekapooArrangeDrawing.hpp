@@ -240,39 +240,13 @@ void drawArrangement(const DrawArgs& args) {
       !dragging && highlighted >= 0 && highlighted < int(controlLabels.size())
           ? &controlLabels[highlighted]
           : nullptr;
-  std::string rename;
-  if (caption)
-    rename = "Rename  " + renameSource(caption->targets.front().module);
   bool target = dragging && arrangeOver >= 0 && arrangeOver != arrangeFrom;
   bool swapping = target && placement == Drop::Swap;
   auto ink = nvgRGB(16, 20, 18);
-  // Keep the same panel geometry as in play mode.
-  nvgFontFaceId(
-      vg, computerscare::type::handle(computerscare::type::Face::Display));
-  nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-  if (ownFrame->visible) {
-    auto strip = ownFrame->box;
-    nvgBeginPath(vg);
-    nvgRect(vg, 0, strip.pos.y, strip.size.x, strip.size.y);
-    nvgFillColor(vg, ink);
-    nvgFill(vg);
-    nvgFillColor(vg, green);
-    nvgFontSize(vg, clamp(strip.size.x / 14.f, 8.f, 14.f));
-    const char* hint = swapping   ? "Release to swap"
-                       : target   ? "Release to drop"
-                       : dragging ? "Move to a green target"
-                                  : "Drag a heading or control";
-    if (strip.size.x < 130)
-      hint = target     ? "Release"
-             : dragging ? "Aim for green"
-                        : "Drag to reorder";
-    if (caption) hint = active >= 0 ? "Tab / Shift+Tab" : "Click to rename";
-    nvgText(vg, strip.getCenter().x, strip.getCenter().y, hint, nullptr);
-  }
   for (int i = 0; i < int(arrangeSlots.size()); ++i) {
     auto& slot = arrangeSlots[i];
     if (!dragging) {
-      if (i == arrangeOver || slot.key.kind == PanelKey::Block)
+      if ((!caption && i == arrangeOver) || slot.key.kind == PanelKey::Block)
         outline(slot.box, !caption && i == arrangeOver);
     } else if (i == arrangeFrom) {
       drawArrangementHole(args, slot);
@@ -343,7 +317,7 @@ void drawArrangement(const DrawArgs& args) {
     nvgStroke(vg);
   }
   if (caption) {
-    auto b = caption->bounds();
+    auto b = caption->renameBounds();
     nvgBeginPath(vg);
     nvgRoundedRect(vg, b.pos.x + 1, b.pos.y, b.size.x - 2, b.size.y, 2);
     nvgFillColor(vg, nvgRGBA(255, 218, 36, 58));
@@ -352,68 +326,5 @@ void drawArrangement(const DrawArgs& args) {
     nvgStrokeWidth(vg, 2);
     nvgStroke(vg);
   }
-  auto r = titleFrame->box;
-  nvgBeginPath(vg);
-  nvgRect(vg, r.pos.x + 1, r.pos.y + 1, r.size.x - 2, r.size.y - 2);
-  nvgFillColor(vg, green);
-  nvgFill(vg);
-  nvgFontFaceId(
-      vg, computerscare::type::handle(computerscare::type::Face::Display));
-  nvgFontSize(vg, 13);
-  nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-  nvgFillColor(vg, nvgRGB(16, 20, 18));
-  float cy = r.getCenter().y;
-  float actionX = (r.size.x - 55) * .5f;
-  if (swapping) {
-    float iconX = r.size.x >= 150 ? actionX - 18 : r.size.x * .5f - 18;
-    if (r.size.x < 72) iconX = r.size.x * .5f;
-    nvgSave(vg);
-    nvgTranslate(vg, iconX, cy);
-    auto polygon = [&](NVGcolor color, std::initializer_list<Vec> points) {
-      nvgBeginPath(vg);
-      nvgMoveTo(vg, points.begin()->x, points.begin()->y);
-      for (auto it = points.begin() + 1; it != points.end(); ++it)
-        nvgLineTo(vg, it->x, it->y);
-      nvgClosePath(vg);
-      nvgFillColor(vg, color);
-      nvgFill(vg);
-    };
-    polygon(ink,
-            {{-14, -9}, {10, -11}, {14, -8}, {15, 10}, {-10, 11}, {-14, 8}});
-    polygon(nvgRGB(84, 91, 86), {{11, -9}, {13, -7}, {14, 9}, {11, 7}});
-    polygon(nvgRGB(55, 62, 58), {{-12, 8}, {10, 7}, {13, 9}, {-10, 10}});
-    polygon(green,
-            {{-11, -6}, {2, -6}, {1, -9}, {9, -5}, {2, 0}, {2, -3}, {-10, -2}});
-    polygon(green,
-            {{-12, 3}, {-5, -2}, {-5, 1}, {8, 0}, {9, 4}, {-4, 4}, {-4, 7}});
-    nvgRestore(vg);
-  }
-  if (r.size.x >= 150 || (caption && r.size.x >= 100)) {
-    const char* help = r.size.x >= 300
-                           ? "Drag to arrange, click labels to rename"
-                           : "Arrange/Rename";
-    if (target)
-      help = swapping                   ? "Swap"
-             : placement == Drop::After ? "Insert after"
-                                        : "Insert before";
-    if (caption) {
-      help = rename.c_str();
-      float width = nvgTextBounds(vg, 0, 0, help, nullptr, nullptr);
-      float fit = 13.f * (r.size.x - 66) / std::max(width, 1.f);
-      if (fit < 9.f)
-        help = "Rename";
-      else
-        nvgFontSize(vg, std::min(13.f, fit));
-    }
-    nvgText(vg, actionX + (swapping ? 16 : 0), cy, help, nullptr);
-    nvgBeginPath(vg);
-    nvgRoundedRect(vg, r.getRight() - 54, cy - 11, 47, 22, 3);
-    nvgFill(vg);
-    nvgFillColor(vg, green);
-    nvgFontSize(vg, 13);
-    nvgText(vg, r.getRight() - 30, cy, "Done", nullptr);
-  } else if (!swapping || r.size.x >= 72)
-    nvgText(vg, r.getCenter().x + (swapping ? 16 : 0), cy,
-            caption ? "Rename" : "Done", nullptr);
   nvgRestore(vg);
 }

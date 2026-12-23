@@ -271,7 +271,9 @@ inline std::vector<ParamCell> compactParams(
       auto& cell = cells.back();
       cell.fixedCaption = true;
       cell.captionX = cell.x;
-      cell.captionY = (row + 1) * rowStep - captionHeight;
+      // Keep the label with its control when a narrow column leaves spare
+      // vertical space. Preserve the row's caption budget for wrapped names.
+      cell.captionY = cell.y + cell.diameter * .5f + std::min(3.f, captionGap);
     }
   }
   return cells;

@@ -140,17 +140,20 @@ void testBeekControlExposure(const std::string& output, float scale, Add add,
       void draw(const DrawArgs& args) override {
         if (target) target->draw(args);
       }
+      void drawLayer(const DrawArgs& args, int layer) override {
+        if (target) target->drawLayer(args, layer);
+      }
     };
     widget::Widget row;
     float x = 8;
     for (auto* target : std::vector<widget::Widget*>{owner, source, other}) {
       auto* proxy = new Borrowed;
       proxy->target = target;
-      proxy->box = Rect(Vec(x, 8), target->box.size);
+      proxy->box = Rect(Vec(x, 24), target->box.size);
       row.addChild(proxy);
       x += target->box.size.x + 16;
     }
-    row.box.size = Vec(x, 396);
+    row.box.size = Vec(x, 428);
     capture(&row, output + file, scale, false);
   };
   APP->event->setHoveredWidget(original);
@@ -169,10 +172,68 @@ void testBeekControlExposure(const std::string& output, float scale, Add add,
               !owner->mappingHovered({id, 0, 2}, false),
           "Front hover highlights only the original counterpart");
   renderHover("/hover-front.png");
+  RackEditHighlight* layer = nullptr;
+  for (auto& candidate : session->highlights)
+    if (candidate && candidate->sourceModule.get() == source) layer = candidate.get();
+  require(layer && layer->arrowTarget.get() == original, "Arrow follows the hovered source");
+  auto seed = layer->arrowSeed;
+  renderHover("/hover-held.png");
+  require(layer->arrowSeed == seed, "Arrow stays still across frames");
   APP->event->setHoveredWidget(nullptr);
+  renderHover("/hover-cleared.png");
+  require(!layer->arrowTarget, "Leaving the target ends the highlight");
   bool wasGrouped = owner->arrangeByModule;
   owner->arrangeByModule = true;
   owner->toggleArrange();
+  {
+    auto* state = owner->getModule<beekapoo::Module>();
+    auto previousWidth=owner->requestedWidth;
+    auto originalHidden=state->hideControls.load();
+    auto* parent=owner->parent;
+    auto origin=owner->box.pos;
+    parent->removeChild(owner);
+    owner->box.pos=Vec();
+    for(int hp : {3,5,8,14}) {
+      for(bool hidden : {false,true}) {
+        owner->requestedWidth=hp*15;
+        state->hideControls.store(hidden);
+        owner->layoutControls();
+        auto done = owner->modeDoneBox();
+        auto eye = owner->arrangeEditBox();
+        require(!eye.intersects(done) && owner->titleFrame->box.contains(eye) &&
+                !eye.intersects(owner->getInput(beekapoo::Module::ACTIONS_INPUT)->box),
+                "Arrange eye stays clear of Done and Actions");
+        auto jack = owner->getInput(beekapoo::Module::ACTIONS_INPUT)->box;
+        require(!done.intersects(jack) && owner->titleFrame->box.contains(done),"Done stays clear of Actions input");
+        capture(owner,output+"/mode-panel-"+std::to_string(hp)+(hidden?"-hidden":"")+".png",scale,false);
+      }
+    }
+    owner->box.pos=origin;
+    parent->addChild(owner);
+    owner->requestedWidth=previousWidth;
+    state->hideControls.store(originalHidden);
+    owner->layoutControls();
+  }
+  for (auto& slot : owner->arrangeSlots) {
+    if (slot.key.module != id) continue;
+    bool block = slot.key.kind == PanelKey::Block;
+    owner->aimArrangement(block ? slot.box.pos + Vec(4, 4) : slot.box.getCenter());
+    renderHover(block ? "/arrange-hover-module.png" :
+                slot.key.kind == PanelKey::Param ? "/arrange-hover-param.png" : "/arrange-hover-port.png");
+    widget::Widget* expected = source;
+    if (!block) {
+      if (slot.key.kind == PanelKey::Param) expected = original;
+      else if (slot.key.kind == PanelKey::Input || slot.key.kind == PanelKey::CommonInput)
+        expected = source->getInput(slot.key.index);
+      else expected = source->getOutput(slot.key.index);
+    }
+    require(layer->arrowTarget.get() == expected, "Arrange hover links to the exact source");
+  }
+  for (auto& caption : owner->controlLabels) {
+    owner->aimArrangement(caption.renameBounds().getCenter());
+    require(owner->highlightsSource(caption.targets.front()), "Caption hover targets its source");
+  }
+  owner->aimArrangement(Vec(-1,-1));
   for (int kind : {0, 1, 2, moduleHeadingLabel}) {
     int index = kind == 0 ? 2 : 0;
     owner->editControlLabel({id,kind,index},false);
@@ -182,7 +243,7 @@ void testBeekControlExposure(const std::string& output, float scale, Add add,
             "Rename targets only the matching source instance");
     const char* files[] = {"/rename-source-param.png", "/rename-source-input.png",
                            "/rename-source-output.png", "/rename-source-module.png"};
-    require(editor->highlights({id,kind,index}), "Highlight active rename source");
+    require(owner->highlightsSource({id,kind,index}), "Highlight active rename source");
     renderHover(files[kind]);
     if(kind==moduleHeadingLabel) {
       editor->panel->box.pos = Vec(-2000,-2000);
@@ -293,8 +354,59 @@ void testBeekControlExposure(const std::string& output, float scale, Add add,
     delete cw;
   }
   APP->event->setHoveredWidget(nullptr);
-  session->finish(true);
+  using Mode = Beekapoo::PanelMode;
+  auto panelDone = [&] {
+    widget::EventContext context;
+    widget::Widget::ButtonEvent click;
+    click.context = &context;
+    click.button = GLFW_MOUSE_BUTTON_LEFT;
+    click.action = GLFW_PRESS;
+    click.pos = owner->modeDoneBox().getCenter();
+    owner->onButton(click);
+    require(click.isConsumed(), "Panel Done consumes the click");
+  };
+  auto renderMode = [&](const char* name, Mode mode) {
+    require(owner->panelMode() == mode, "Header matches the active mode");
+    auto* parent = owner->parent;
+    auto pos = owner->box.pos;
+    auto width = owner->requestedWidth;
+    parent->removeChild(owner);
+    owner->box.pos = Vec();
+    for (int hp : {5, 8}) {
+      owner->requestedWidth = hp * 15;
+      owner->layoutControls();
+      auto jack = owner->getInput(beekapoo::Module::ACTIONS_INPUT)->box;
+      require(!owner->modeHeaderAt(jack.getCenter()) &&
+              owner->modeHeaderAt(owner->modeDoneBox().getCenter()) == (mode != Mode::Normal),
+              "Only active headers intercept Done and all leave Actions available");
+      capture(owner, output + "/mode-" + name + "-" + std::to_string(hp) + ".png", scale, false);
+    }
+    owner->box.pos = pos;
+    parent->addChild(owner);
+    owner->requestedWidth = width;
+    owner->layoutControls();
+  };
+  renderMode("edit", Mode::Normal);
+  session->exposeButton->action();
+  renderMode("expose", Mode::Expose);
+  panelDone();
+  require(owner->editSession.get() == session && owner->panelMode() == Mode::Normal,
+          "Expose Done returns to the same edit session");
+  session->randomLockButton->action();
+  renderMode("subpatch-lock", Mode::SubpatchLock);
+  panelDone();
+  require(owner->editSession.get() == session && owner->panelMode() == Mode::Normal,
+          "Subpatch Lock Done returns to Edit");
+  session->exposeButton->action();
+  session->done->action();
+  require(owner->panelMode() == Mode::Normal, "Toolbar Done also returns to Edit");
+  session->done->action();
+  require(!owner->editSession, "Toolbar Done exits Edit");
   owner->step();
+  owner->setFrontLockMode(true);
+  renderMode("front-lock", Mode::FrontLock);
+  panelDone();
+  require(owner->panelMode() == Mode::Normal, "Front Lock Done returns to normal");
   require(!owner->mappingHoverEnabled(), "Leaving Edit disables linked hover");
   APP->event->setHoveredWidget(owner->parameters.front().knob);
   // No graphics are changed outside Edit; compare the captures as a visual

@@ -35,6 +35,11 @@ struct BeekNameEditor : ui::MenuOverlay {
       frame->configure(Rect(), 3, .8f, 1079, nvgRGB(204, 204, 204));
       addChild(frame);
     }
+    Rect sourceArea;
+    const char* navigationHint() const {
+      return "[Tab] : Next label     [Shift+Tab] : Previous label     "
+             "Switching labels saves changes.";
+    }
     void draw(const DrawArgs& args) override {
       widget::OpaqueWidget::draw(args);
       nvgFontFaceId(args.vg, computerscare::type::handle());
@@ -44,9 +49,20 @@ struct BeekNameEditor : ui::MenuOverlay {
       nvgFontSize(args.vg, 19);
       nvgTextBox(args.vg, 16, 12, box.size.x - 32, editor->heading.c_str(),
                  nullptr);
+      if (!editor->keys.empty()) {
+        nvgFontSize(args.vg, 16);
+        nvgTextAlign(args.vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
+        nvgTextBox(args.vg, sourceArea.pos.x, sourceArea.pos.y,
+                   sourceArea.size.x, editor->source.c_str(), nullptr);
+        nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+        nvgFontSize(args.vg, 14);
+        nvgTextBox(args.vg, 16, editor->saveButton->box.getBottom() + 10,
+                   box.size.x - 36, navigationHint(), nullptr);
+      }
     }
   };
   std::string heading = "Beekapoo Module Name:";
+  std::string source;
   std::vector<LabelKey> keys;
   std::string original;
   WeakPtr<Beekapoo> owner;
@@ -104,22 +120,16 @@ struct BeekNameEditor : ui::MenuOverlay {
       if (!(k < key) && !(key < k)) return true;
     return false;
   }
-  bool highlights(LabelKey key) const {
-    if (targets(key)) return true;
-    // A shared jack can drive several original inputs with one label.
-    if (key.kind == 1 && !keys.empty() && keys.front().kind == 1 && owner)
-      for (const auto& port : owner->ports)
-        if (port.input && port.targets(key.module, key.index) &&
-            targets({port.id, 1, port.portId}))
-          return true;
-    return false;
-  }
   void showCaption(std::vector<LabelKey> targets) {
+    hoverBox = Rect();
     keys = std::move(targets);
     auto key = keys.front();
-    heading = "Rename  " + owner->renameSource(key.module);
+    static const char* const titles[] = {"Rename Param", "Rename Input",
+                                         "Rename Output", "Rename Module"};
+    heading = titles[key.kind];
+    source = owner->renameSource(key.module);
     field->placeholder = owner->sourceLabel(key);
-    if (key.kind != moduleHeadingLabel) heading += " — " + field->placeholder;
+    if (key.kind != moduleHeadingLabel) source += " - " + field->placeholder;
     original = owner->controlLabel(key, field->placeholder);
     field->setText(original);
     field->selectAll();
@@ -219,9 +229,30 @@ struct BeekNameEditor : ui::MenuOverlay {
     nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
     float bounds[4];
     nvgTextBoxBounds(vg, 0, 0, width - 32, heading.c_str(), nullptr, bounds);
-    nvgRestore(vg);
     float fieldTop = std::max(43.f, bounds[3] - bounds[1] + 24.f);
+    if (!keys.empty()) {
+      float left =
+          16 + nvgTextBounds(vg, 0, 0, heading.c_str(), nullptr, nullptr) + 18;
+      float top = 14;
+      if (width - left < 150) {
+        left = 16;
+        top = fieldTop - 7;
+      }
+      nvgFontSize(vg, 16);
+      float available = width - left - 20;
+      nvgTextBoxBounds(vg, 0, 0, available, source.c_str(), nullptr, bounds);
+      float height = bounds[3] - bounds[1];
+      panel->sourceArea = Rect(left, top, available, height);
+      fieldTop = std::max(fieldTop, top + height + 10);
+    }
     Vec size(width, fieldTop + 103.f);
+    if (!keys.empty()) {
+      nvgFontSize(vg, 14);
+      nvgTextBoxBounds(vg, 0, 0, width - 36, panel->navigationHint(), nullptr,
+                       bounds);
+      size.y += bounds[3] - bounds[1] + 10;
+    }
+    nvgRestore(vg);
     auto top =
         owner->getRelativeOffset(Vec(owner->box.size.x * .5f, 0), parent);
     Vec position = top - Vec(width * .5f, size.y + 8);
@@ -280,11 +311,39 @@ struct BeekNameEditor : ui::MenuOverlay {
       nvgFillColor(args.vg, bgColor);
       nvgFill(args.vg);
     }
+    if (hoverBox.size.x > 0) {
+      auto vg = args.vg;
+      nvgSave(vg);
+      nvgBeginPath(vg);
+      nvgRoundedRect(vg, hoverBox.pos.x, hoverBox.pos.y, hoverBox.size.x,
+                     hoverBox.size.y, 2);
+      nvgFillColor(vg, nvgRGBA(25, 210, 164, 60));
+      nvgFill(vg);
+      nvgStrokeColor(vg, nvgRGB(13, 37, 32));
+      nvgStrokeWidth(vg, 3.5f);
+      nvgStroke(vg);
+      nvgStrokeColor(vg, COLOR_COMPUTERSCARE_GREEN);
+      nvgStrokeWidth(vg, 2);
+      nvgStroke(vg);
+      nvgRestore(vg);
+    }
     widget::OpaqueWidget::draw(args);
   }
-  std::vector<LabelKey> captionAt(Vec pos) {
+  Rect hoverBox;
+  void onHover(const HoverEvent& e) override {
+    hoverBox = Rect();
+    if (owner && !closed && !keys.empty() && !panel->box.contains(e.pos)) {
+      Rect hit;
+      auto next = captionAt(e.pos, &hit);
+      if (!next.empty() && !targets(next.front())) hoverBox = hit;
+    }
+    widget::OpaqueWidget::onHover(e);
+  }
+  std::vector<LabelKey> captionAt(Vec pos, Rect* hitBox = nullptr) {
     auto& labels = owner->controlLabels;
-    auto mapped = [&](LabelKey key) -> std::vector<LabelKey> {
+    auto mapped = [&](LabelKey key,
+                      widget::Widget* face) -> std::vector<LabelKey> {
+      if (hitBox) *hitBox = screenBox(face);
       for (auto& label : labels)
         for (auto& k : label.targets)
           if (!(key < k) && !(k < key)) return label.targets;
@@ -294,13 +353,19 @@ struct BeekNameEditor : ui::MenuOverlay {
       Vec local =
           (pos - screenBox(owner.get()).pos) / owner->getRelativeZoom(parent);
       for (auto& label : labels)
-        if (label.bounds().contains(local)) return label.targets;
+        if (owner->hitsCaption(label, local)) {
+          if (hitBox)
+            *hitBox = Rect(
+                owner->getRelativeOffset(label.renameBounds().pos, parent),
+                label.renameBounds().size * owner->getRelativeZoom(parent));
+          return label.targets;
+        }
       for (auto& p : owner->parameters)
         if (p.knob && p.knob->visible && screenBox(p.knob).contains(pos))
-          return mapped({p.id, 0, p.paramId});
+          return mapped({p.id, 0, p.paramId}, p.knob);
       for (auto& p : owner->ports)
         if (p.face && p.face->visible && screenBox(p.face).contains(pos))
-          return mapped({p.id, p.input ? 1 : 2, p.portId});
+          return mapped({p.id, p.input ? 1 : 2, p.portId}, p.face);
       return {};
     }
     if (!owner->editSession) return {};
@@ -314,16 +379,16 @@ struct BeekNameEditor : ui::MenuOverlay {
         return screenBox(w).contains(pos);
       };
       for (auto* param : source->getParams())
-        if (hit(param)) return mapped({member.id, 0, param->paramId});
+        if (hit(param)) return mapped({member.id, 0, param->paramId}, param);
       for (auto* port : source->getPorts()) {
         if (!hit(port)) continue;
         bool input = port->type == engine::Port::INPUT;
         for (const auto& p : owner->ports)
           if (p.input == input && p.targets(member.id, port->portId))
-            return mapped({p.id, input ? 1 : 2, p.portId});
+            return mapped({p.id, input ? 1 : 2, p.portId}, port);
         return {};
       }
-      return mapped({member.id, moduleHeadingLabel, 0});
+      return mapped({member.id, moduleHeadingLabel, 0}, source);
     }
     return {};
   }

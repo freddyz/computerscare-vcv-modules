@@ -41,14 +41,25 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
       require(width<=90 ? h.logo.getRight()<=width : std::abs(h.logo.getRight()-(width-(width<210?9:8)))<.01f,"Header logo stays within its right-hand space");
       if(h.buttons[2].pos.y<h.logo.getBottom())require(h.buttons[2].getRight()<h.logo.pos.x,"Inline menu stays inside the logo");
       require(!h.buttons[2].intersects(h.logo),"Menu must not overlap the right-aligned logo");
-      require(width<210 ? h.actions.getRight()<h.buttons[2].pos.x : h.actions.getBottom()<h.buttons[2].pos.y,"CV and menu follow the header layout");
+      require(h.actions.getBottom()<h.buttons[2].pos.y && h.actions.getCenter().x==h.buttons[2].getCenter().x,
+              "Sequence headers stack CV above the menu");
+      require(h.showSelector && h.selector.size.x>=20 &&
+              !h.selector.intersects(h.logo) && !h.selector.intersects(h.actions) &&
+              !h.selector.intersects(h.artwork),"Counter always has its own space");
+      if(h.visible[0]) require(h.selector.pos.x==h.buttons[0].pos.x &&
+                              h.selector.getBottom()<h.buttons[0].pos.y,
+                              "Edit sits underneath the counter");
+      if(h.visible[1]) require(h.buttons[1].getRight()==h.selector.getRight() &&
+                              h.buttons[1].pos.y==h.buttons[0].pos.y,
+                              "Save shares the lower row with Edit");
+      if(width<=90) require(!h.visible[1],"Counter takes priority over Save");
       require(h.visible[2] && h.actions.size.x==16,"CV and menu always remain");
       require(h.height==beekapoo::Beekapoo::headerLayout(width,count,12,!hidden).height,"Hide controls leaves the header unchanged");
       require(!h.actions.intersects(h.logo)&&!h.actions.intersects(h.artwork),"CV clears artwork");
       sawSave |= h.visible[1];
       for(int i=0;i<3;++i)if(h.visible[i]) {
         require(h.buttons[i].pos.y>=h.logo.pos.y && h.buttons[i].getBottom()<=h.logo.getBottom(),"Buttons remain beside the logo");
-        require(h.buttons[i].pos.x>=5&&h.buttons[i].getRight()<=width-5,"Header buttons stay within bounds");
+        require(h.buttons[i].pos.x>=1&&h.buttons[i].getRight()<=width-4,"Header buttons stay within bounds");
         for(int j=0;j<i;++j)if(h.visible[j])require(!h.buttons[i].intersects(h.buttons[j]),"Header buttons do not overlap");
       }
     }
@@ -278,6 +289,28 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
         }
       }
       owner->arrangeByModule=owner->groupPortsByModule=false;
+      auto steps=owner->sequence.steps;
+      owner->sequence.steps.resize(5);
+      state->playingStep.store(1);
+      state->setPatchName("fold37 scree",true);
+      for(int width : {45,60,75,90,105,120,195,210,270,420}) {
+        owner->requestedWidth=width;
+        owner->layoutControls();
+        auto* parent=owner->parent;
+        auto position=owner->box.pos;
+        parent->removeChild(owner);
+        owner->box.pos=Vec();
+        widget::Widget crop;
+        crop.box.size=Vec(owner->box.size.x,owner->titleFrame->box.size.y);
+        crop.addChild(owner);
+        capture(&crop,output+"/sequence-header-"+std::to_string(width)+".png",scale,false);
+        crop.removeChild(owner);
+        owner->box.pos=position;
+        parent->addChild(owner);
+      }
+      owner->sequence.steps=steps;
+      state->playingStep.store(0);
+      state->setPatchName("Felt orchard",true);
       state->hideControls.store(false);state->panelTheme.store(1);
       owner->requestedWidth=c.width;owner->layoutControls();owner->step();
     }

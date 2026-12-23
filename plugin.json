@@ -162,7 +162,7 @@
     {
       "slug": "computerscare-blunch",
       "name": "Blunch",
-      "description": "Text-based polyphonic trigger sequencer with programmable patterns",
+      "description": "Text-based polyphonic trigger sequencer.  Live coding for clock generation",
       "tags": ["Sequencer", "Clock generator", "Clock modulator", "Polyphonic"],
       "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/blunch.md"
     },
@@ -176,14 +176,14 @@
     {
       "slug": "computerscare-phlooper",
       "name": "Phlooper",
-      "description": "Sixteen independent stereo loops with gradual time and speed phasing",
+      "description": "Phasing looper.  Plays the same sample at slightly different speeds or lengths, to create phasing effects",
       "tags": ["Looper", "Sampler", "Polyphonic"],
       "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/phlooper.md"
     },
     {
       "slug": "computerscare-beekapoo",
       "name": "Beekapoo",
-      "description": "Turn a section of a patch into a module",
+      "description": "Turn a Patch into a Module",
       "tags": ["Utility", "Sequencer", "Random"],
       "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/beekapoo.md"
     }

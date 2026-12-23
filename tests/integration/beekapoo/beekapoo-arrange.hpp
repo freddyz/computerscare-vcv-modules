@@ -83,11 +83,15 @@ void testBeekArrange(const std::string& output, float scale, Add add,
     for (const auto& label : owner->controlLabels) {
       if (label.targets.empty() || label.targets.front().kind != kind) continue;
       auto targets = label.targets;
-      auto pos = label.bounds().getCenter();
+      auto pos = label.renameBounds().getCenter();
       click(pos, GLFW_PRESS);
       click(pos, GLFW_RELEASE);
       auto* editor = dynamic_cast<beekapoo::BeekNameEditor*>(owner->nameEditor.get());
       require(editor && owner->arrangeFrom < 0, "Click caption without lifting a block");
+      const char* titles[] = {"Rename Param","Rename Input","Rename Output","Rename Module"};
+      require(editor->heading == titles[kind] &&
+              (kind == 3 || editor->source.find(" - ") != std::string::npos),
+              "Rename dialog separates the action and source");
       if (kind == 0 && save) {
         editor->field->setText("Custom");
         widget::EventContext dc;
@@ -111,13 +115,13 @@ void testBeekArrange(const std::string& output, float scale, Add add,
         tab(GLFW_MOD_SHIFT);
         require(editor->field->getSelectedText() == "Custom", "Shift Tab returns and selects");
         widget::Widget stage;
-        stage.box.size = Vec(610,580);
+        stage.box.size = Vec(610,630);
         auto* parent = owner->parent;
         auto* scene = editor->parent;
         auto origin = owner->box.pos;
         parent->removeChild(owner);
         scene->removeChild(editor);
-        owner->box.pos = Vec(140,180);
+        owner->box.pos = Vec(140,230);
         stage.addChild(owner);
         stage.addChild(editor);
         editor->step();
@@ -137,7 +141,7 @@ void testBeekArrange(const std::string& output, float scale, Add add,
         Vec heading;
         for (const auto& l : owner->controlLabels)
           if (l.targets.front().kind == beekapoo::moduleHeadingLabel)
-            heading = l.bounds().getCenter();
+            heading = l.renameBounds().getCenter();
         editor->field->setText("Level");
         switchTo(heading);
         require(owner->controlLabel(targets.front(),"")=="Level" &&
@@ -145,6 +149,13 @@ void testBeekArrange(const std::string& output, float scale, Add add,
                 "Switch commits before a caption reflow");
         switchTo(box(K(targets.front().module,K::Param,targets.front().index)).getCenter());
         require(editor->field->text=="Level","Switch from heading to knob");
+        widget::EventContext hoverContext;
+        widget::Widget::HoverEvent hover;
+        hover.context=&hoverContext;
+        hover.pos=owner->box.pos+heading;
+        editor->onHover(hover);
+        require(editor->hoverBox.contains(hover.pos) && editor->field->text=="Level",
+                "Preview a second label without changing the active edit");
         capture(&stage,output+"/rename-tab.png",scale,false);
         stage.removeChild(editor);
         stage.removeChild(owner);
@@ -268,12 +279,71 @@ void testBeekArrange(const std::string& output, float scale, Add add,
   owner->cancelPanelDrag();
   for (const auto& label : owner->controlLabels) {
     if (!label.targets.empty() && label.targets.front().kind == 0) {
-      owner->aimArrangement(label.bounds().getCenter());
+      owner->aimArrangement(label.renameBounds().getCenter());
       break;
     }
   }
   require(owner->hoveredCaption >= 0, "Hover identifies rename target");
   capture(owner, output + "/arrange-rename.png", scale, false);
+  bool checkedHeading = false, checkedGap = false;
+  for (const auto& label : owner->controlLabels) {
+    if (label.targets.empty()) continue;
+    auto r = label.renameBounds();
+    if (label.targets.front().kind == beekapoo::moduleHeadingLabel &&
+        r.size.x + 12 < label.bounds().size.x) {
+      owner->aimArrangement(Vec(r.pos.x - 4, r.getCenter().y));
+      require(owner->hoveredCaption == -1 && owner->arrangeOver >= 0 &&
+              owner->arrangeSlots[owner->arrangeOver].key.kind == K::Block,
+              "Beside the title, the module remains draggable");
+      owner->aimArrangement(r.getCenter());
+      require(owner->hoveredCaption >= 0, "Heading text remains clickable");
+      if (!checkedHeading)
+        capture(owner, output + "/arrange-heading.png", scale, false);
+      checkedHeading = true;
+    }
+    if (label.paramSlot < 0) continue;
+    auto knob = owner->arrangeSlots[label.paramSlot].box;
+    if (knob.getBottom() >= r.pos.y) continue;
+    Vec point(knob.getCenter().x, (knob.getBottom() + r.pos.y) * .5f);
+    owner->aimArrangement(point);
+    require(owner->hoveredCaption >= 0 && owner->arrangeOver == label.paramSlot,
+            "Between the knob and caption the module never takes hover");
+    click(point, GLFW_PRESS);
+    require(owner->arrangeFrom == label.paramSlot, "Drag below knob targets that parameter");
+    owner->cancelPanelDrag();
+    checkedGap = true;
+  }
+  require(checkedHeading && checkedGap, "Exercise both caption hit regions");
+  for (const auto& slot : owner->arrangeSlots) {
+    if (slot.key.kind != K::Block) continue;
+    Vec blank(slot.box.pos.x + 3, slot.box.getBottom() - 8);
+    widget::EventState events;
+    events.rootWidget = owner;
+    Vec header = slot.box.pos + Vec(3, 9);
+    events.handleHover(header, Vec());
+    require(owner->arrangeCursor.shape == beekapoo::Beekapoo::ArrangeCursor::moveShape, "Header shows a move cursor");
+    events.handleHover(blank, Vec());
+    require(owner->arrangeCursor.shape && owner->hoveredCaption < 0 &&
+            owner->arrangeOver >= 0 && owner->arrangeSlots[owner->arrangeOver].key == slot.key &&
+            owner->highlightsSource({slot.key.module, beekapoo::moduleHeadingLabel, 0}),
+            "Below the parameters, hover highlights the block and source module");
+    capture(owner, output + "/arrange-body-hover.png", scale, false);
+    click(blank, GLFW_PRESS);
+    require(owner->arrangeFrom >= 0 && owner->arrangeSlots[owner->arrangeFrom].key == slot.key,
+            "Blank panel space starts a module drag");
+    owner->cancelPanelDrag();
+    for (const auto& label : owner->controlLabels) {
+      if (label.paramSlot < 0) continue;
+      events.handleHover(label.renameBounds().getCenter(), Vec());
+      require(owner->hoveredCaption >= 0 && !owner->arrangeCursor.shape,
+              "Rename labels use the normal pointer");
+      require(label.renameBounds().size.y <= label.lines.size()*label.lineHeight+1.01f,
+              "Highlight ends at the last rendered line");
+      break;
+    }
+    events.setHoveredWidget(nullptr);
+    break;
+  }
   start(first);
   owner->aimArrangement(box(last).getCenter() + Vec(27, -6));
   capture(owner, output + "/arrange-knob.png", scale, false);
@@ -323,8 +393,18 @@ void testBeekArrange(const std::string& output, float scale, Add add,
     if (slot.key.sameList(first)) ids.push_back(slot.key.index);
   require(ids == std::vector<int>({3, 0, 1, 5, 2}),
           "Re-exposed controls retain order and new controls append");
-  start(K(y, K::Block));
-  click(box(K(x, K::Block)).getCenter(), GLFW_RELEASE);
+  {
+    widget::EventState events;
+    events.rootWidget = owner;
+    Vec from = box(K(y,K::Block)).pos + Vec(5,7);
+    Vec to = box(K(x,K::Block)).getCenter();
+    events.handleHover(from, Vec());
+    events.handleButton(from, GLFW_MOUSE_BUTTON_LEFT, GLFW_PRESS, 0);
+    require(events.getDraggedWidget() == owner->arrangeDrag, "Rack captures the header drag");
+    events.handleHover(to, (to-from)*owner->getAbsoluteZoom());
+    events.handleButton(to, GLFW_MOUSE_BUTTON_LEFT, GLFW_RELEASE, 0);
+    events.setHoveredWidget(nullptr);
+  }
   require(owner->groupedSections[0].front().memberId == y, "Reorder blocks");
   move(K(x, K::Input, 1), K(x, K::Input, 0));
   move(K(y, K::Output, 1), K(y, K::Output, 0));
@@ -334,11 +414,15 @@ void testBeekArrange(const std::string& output, float scale, Add add,
   owner->layoutControls();
   require(owner->groupedSections[0].front().memberId == y,
           "Resize preserves order");
-  key(GLFW_KEY_ESCAPE);
-  owner->editSubpatch();
+  key(GLFW_KEY_E);
   owner->step();
-  key(GLFW_KEY_A);
-  require(owner->arranging, "Edit mode supports arranging");
+  require(owner->arranging && owner->editSession && owner->arrangeEdit.isPressed(),
+          "E opens Edit without leaving Arrange");
+  click(owner->arrangeEditBox().getCenter(), GLFW_PRESS);
+  require(!owner->editSession && owner->arranging, "Eye leaves Edit while arranging");
+  click(owner->arrangeEditBox().getCenter(), GLFW_PRESS);
+  owner->step();
+  require(owner->arranging && owner->editSession, "Eye opens Edit while arranging");
   auto* session =
       static_cast<beekapoo::RackEditSession*>(owner->editSession.get());
   renameCaption(0,false);

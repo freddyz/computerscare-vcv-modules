@@ -14,6 +14,10 @@ Choose **Eject Subpatch** in the three-dot or right-click menu to return all Sub
 
 More modules can be added to a Beekapoo's Subpatch, just select another set of modules and click the chomping Beekapoo logo to add the selection to that Subpatch.
 
+In **Expose** or **Lock** while editing, click **Done** to return to Edit. Click **Done** on the Edit toolbar to finish editing.
+
+Beekapoo is hidden in the module browser while editing a subpatch.
+
 To return specific modules to the main rack, select them in Edit mode, right-click the selection, and choose **Beekapoo → Remove selected members**.
 
 Under **Plugin settings**, choose the panel arrangement, control visibility, and exposure lock for new Beekapoos. Each Beekapoo can override these settings independently.
@@ -30,7 +34,7 @@ Use **Clear exposed...** in the three-dot menu to clear **Params**, **Inputs**, 
 
 Use **Lock exposure** in the three-dot menu to hide the front-panel section controls that appear on hover. You can still expose controls in Edit mode.
 
-Press **A** or choose **Arrange/Rename** from the three-dot menu in normal or Edit mode. This switches **By control type** to **Parameters by module**. Click a module heading, control caption, or port label to rename it. Click another label or exposed control to save and move there. In Edit mode you can also click the original control in the subpatch. **Tab** and **Shift+Tab** save and cycle through module names, parameter captions, and jack labels. Tab moves left to right, then top to bottom, finishing each module before the next. Shared jack sections come last. **Use calculated name** clears the custom label. Drag a module heading to move its block, or drag a control within its section. Drop on the center to swap, or at the left or right edge to insert before or after. **Esc** cancels a drag. Click **Done** to finish. Each section stays automatic until you move something. **Reset panel order** restores automatic ordering throughout.
+Press **A** or choose **Arrange/Rename** from the three-dot menu in normal or Edit mode. This switches **By control type** to **Parameters by module**. While arranging, press **E** or click the eye to open Edit. Click a module heading, control caption, or port label to rename it. Click another label or exposed control to save and move there. In Edit mode you can also click the original control in the subpatch. **Tab** and **Shift+Tab** save and cycle through module names, parameter captions, and jack labels. Tab moves left to right, then top to bottom, finishing each module before the next. Shared jack sections come last. **Use calculated name** clears the custom label. Drag a module’s heading or empty space in its block to move it. Drag a control to move it within its section. Drop on the center to swap, or at the left or right edge to insert before or after. **Esc** cancels a drag. Click **Done** to finish. Each section stays automatic until you move something. **Reset panel order** restores automatic ordering throughout.
 
 Right-click an exposed param or jack and choose **Rename control** to change its front-panel label. In a layout grouped by module, the param and jack menus also offer **Rename module** on the front panel and in Edit mode.
 
@@ -64,6 +68,7 @@ Locked and MIDI-mapped params are not wiggled or randomized. Lock params or whol
 Save parameter snapshots and recall them manually or with a clock. Steps change parameter values, not modules or cables.
 
 - With one step, Beek is a live patch. Save new Sequence Step starts a sequence with two copies of the current sound.
+- Click the step counter in the header to choose a step.
 - **Save new Sequence Step** adds a snapshot. **Update** replaces the current snapshot. **Recall** restores it.
 - Edits affect the live patch without overwriting a snapshot. Changing steps replaces unsaved edits.
 - **Delete** removes the current step. **Clear all sequence steps** keeps only the current sound.

@@ -429,8 +429,8 @@ void testBeekPanelGroups(const std::string& output,float scale,Add add,Require r
     auto hidden=beekapoo::Beekapoo::headerLayout(width,9,steps,true);
     require(hidden.height==shown.height,"Hidden controls uses no extra header height");
     require(hidden.visible==shown.visible,"Hide controls leaves header buttons unchanged");
-    require(width<210 ? hidden.actions.getRight()<hidden.buttons[2].pos.x : hidden.actions.getBottom()<hidden.buttons[2].pos.y,
-            "Narrow headers use one row; wide headers use a grid");
+    require(width<210 && steps==1 ? hidden.actions.getRight()<hidden.buttons[2].pos.x : hidden.actions.getBottom()<hidden.buttons[2].pos.y,
+            "Sequences and wide headers use a grid");
 
   }
   m->hideControls.store(true);

@@ -15,7 +15,41 @@ struct EditedInputDeleteItem : ui::MenuItem {
 struct RackEditHighlight : widget::TransparentWidget {
   WeakPtr<RackEditSession> session;
   WeakPtr<app::ModuleWidget> sourceModule;
+  WeakPtr<widget::Widget> arrowTarget;
+  unsigned arrowSeed = 0;
+  void drawActive(NVGcontext* vg, Rect r, bool whole, bool arrow);
+  void drawLayer(const DrawArgs& args, int layer) override;
   void draw(const DrawArgs& args) override;
+};
+// Rack caches browser results and uses the same visible entries for clicks
+// and Enter. Re-run its current query without changing user library settings.
+struct EditBrowserFilter : widget::TransparentWidget {
+  plugin::Model* model = nullptr;
+  bool filtering = false;
+  bool used = false;
+  void refresh() {
+    if (auto* field = parent->getFirstDescendantOfType<ui::TextField>())
+      field->onChange(ChangeEvent{});
+  }
+  void begin() {
+    if (!model || model->hidden) return;
+    filtering = used = true;
+    model->hidden = true;
+    refresh();
+  }
+  void release() {
+    if (filtering) model->hidden = false;
+    filtering = false;
+  }
+  void onShow(const ShowEvent&) override { begin(); }
+  void onHide(const HideEvent&) override { release(); }
+  ~EditBrowserFilter() override { release(); }
+  void finish() {
+    release();
+    model = nullptr;
+    if (used && parent && APP->window) refresh();
+    used = false;
+  }
 };
 struct RackEditSession : widget::Widget {
   WeakPtr<Beekapoo> owner;
@@ -51,13 +85,26 @@ struct RackEditSession : widget::Widget {
       *randomLockButton, *optionsButton, *setsButton;
   std::array<ActionButton*, 5> transportButtons;
   std::vector<WeakPtr<RackEditHighlight>> highlights;
+  WeakPtr<EditBrowserFilter> browserFilter;
   explicit RackEditSession(Beekapoo* group)
       : owner(group),
         previousPanelPosition(group->box.pos),
         lastPanelPosition(group->box.pos) {
+    auto* browser = APP->scene->browser;
+    // The hidden browser does not step, so reuse its observer across sessions.
+    EditBrowserFilter* filter = nullptr;
+    for (auto* child : browser->children)
+      if ((filter = dynamic_cast<EditBrowserFilter*>(child))) break;
+    if (!filter) {
+      filter = new EditBrowserFilter;
+      browser->addChild(filter);
+    }
+    filter->model = group->module->model;
+    browserFilter = filter;
+    if (browser->visible) filter->begin();
     showMembers = group->markMembers;
     if (auto* m = group->getModule<Module>())
-      showPanel = m->showEditPanel.load();
+      showPanel = group->arranging || m->showEditPanel.load();
     memberLogo.setSvg(APP->window->loadSvg(
         asset::plugin(pluginInstance, "res/Beekapoo/computerscare-logo.svg")));
     auto* scroll = APP->scene->rackScroll;
@@ -77,8 +124,14 @@ struct RackEditSession : widget::Widget {
       addChild(button);
       return button;
     };
-    done = addButton("Done", 10, 78, [this] { finish(true); });
-    done->help = [] { return "Finish editing [esc]"; };
+    done = addButton("Done", 10, 78, [this] {
+      if (owner) owner->finishPanelMode();
+    });
+    done->help = [this] {
+      return owner && owner->arranging      ? "Finish Arrange/Rename"
+             : exposeMode || randomLockMode ? "Return to Edit"
+                                            : "Finish editing [esc]";
+    };
     exposeButton = addButton("Expose", 100, 94, [this] {
       exposeMode = !exposeMode;
       randomLockMode = false;
@@ -313,6 +366,7 @@ struct RackEditSession : widget::Widget {
   void finish(bool collapse) {
     if (finished) return;
     finished = true;
+    if (browserFilter) browserFilter->finish();
     for (auto& highlight : highlights)
       if (highlight) {
         highlight->hide();
@@ -750,6 +804,83 @@ bool Beekapoo::mappingHoverEnabled(bool allowExpose) {
          (!session->exposeMode || allowExpose) && !session->randomLockMode &&
          !frontLockMode;
 }
+// One raised frame per linked control. Keep the arrow's shape and angle
+// stable until the pointer or the rename editor changes targets.
+void RackEditHighlight::drawActive(NVGcontext* vg, Rect r, bool whole,
+                                   bool arrow) {
+  const auto ink = nvgRGB(12, 11, 7), yellow = nvgRGB(255, 218, 17);
+  float s = std::min(1.f, .14f + std::min(r.size.x, r.size.y) / 50.f);
+  nvgSave(vg);
+  nvgTranslate(vg, r.pos.x, r.pos.y);
+  nvgLineJoin(vg, NVG_BEVEL);
+  auto polygon = [&](std::initializer_list<Vec> points, NVGcolor color) {
+    nvgBeginPath(vg);
+    nvgMoveTo(vg, points.begin()->x, points.begin()->y);
+    for (auto it = points.begin() + 1; it != points.end(); ++it)
+      nvgLineTo(vg, it->x, it->y);
+    nvgClosePath(vg);
+    nvgFillColor(vg, color);
+    nvgFill(vg);
+  };
+  auto stroke = [&](NVGcolor color, float width) {
+    nvgStrokeColor(vg, color);
+    nvgStrokeWidth(vg, width);
+    nvgStroke(vg);
+  };
+  float w = r.size.x, h = r.size.y;
+  Vec a(-3 * s, 0), b(w + s, -3 * s), c(w + 3 * s, h - s), d(-s, h + 2 * s),
+      depth(4 * s, 4 * s);
+  polygon({b, b + depth, c + depth, c}, nvgRGB(156, 111, 10));
+  stroke(ink, 1.5f * s);
+  polygon({c, c + depth, d + depth, d}, nvgRGB(88, 71, 19));
+  stroke(ink, 1.5f * s);
+  polygon({a, b, c, d}, nvgRGBA(255, 224, 0, 38));
+  stroke(ink, 6 * s);
+  stroke(yellow, 3 * s);
+  if (arrow) {
+    unsigned seed = arrowSeed;
+    auto jitter = [&]() {
+      seed = 1664525u * seed + 1013904223u;
+      return float(seed >> 16) / 32768.f - 1.f;
+    };
+    // Point in from a free side, keeping the tip off the pointer and jack
+    // center.
+    bool left = jitter() < 0;
+    bool top = jitter() < 0;
+    if (!whole) {
+      if (r.pos.x < 24 * s) left = false;
+      if (box.size.x - r.getRight() < 24 * s) left = true;
+      if (r.pos.y < 14 * s) top = false;
+      if (box.size.y - r.getBottom() < 14 * s) top = true;
+    }
+    float dx = whole ? -3.f : 5 * s;
+    float dy = whole ? 32.f : 6 * s;
+    nvgTranslate(vg, left ? dx : w - dx, top ? dy : h - dy);
+    float arrowScale = whole ? 1.6f : s;
+    nvgScale(vg, left ? arrowScale : -arrowScale,
+             top ? arrowScale : -arrowScale);
+    nvgRotate(vg, (whole ? .58f : .42f) + jitter() * .24f);
+    float tail = -25 + 3 * jitter();
+    Vec head(-14 + 2 * jitter(), -10 + 2 * jitter()),
+        shoulder(-12, -4 + jitter());
+    Vec back(tail, -5 + 2 * jitter()), heel(tail + 3 * jitter(), 4 + jitter());
+    Vec neck(-13, 3 + jitter()), wing(-12 + 2 * jitter(), 9 + 2 * jitter());
+    Vec shadow(2, 2);
+    polygon({shadow, head + shadow, shoulder + shadow, back + shadow,
+             heel + shadow, neck + shadow, wing + shadow},
+            ink);
+    polygon({Vec(), head, shoulder, back, heel, neck, wing}, yellow);
+    stroke(ink, 1.8f);
+  }
+  nvgRestore(vg);
+}
+void RackEditHighlight::drawLayer(const DrawArgs& args, int layer) {
+  // Paint outside the panel after adjacent module faces have been drawn.
+  if (layer == 1 && sourceModule && arrowTarget.get() == sourceModule.get() &&
+      session && !session->finished)
+    drawActive(args.vg, sourceModule->box.zeroPos().grow(Vec(4, 4)), true,
+               true);
+}
 void RackEditHighlight::draw(const DrawArgs& args) {
   if (!session || session->finished || !session->owner || !sourceModule ||
       !sourceModule->module)
@@ -757,8 +888,17 @@ void RackEditHighlight::draw(const DrawArgs& args) {
   auto* group = session->owner.get();
   auto* module = sourceModule.get();
   if (!group->contains(module->module)) return;
-  auto* editor = dynamic_cast<BeekNameEditor*>(group->nameEditor.get());
-  auto overlay = [&](Rect r, int index, bool hovering, bool randomLocked) {
+  bool panelTarget = group->arranging || group->nameEditor;
+  widget::Widget* active = nullptr;
+  auto highlight = [&](widget::Widget* target, Rect bounds) {
+    bool first = !active;
+    if (first) {
+      active = target;
+      if (arrowTarget.get() != target) arrowSeed = random::u32();
+    }
+    drawActive(args.vg, bounds, false, first);
+  };
+  auto overlay = [&](Rect r, int index, bool randomLocked) {
     unsigned seed =
         unsigned(module->module->id) ^ unsigned(index + 1) * 2654435761u;
     // Stable per-control corner variation, without jitter while hovering.
@@ -778,9 +918,8 @@ void RackEditHighlight::draw(const DrawArgs& args) {
     nvgMoveTo(args.vg, corners[0].x, corners[0].y);
     for (int i = 1; i < 4; ++i) nvgLineTo(args.vg, corners[i].x, corners[i].y);
     nvgClosePath(args.vg);
-    NVGcolor color = hovering       ? nvgRGBA(247, 214, 65, 65)
-                     : randomLocked ? nvgRGBA(165, 177, 170, 90)
-                                    : nvgRGBA(247, 214, 65, 60);
+    NVGcolor color =
+        randomLocked ? nvgRGBA(165, 177, 170, 90) : nvgRGBA(247, 214, 65, 60);
     nvgFillColor(args.vg, color);
     nvgFill(args.vg);
     color.a = .95f;
@@ -788,9 +927,11 @@ void RackEditHighlight::draw(const DrawArgs& args) {
     nvgStrokeWidth(args.vg, 1.6f);
     nvgStroke(args.vg);
   };
-  // Keep the irregular stroke inside the source panel's edges.
-  if (editor && editor->targets({module->module->id, moduleHeadingLabel, 0}))
-    overlay(Rect(Vec(), module->box.size).grow(Vec(-6, -6)), -1, true, false);
+  if (panelTarget &&
+      group->highlightsSource({module->module->id, moduleHeadingLabel, 0})) {
+    active = module;
+    if (arrowTarget.get() != module) arrowSeed = random::u32();
+  }
   auto paint = [&](widget::Widget* control, int index, bool selected,
                    bool locked) {
     if (!control->visible) return;
@@ -814,9 +955,9 @@ void RackEditHighlight::draw(const DrawArgs& args) {
     if (auto* port = dynamic_cast<app::PortWidget*>(control))
       key = {module->module->id, port->type == engine::Port::INPUT ? 1 : 2,
              port->portId};
-    bool linked = editor ? editor->highlights(key)
-                         : selected && group->mappingHoverEnabled() &&
-                               group->mappingHovered(key, true);
+    bool linked = panelTarget ? group->highlightsSource(key)
+                              : selected && group->mappingHoverEnabled() &&
+                                    group->mappingHovered(key, true);
     hovering &= session->exposeMode || session->randomLockMode;
     hovering |= linked;
     if (!hovering && !mapped && !randomLocked) return;
@@ -830,7 +971,10 @@ void RackEditHighlight::draw(const DrawArgs& args) {
                                    radius, false, group->canToggleMapping(key));
       return;
     }
-    overlay(r, index, hovering, randomLocked);
+    if (hovering)
+      highlight(control, r);
+    else
+      overlay(r, index, randomLocked);
     if (randomLocked)
       drawRandomLock(args.vg, Vec(r.getRight() - 1, r.pos.y + 1), 10);
     if (session->exposeMode && hovering) {
@@ -847,6 +991,7 @@ void RackEditHighlight::draw(const DrawArgs& args) {
   for (auto* p : module->getPorts())
     paint(p, 1000 + p->portId + int(p->type) * 100, group->exposed(p),
           group->boundaryPort(p));
+  if (active != arrowTarget.get()) arrowTarget = active;
 }
 void Beekapoo::forgetEditedMembers(const std::set<int64_t>& removed) {
   auto* session = dynamic_cast<RackEditSession*>(editSession.get());
@@ -872,6 +1017,29 @@ void Beekapoo::forgetEditedMembers(const std::set<int64_t>& removed) {
       ++it;
   }
 }
+Beekapoo::PanelMode Beekapoo::panelMode() const {
+  if (arranging) return PanelMode::Arrange;
+  if (auto* session = static_cast<RackEditSession*>(editSession.get())) {
+    if (session->exposeMode) return PanelMode::Expose;
+    if (session->randomLockMode) return PanelMode::SubpatchLock;
+    return PanelMode::Normal;
+  }
+  return frontLockMode ? PanelMode::FrontLock : PanelMode::Normal;
+}
+
+void Beekapoo::finishPanelMode() {
+  if (arranging) return toggleArrange();
+  if (auto* session = static_cast<RackEditSession*>(editSession.get())) {
+    if (session->exposeMode || session->randomLockMode) {
+      session->exposeMode = session->randomLockMode = false;
+      frontLockHover = {-1, -1};
+      saveGroup();
+    } else
+      session->finish(true);
+  } else
+    setFrontLockMode(false);
+}
+
 bool Beekapoo::panelLockActive() const {
   if (auto* session = static_cast<RackEditSession*>(editSession.get()))
     return session->showPanel && session->randomLockMode;

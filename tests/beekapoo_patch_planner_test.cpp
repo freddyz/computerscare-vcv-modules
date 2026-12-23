@@ -459,6 +459,10 @@ int main() {
       }
     }
     labels.erase(labels.begin()+5,labels.end());
+    for (const auto& c : beekapoo::compactParams(labels, 165, 108, true)) {
+      float gap = c.captionY - (c.y + c.diameter * .5f);
+      assert(c.fixedCaption && gap >= 0 && gap <= 3.01f);
+    }
     auto dense=beekapoo::compactParams(labels,95,142,false);
     assert(dense.size()==5);
     for(const auto& c:dense) {

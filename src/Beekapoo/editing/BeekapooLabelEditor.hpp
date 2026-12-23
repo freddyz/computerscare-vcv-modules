@@ -107,3 +107,35 @@ int Beekapoo::editingCaption() const {
       if (!(k < key) && !(key < k)) return i;
   return -1;
 }
+
+// Arrange intercepts pointer events before the native front controls see them.
+// Use the same hit and caption identities as the front-panel highlight.
+bool Beekapoo::highlightsSource(LabelKey key) const {
+  auto* editor = dynamic_cast<BeekNameEditor*>(nameEditor.get());
+  auto matches = [&](LabelKey target) {
+    if (editor) return editor->targets(target);
+    if (!arranging) return false;
+    if (hoveredCaption >= 0 && hoveredCaption < int(controlLabels.size())) {
+      for (const auto& k : controlLabels[hoveredCaption].targets)
+        if (!(k < target) && !(target < k)) return true;
+      return false;
+    }
+    if (arrangeOver < 0 || arrangeOver >= int(arrangeSlots.size()))
+      return false;
+    const auto& slot = arrangeSlots[arrangeOver].key;
+    int kind = slot.kind == PanelKey::CommonInput    ? 1
+               : slot.kind == PanelKey::CommonOutput ? 2
+                                                     : slot.kind;
+    return target.module == slot.module && target.kind == kind &&
+           target.index == slot.index;
+  };
+  if (matches(key)) return true;
+  // Include the other original inputs driven by a shared front jack.
+  if (key.kind == 1)
+    for (const auto& port : ports)
+      if (port.input && port.shared.key >= 0 &&
+          port.targets(key.module, key.index) &&
+          matches({port.id, 1, port.portId}))
+        return true;
+  return false;
+}
