@@ -36,9 +36,9 @@ void testBeekNameEditor(const std::string& output,float scale,Add add,Require re
     auto* editor=dynamic_cast<beekapoo::BeekNameEditor*>(owner->nameEditor.get());
     require(editor,"Explicit Rename action opens the name field");
     require(editor->heading=="Beekapoo Module Name:","Module rename must identify the module name");
-    require(editor->fingerprintButton->visible,"Module rename must offer the fingerprint name");
-    require(editor->fingerprintButton->box.pos.y==editor->saveButton->box.pos.y&&editor->cancelButton->box.pos.y==editor->saveButton->box.pos.y,"All rename buttons must share a row");
-    require(editor->fingerprintButton->box.pos.x==16&&editor->fingerprintButton->box.getBottomRight().x<editor->cancelButton->box.pos.x,"Fingerprint button must align left without overlapping Cancel");
+    require(editor->resetButton->visible,"Module rename must offer the fingerprint name");
+    require(editor->resetButton->box.pos.y==editor->saveButton->box.pos.y&&editor->cancelButton->box.pos.y==editor->saveButton->box.pos.y,"All rename buttons must share a row");
+    require(editor->resetButton->box.pos.x==16&&editor->resetButton->box.getBottomRight().x<editor->cancelButton->box.pos.x,"Fingerprint button must align left without overlapping Cancel");
     require(APP->event->getSelectedWidget()==editor->field,"Name editor must focus immediately");
     require(editor->field->getSelectedText()==m->displayPatchName(owner->appearance.modules),"Existing displayed title must be selected for immediate replacement");
     return editor;
@@ -51,8 +51,8 @@ void testBeekNameEditor(const std::string& output,float scale,Add add,Require re
   };
   owner->editControlLabel({a->module->id,0,a->getParams()[0]->paramId},false);
   auto* controlEditor=dynamic_cast<beekapoo::BeekNameEditor*>(owner->nameEditor.get());
-  require(controlEditor&&!controlEditor->fingerprintButton->visible,"Control rename must not offer module fingerprint naming");
-  require(controlEditor->heading==owner->memberName(a->module->id)+": "+owner->sourceLabel({a->module->id,0,a->getParams()[0]->paramId}),"Parameter rename must show its source label");
+  require(controlEditor&&controlEditor->resetButton->text=="Use calculated name","Control rename must not offer module fingerprint naming");
+  require(controlEditor->heading=="Rename  "+owner->renameSource(a->module->id)+" — "+owner->sourceLabel({a->module->id,0,a->getParams()[0]->paramId}),"Parameter rename must show its source label");
   {
     auto* panel=controlEditor->panel;auto* parent=panel->parent;auto pos=panel->box.pos;
     parent->removeChild(panel);panel->box.pos=Vec();
@@ -102,7 +102,7 @@ void testBeekNameEditor(const std::string& output,float scale,Add add,Require re
   require(m->getPatchName()=="keep THIS name"&&m->hasCustomPatchName(),"Loading contents must preserve the destination's custom title");
   owner->rename(exact);owner->step();
   editor=open();
-  editor->fingerprintButton->action();
+  editor->resetButton->action();
   require(editor->closed&&!m->hasCustomPatchName(),"Fingerprint button must restore generated naming and close the dialog");
   require(m->getPatchName()==beekapoo::generated::topologyName(owner->appearance),"Fingerprint name must match current wiring");
   APP->scene->removeChild(editor);delete editor;

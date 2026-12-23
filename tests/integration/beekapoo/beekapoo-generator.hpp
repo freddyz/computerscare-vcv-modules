@@ -1,5 +1,6 @@
 #pragma once
 #include <dlfcn.h>
+#include "beekapoo-snapshot.hpp"
 // Compact comparison of the real child widgets/cables and their front panel.
 // Borrow engine cables only for drawing; no routing or live Rack is changed.
 inline void renderGeneratedBeekRow(beekapoo::Beekapoo* owner,const std::string& path,float scale,bool packed = false, float cableTension = .7f, float cableOpacity = .85f, bool showPanel = true, const std::vector<app::ModuleWidget*>& external = {}) {
@@ -177,6 +178,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
     std::puts("Repeated import of the reported Beek preset passed");
     return;
   }
+  if(std::getenv("BEEKAPOO_SNAPSHOT")){testBeekSnapshot(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_GROUPED_OUTPUTS")){renderBeekGroupedOutputs(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_FEEDBACK")){testBeekFeedback(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_HEADER_TITLE")){testBeekHeaderTitle(output,scale,add,require);return;}
@@ -209,6 +211,7 @@ void testBeekGenerator(const std::string& output,float scale,Add add,Require req
   if(std::getenv("BEEKAPOO_TITLE_CASES")){renderBeekTitleCases(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_PARAM_BLOCKS")){renderBeekParamBlocks(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_CONTROL_SPECTRUM")){renderBeekControlSpectrum(output,scale,add,require);return;}
+  testBeekSnapshot(output,scale,add,require);
   testBeekFeedback(output,scale,add,require);
   testBeekAllAudioInterfaces(output,scale,add,require,plugin::getModel("computerscare","demo-gain"));
   testBeekSharedInputs(output,scale,add,require);

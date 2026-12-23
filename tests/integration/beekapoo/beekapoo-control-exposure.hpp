@@ -169,6 +169,39 @@ void testBeekControlExposure(const std::string& output, float scale, Add add,
               !owner->mappingHovered({id, 0, 2}, false),
           "Front hover highlights only the original counterpart");
   renderHover("/hover-front.png");
+  APP->event->setHoveredWidget(nullptr);
+  bool wasGrouped = owner->arrangeByModule;
+  owner->arrangeByModule = true;
+  owner->toggleArrange();
+  for (int kind : {0, 1, 2, moduleHeadingLabel}) {
+    int index = kind == 0 ? 2 : 0;
+    owner->editControlLabel({id,kind,index},false);
+    auto* editor = dynamic_cast<BeekNameEditor*>(owner->nameEditor.get());
+    require(editor && editor->targets({id,kind,index}) &&
+                !editor->targets({other->module->id,kind,index}),
+            "Rename targets only the matching source instance");
+    const char* files[] = {"/rename-source-param.png", "/rename-source-input.png",
+                           "/rename-source-output.png", "/rename-source-module.png"};
+    require(editor->highlights({id,kind,index}), "Highlight active rename source");
+    renderHover(files[kind]);
+    if(kind==moduleHeadingLabel) {
+      editor->panel->box.pos = Vec(-2000,-2000);
+      widget::EventContext ctx;
+      widget::Widget::ButtonEvent press;
+      press.context=&ctx;
+      press.action=GLFW_PRESS;
+      press.button=GLFW_MOUSE_BUTTON_LEFT;
+      press.pos=original->getRelativeOffset(original->box.size*.5f,APP->scene);
+      editor->onButton(press);
+      require(!editor->closed && editor->targets({id,0,2}) &&
+              press.getTarget()==editor->field, "Switch to original parameter in Edit mode");
+    }
+    editor->close(false);
+    require(!owner->nameEditor, "Closing clears the source highlight");
+  }
+  owner->toggleArrange();
+  owner->arrangeByModule = wasGrouped;
+  owner->layoutControls();
   session->exposeMode = true;
   APP->event->setHoveredWidget(original);
   require(owner->mappingHoverEnabled(true) && !owner->mappingHoverEnabled(),

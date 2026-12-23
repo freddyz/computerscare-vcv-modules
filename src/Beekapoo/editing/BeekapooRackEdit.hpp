@@ -130,10 +130,10 @@ struct RackEditSession : widget::Widget {
           }));
       menu->addChild(new ui::MenuSeparator);
       menu->addChild(createMenuLabel("Controls"));
-      menu->addChild(createMenuItem(group->arranging ? "Finish arranging"
+      menu->addChild(createMenuItem(group->arranging ? "Finish Arrange/Rename"
                                     : group->arrangeByModule
-                                        ? "Arrange panel"
-                                        : "Arrange panel by module",
+                                        ? "Arrange/Rename"
+                                        : "Arrange/Rename by module",
                                     "[A]", [session] {
                                       if (!session || !session->owner) return;
                                       if (!session->showPanel)
@@ -653,7 +653,7 @@ struct RackEditSession : widget::Widget {
            {"E / X", "Expose controls"},
            {"L", "Lock controls"},
            {"P", "Show panel"},
-           {"A", "Arrange panel"},
+           {"A", "Arrange/Rename"},
            {"N", "Add new modules inside"},
            {"F", "Move far"},
            {"Shift+F", "Move near"}},
@@ -757,6 +757,40 @@ void RackEditHighlight::draw(const DrawArgs& args) {
   auto* group = session->owner.get();
   auto* module = sourceModule.get();
   if (!group->contains(module->module)) return;
+  auto* editor = dynamic_cast<BeekNameEditor*>(group->nameEditor.get());
+  auto overlay = [&](Rect r, int index, bool hovering, bool randomLocked) {
+    unsigned seed =
+        unsigned(module->module->id) ^ unsigned(index + 1) * 2654435761u;
+    // Stable per-control corner variation, without jitter while hovering.
+    auto irregular = [&]() {
+      seed ^= seed << 13;
+      seed ^= seed >> 17;
+      seed ^= seed << 5;
+      return float(seed % 1024) / 1023.f * 2.8f - 1.4f;
+    };
+    Vec corners[] = {
+        r.pos + Vec(-4 + irregular(), -4 + irregular()),
+        Vec(r.getRight() + 4 + irregular(), r.pos.y - 4 + irregular()),
+        Vec(r.getRight() + 4 + irregular(), r.getBottom() + 4 + irregular()),
+        Vec(r.pos.x - 4 + irregular(), r.getBottom() + 4 + irregular())};
+    // Keep the original control visible beneath a full-size mapping overlay.
+    nvgBeginPath(args.vg);
+    nvgMoveTo(args.vg, corners[0].x, corners[0].y);
+    for (int i = 1; i < 4; ++i) nvgLineTo(args.vg, corners[i].x, corners[i].y);
+    nvgClosePath(args.vg);
+    NVGcolor color = hovering       ? nvgRGBA(247, 214, 65, 65)
+                     : randomLocked ? nvgRGBA(165, 177, 170, 90)
+                                    : nvgRGBA(247, 214, 65, 60);
+    nvgFillColor(args.vg, color);
+    nvgFill(args.vg);
+    color.a = .95f;
+    nvgStrokeColor(args.vg, color);
+    nvgStrokeWidth(args.vg, 1.6f);
+    nvgStroke(args.vg);
+  };
+  // Keep the irregular stroke inside the source panel's edges.
+  if (editor && editor->targets({module->module->id, moduleHeadingLabel, 0}))
+    overlay(Rect(Vec(), module->box.size).grow(Vec(-6, -6)), -1, true, false);
   auto paint = [&](widget::Widget* control, int index, bool selected,
                    bool locked) {
     if (!control->visible) return;
@@ -772,20 +806,6 @@ void RackEditHighlight::draw(const DrawArgs& args) {
       }
     Rect r(control->getRelativeOffset(Vec(), module), control->box.size);
     if (!r.pos.isFinite() || !r.size.isFinite()) return;
-    unsigned seed =
-        unsigned(module->module->id) ^ unsigned(index + 1) * 2654435761u;
-    // Stable per-control corner variation, without jitter while hovering.
-    auto irregular = [&]() {
-      seed ^= seed << 13;
-      seed ^= seed >> 17;
-      seed ^= seed << 5;
-      return float(seed % 1024) / 1023.f * 2.8f - 1.4f;
-    };
-    Vec corners[] = {
-        r.pos + Vec(-4 + irregular(), -4 + irregular()),
-        Vec(r.getRight() + 4 + irregular(), r.pos.y - 4 + irregular()),
-        Vec(r.getRight() + 4 + irregular(), r.getBottom() + 4 + irregular()),
-        Vec(r.pos.x - 4 + irregular(), r.getBottom() + 4 + irregular())};
     bool randomLocked = index >= 0 &&
                         dynamic_cast<app::ParamWidget*>(control) &&
                         group->randomLocks.count({module->module->id, index});
@@ -794,8 +814,9 @@ void RackEditHighlight::draw(const DrawArgs& args) {
     if (auto* port = dynamic_cast<app::PortWidget*>(control))
       key = {module->module->id, port->type == engine::Port::INPUT ? 1 : 2,
              port->portId};
-    bool linked = selected && group->mappingHoverEnabled() &&
-                  group->mappingHovered(key, true);
+    bool linked = editor ? editor->highlights(key)
+                         : selected && group->mappingHoverEnabled() &&
+                               group->mappingHovered(key, true);
     hovering &= session->exposeMode || session->randomLockMode;
     hovering |= linked;
     if (!hovering && !mapped && !randomLocked) return;
@@ -809,20 +830,7 @@ void RackEditHighlight::draw(const DrawArgs& args) {
                                    radius, false, group->canToggleMapping(key));
       return;
     }
-    // Keep the original control visible beneath a full-size mapping overlay.
-    nvgBeginPath(args.vg);
-    nvgMoveTo(args.vg, corners[0].x, corners[0].y);
-    for (int i = 1; i < 4; ++i) nvgLineTo(args.vg, corners[i].x, corners[i].y);
-    nvgClosePath(args.vg);
-    NVGcolor color = hovering       ? nvgRGBA(247, 214, 65, 65)
-                     : randomLocked ? nvgRGBA(165, 177, 170, 90)
-                                    : nvgRGBA(247, 214, 65, 60);
-    nvgFillColor(args.vg, color);
-    nvgFill(args.vg);
-    color.a = .95f;
-    nvgStrokeColor(args.vg, color);
-    nvgStrokeWidth(args.vg, 1.6f);
-    nvgStroke(args.vg);
+    overlay(r, index, hovering, randomLocked);
     if (randomLocked)
       drawRandomLock(args.vg, Vec(r.getRight() - 1, r.pos.y + 1), 10);
     if (session->exposeMode && hovering) {

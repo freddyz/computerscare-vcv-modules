@@ -79,6 +79,130 @@ void testBeekArrange(const std::string& output, float scale, Add add,
   key(GLFW_KEY_A);
   require(owner->arranging && owner->customization.order.saved.empty(),
           "Arrange starts automatic");
+  auto renameCaption = [&](int kind, bool save) {
+    for (const auto& label : owner->controlLabels) {
+      if (label.targets.empty() || label.targets.front().kind != kind) continue;
+      auto targets = label.targets;
+      auto pos = label.bounds().getCenter();
+      click(pos, GLFW_PRESS);
+      click(pos, GLFW_RELEASE);
+      auto* editor = dynamic_cast<beekapoo::BeekNameEditor*>(owner->nameEditor.get());
+      require(editor && owner->arrangeFrom < 0, "Click caption without lifting a block");
+      if (kind == 0 && save) {
+        editor->field->setText("Custom");
+        widget::EventContext dc;
+        widget::Widget::DoubleClickEvent dbl;
+        dbl.context = &dc;
+        editor->field->onDoubleClick(dbl);
+        require(editor->field->getSelectedText() == "Custom", "Double click selects the name");
+        auto tab = [&](int mods) {
+          widget::EventContext ctx;
+          widget::Widget::SelectKeyEvent e;
+          e.context = &ctx;
+          e.key = GLFW_KEY_TAB;
+          e.mods = mods;
+          e.action = GLFW_PRESS;
+          editor->field->onSelectKey(e);
+          require(e.isConsumed() && owner->editingCaption() >= 0, "Tab keeps a highlighted caption");
+        };
+        tab(0);
+        require(owner->controlLabel(targets.front(),"") == "Custom" &&
+                editor->field->text != "Custom", "Tab commits and moves");
+        tab(GLFW_MOD_SHIFT);
+        require(editor->field->getSelectedText() == "Custom", "Shift Tab returns and selects");
+        widget::Widget stage;
+        stage.box.size = Vec(610,580);
+        auto* parent = owner->parent;
+        auto* scene = editor->parent;
+        auto origin = owner->box.pos;
+        parent->removeChild(owner);
+        scene->removeChild(editor);
+        owner->box.pos = Vec(140,180);
+        stage.addChild(owner);
+        stage.addChild(editor);
+        editor->step();
+        require(editor->panel->box.getBottom() < owner->box.pos.y, "Editor sits above the panel");
+        auto switchTo = [&](Vec point) {
+          widget::EventContext ctx;
+          widget::Widget::ButtonEvent e;
+          e.context = &ctx;
+          e.button = GLFW_MOUSE_BUTTON_LEFT;
+          e.action = GLFW_PRESS;
+          e.pos = owner->box.pos + point;
+          editor->onButton(e);
+          require(e.getTarget()==editor->field && !editor->closed &&
+                  editor->field->getSelectedText()==editor->field->text,
+                  "One click switches and selects the next label");
+        };
+        Vec heading;
+        for (const auto& l : owner->controlLabels)
+          if (l.targets.front().kind == beekapoo::moduleHeadingLabel)
+            heading = l.bounds().getCenter();
+        editor->field->setText("Level");
+        switchTo(heading);
+        require(owner->controlLabel(targets.front(),"")=="Level" &&
+                editor->keys.front().kind==beekapoo::moduleHeadingLabel,
+                "Switch commits before a caption reflow");
+        switchTo(box(K(targets.front().module,K::Param,targets.front().index)).getCenter());
+        require(editor->field->text=="Level","Switch from heading to knob");
+        capture(&stage,output+"/rename-tab.png",scale,false);
+        stage.removeChild(editor);
+        stage.removeChild(owner);
+        owner->box.pos = origin;
+        parent->addChild(owner);
+        scene->addChild(editor);
+      }
+      editor->field->setText("Custom");
+      editor->close(save);
+      for (auto target : targets)
+        require((owner->controlLabel(target, "") == "Custom") == save,
+                "Caption save or cancel applies to its displayed keys");
+      require(owner->arranging, "Stay in Arrange/Rename");
+      if (save) {
+        click(pos, GLFW_PRESS);
+        click(pos, GLFW_RELEASE);
+        editor = dynamic_cast<beekapoo::BeekNameEditor*>(owner->nameEditor.get());
+        require(editor && editor->resetButton->visible,"Offer calculated name");
+        editor->resetButton->action();
+        for (auto target : targets) require(!owner->customization.labels.count(target), "Clear custom label");
+      }
+      return;
+    }
+    require(false, "Missing rename caption");
+  };
+  for (int kind : {0,1,2,3}) renameCaption(kind,true);
+  auto checkReadingOrder = [&] {
+    auto right = box(K(x,K::Block)).pos.x > box(K(y,K::Block)).pos.x ? x : y;
+    auto left = right == x ? y : x;
+    owner->editControlLabel({left,beekapoo::moduleHeadingLabel,0},false);
+    auto* editor = dynamic_cast<beekapoo::BeekNameEditor*>(owner->nameEditor.get());
+    std::vector<int> stops;
+    bool rightBlock = false;
+    for (size_t i=0;i<owner->controlLabels.size();++i) {
+      int current = owner->editingCaption();
+      require(current>=0 && std::find(stops.begin(),stops.end(),current)==stops.end(),
+              "Visit every displayed caption once");
+      const auto& label=owner->controlLabels[current];
+      auto k=label.targets.front();
+      if(k.kind==beekapoo::moduleHeadingLabel && k.module==right) rightBlock=true;
+      require(k.module==(rightBlock?right:left),"Finish left block before right block");
+      if(!stops.empty() && k.kind!=beekapoo::moduleHeadingLabel) {
+        const auto& previous=owner->controlLabels[stops.back()];
+        if (std::abs(previous.pos.y-label.pos.y)<1.f)
+          require(previous.pos.x<label.pos.x,"Tab visits same-row labels left to right");
+        else require(previous.pos.y<label.pos.y,"Tab visits rows top to bottom");
+      }
+      stops.push_back(current);
+      editor->advance(false);
+    }
+    require(rightBlock && owner->editingCaption()==stops.front(),"Tab wraps to left heading");
+    for(auto it=stops.rbegin();it!=stops.rend();++it) {
+      editor->advance(true);
+      require(owner->editingCaption()==*it,"Shift Tab reverses all stops");
+    }
+    editor->close(false);
+  };
+  checkReadingOrder();
   for (auto& slot : owner->arrangeSlots) {
     owner->updateSectionAddButtons(slot.box.getCenter());
     for (int i = 0; i < 3; i++)
@@ -86,6 +210,29 @@ void testBeekArrange(const std::string& output, float scale, Add add,
                   !owner->sectionRemoveButtons[i]->visible &&
                   !owner->sectionRerollButtons[i]->visible,
               "No hover exposure buttons while arranging");
+  }
+  {
+    const std::string wrapped = "Feedback amount for the second delay line before the filter";
+    const std::string single = "OscillatorFrequencyModulationDepth";
+    owner->setControlLabels({{y,0,2}}, wrapped);
+    owner->setControlLabels({{x,0,0}}, single);
+    auto* rackParent = owner->parent;
+    auto position = owner->box.pos;
+    rackParent->removeChild(owner);
+    owner->box.pos = Vec();
+    capture(owner, output + "/long-custom-labels.png", scale, false);
+    owner->box.pos = position;
+    rackParent->addChild(owner);
+    bool lines = false, tiny = false;
+    for (const auto& label : owner->controlLabels) {
+      if (label.text == wrapped) lines = label.readable && label.lines.size() > 1;
+      if (label.text == single) tiny = label.readable && label.lines.size() == 1;
+    }
+    require(lines && tiny, "Long custom labels wrap and unbroken words shrink");
+    APP->history->undo();
+    APP->history->undo();
+    owner->step();
+    require(owner->arranging && owner->customization.labels.empty(), "Undo rename stays in Arrange/Rename");
   }
   K first(x, K::Param, 0), last(x, K::Param, 3);
   start(last);
@@ -103,7 +250,7 @@ void testBeekArrange(const std::string& output, float scale, Add add,
   owner->step();
   require(owner->customization.order.saved.empty(),
           "Undo swap restores automatic order");
-  if (!owner->arranging) owner->toggleArrange();
+  require(owner->arranging, "History keeps Arrange/Rename active");
   start(last);
   Vec gap = box(first).getCenter() - Vec(box(first).size.x * .5f + 8, 0);
   widget::Widget::DragMoveEvent drag;
@@ -119,6 +266,14 @@ void testBeekArrange(const std::string& output, float scale, Add add,
   owner->box.pos = Vec();
   capture(owner, output + "/arrange.png", scale, false);
   owner->cancelPanelDrag();
+  for (const auto& label : owner->controlLabels) {
+    if (!label.targets.empty() && label.targets.front().kind == 0) {
+      owner->aimArrangement(label.bounds().getCenter());
+      break;
+    }
+  }
+  require(owner->hoveredCaption >= 0, "Hover identifies rename target");
+  capture(owner, output + "/arrange-rename.png", scale, false);
   start(first);
   owner->aimArrangement(box(last).getCenter() + Vec(27, -6));
   capture(owner, output + "/arrange-knob.png", scale, false);
@@ -150,14 +305,14 @@ void testBeekArrange(const std::string& output, float scale, Add add,
           "Only dragged list is customized");
   APP->history->undo();
   owner->step();
-  require(owner->customization.order.saved.empty(),
-          "Undo restores automatic order");
+  require(owner->arranging && owner->customization.order.saved.empty(),
+          "Undo restores automatic order in Arrange/Rename");
   APP->history->redo();
   owner->step();
   require(owner->customization.order.saved.size() == 3 &&
               owner->customization.order.saved.front() == last,
           "Redo restores control order");
-  if (!owner->arranging) owner->toggleArrange();
+  require(owner->arranging, "History keeps Arrange/Rename active");
   auto* source = owner->find(x);
   owner->toggleParameter(source->getParam(3));
   owner->toggleParameter(source->getParam(3));
@@ -173,6 +328,7 @@ void testBeekArrange(const std::string& output, float scale, Add add,
   require(owner->groupedSections[0].front().memberId == y, "Reorder blocks");
   move(K(x, K::Input, 1), K(x, K::Input, 0));
   move(K(y, K::Output, 1), K(y, K::Output, 0));
+  checkReadingOrder();
   require(owner->customization.order.saved.size() == 11, "Separate jack lists");
   owner->requestedWidth = 240;
   owner->layoutControls();
@@ -185,6 +341,7 @@ void testBeekArrange(const std::string& output, float scale, Add add,
   require(owner->arranging, "Edit mode supports arranging");
   auto* session =
       static_cast<beekapoo::RackEditSession*>(owner->editSession.get());
+  renameCaption(0,false);
   session->layoutToolbar(900);
   require(!session->exposeButton->visible, "Hide Expose while arranging");
   move(first, last);
@@ -208,7 +365,8 @@ void testBeekArrange(const std::string& output, float scale, Add add,
   owner->step();
   require(owner->customization.order.saved == saved,
           "Undo reset restores all orders");
-  if (owner->arranging) owner->toggleArrange();
+  require(owner->arranging, "Undo reset stays in Arrange/Rename");
+  owner->toggleArrange();
   owner->duplicateAction(false);
   owner->step();
   beekapoo::Beekapoo* copy = nullptr;

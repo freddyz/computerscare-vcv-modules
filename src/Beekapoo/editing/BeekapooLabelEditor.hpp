@@ -77,24 +77,33 @@ void Beekapoo::appendModuleRename(ui::Menu* menu, int64_t id) {
   }));
 }
 void Beekapoo::editControlLabel(LabelKey key, bool grouped) {
-  if (!module || !find(key.module)) return;
+  editCaption(labelTargets(key, grouped));
+}
+void Beekapoo::editCaption(std::vector<LabelKey> keys) {
+  if (keys.empty() || !module || !find(keys.front().module)) return;
   if (nameEditor) {
     nameEditor->hide();
     nameEditor->requestDelete();
   }
   auto* editor = new BeekNameEditor(this);
-  editor->heading = key.kind == moduleHeadingLabel
-                        ? "Module name: " + memberName(key.module)
-                        : memberName(key.module) + ": " + sourceLabel(key);
-  editor->field->setText(controlLabel(key, sourceLabel(key)));
-  editor->field->placeholder = sourceLabel(key);
-  editor->field->selectAll();
-  WeakPtr<Beekapoo> live = this;
-  auto keys = labelTargets(key, grouped);
-  editor->saveText = [live, keys](const std::string& text) {
-    if (live) live->setControlLabels(keys, text);
+  editor->showCaption(std::move(keys));
+  editor->resetButton->text = "Use calculated name";
+  editor->resetButton->help = [] { return "Clear the custom label"; };
+  editor->resetButton->action = [editor] {
+    editor->field->setText("");
+    editor->close(true);
   };
   nameEditor = editor;
   APP->scene->addChild(editor);
   editor->step();
+}
+
+int Beekapoo::editingCaption() const {
+  auto* editor = dynamic_cast<BeekNameEditor*>(nameEditor.get());
+  if (!editor || editor->keys.empty()) return -1;
+  const auto& key = editor->keys.front();
+  for (int i = 0; i < int(controlLabels.size()); ++i)
+    for (const auto& k : controlLabels[i].targets)
+      if (!(k < key) && !(key < k)) return i;
+  return -1;
 }

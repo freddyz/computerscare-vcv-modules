@@ -1756,6 +1756,7 @@ struct Beekapoo : app::ModuleWidget {
   void appendLabelMenu(ui::Menu* menu, LabelKey key, bool grouped = false);
   void appendModuleRename(ui::Menu* menu, int64_t id);
   void editControlLabel(LabelKey key, bool grouped);
+  void editCaption(std::vector<LabelKey> keys);
 
 #include "Beekapoo/editing/BeekapooFrontLocks.hpp"
 #include "Beekapoo/editing/BeekapooKeyboard.hpp"
@@ -1914,6 +1915,13 @@ struct Beekapoo : app::ModuleWidget {
   ComputerscareResizeHandle *leftHandle = nullptr, *rightHandle = nullptr;
   phlooper::WarpedBlock *ownFrame = nullptr, *titleFrame = nullptr;
   struct ControlLabel {
+    std::vector<LabelKey> targets;
+    Rect bounds() const {
+      float h = maxHeight > 0 ? maxHeight : 26.f;
+      return Rect(pos - Vec(align == NVG_ALIGN_CENTER ? width * .5f : 0,
+                            maxHeight > 0 ? 0 : h * .5f),
+                  Vec(width, h));
+    }
     Vec pos;
     float width;
     std::string text;
@@ -2076,6 +2084,7 @@ struct Beekapoo : app::ModuleWidget {
   }
   void onLeave(const LeaveEvent& e) override {
     frontLockHover = {-1, -1};
+    hoveredCaption = -1;
     if (arrangeFrom < 0) arrangeOver = -1;
     ModuleWidget::onLeave(e);
   }
@@ -2157,6 +2166,13 @@ struct Beekapoo : app::ModuleWidget {
     installDevWatcherToolbar();
     setModule(m);
     if (m) requestedWidth = m->panelWidth.load();
+    if (m && m->freshDefault) {
+      const auto& prefs = preferences();
+      arrangeByModule = prefs.arrangement != 0;
+      groupPortsByModule = prefs.arrangement == 2;
+      m->hideControls.store(prefs.hideControls);
+      m->lockExposure.store(prefs.lockExposure);
+    }
     auto* panel = new ComputerscareSVGPanel;
     panel->setBackground(APP->window->loadSvg(asset::plugin(
         pluginInstance, "res/panels/ComputerscareBeekapooPanel.svg")));
@@ -2428,6 +2444,7 @@ struct Beekapoo : app::ModuleWidget {
         resizePanel(proposed, right);
       };
     layoutControls();
+    if (m && m->freshDefault && arrangeByModule) saveGroup();
     configureKeyboardHints();
     installRackHooks();
     if (!m) initializeBrowserPreview();
@@ -2501,7 +2518,8 @@ struct Beekapoo : app::ModuleWidget {
       for (const auto& member : members) ids.insert(member.id);
       customization.retainMembers([&](int64_t id) { return ids.count(id); });
     }
-    if (members.empty() && !editSession && generation.version == 0) {
+    if (members.empty() && !editSession && generation.version == 0 &&
+        !arrangeByModule) {
       m->publishSequence(SequenceBank());
       m->saveGroup(nullptr);
       return;
@@ -3311,6 +3329,7 @@ struct Beekapoo : app::ModuleWidget {
       auto name = displayName(cell);
       if (!name.empty()) displayCaptions[captionKey(cell)] = name;
     }
+    std::map<std::string, std::vector<LabelKey>> captionTargets;
     std::map<std::string, int> captionCounts;
     std::map<std::string, std::map<int64_t, int>> captionModules,
         captionModuleCounts;
@@ -3321,6 +3340,8 @@ struct Beekapoo : app::ModuleWidget {
       auto key = captionKey(cell);
       ++captionCounts[key];
       auto* parameter = static_cast<app::ParamWidget*>(active[cell.index]);
+      captionTargets[key].push_back(
+          {parameter->module->id, 0, parameter->paramId});
       captionModules[key].emplace(parameter->module->id, 0);
       ++captionModuleCounts[key][parameter->module->id];
       auto* button = dynamic_cast<ExposedSwitch*>(active[cell.index]);
@@ -3435,6 +3456,7 @@ struct Beekapoo : app::ModuleWidget {
              false, NVG_ALIGN_CENTER, 14 * cell.labelScale, cell.labelHeight,
              false, displayCaptions.count(key) != 0});
         controlLabels.back().sizingGroup = sizingGroup;
+        controlLabels.back().targets = captionTargets.at(key);
         continue;
       }
       auto& caption = captions[key];
@@ -3478,6 +3500,7 @@ struct Beekapoo : app::ModuleWidget {
            false, NVG_ALIGN_CENTER, caption.size, caption.height, false,
            displayCaptions.count(entry.first) != 0});
       controlLabels.back().sizingGroup = caption.sizingGroup;
+      controlLabels.back().targets = captionTargets.at(entry.first);
     }
   }
   void layoutPortBlock(const std::vector<widget::Widget*>& items,
@@ -3512,12 +3535,17 @@ struct Beekapoo : app::ModuleWidget {
                        Vec(cell.jack.w, cell.jack.h));
       face->visible = true;
       auto found = names.find(face);
-      if (found != names.end() && cell.label.h > 0)
+      if (found != names.end() && cell.label.h > 0) {
         controlLabels.push_back(
             {origin + Vec(cell.label.x + cell.label.w * .5f, cell.label.y),
              cell.label.w, portCaption(face, found->second.first), output,
              NVG_ALIGN_CENTER, cell.fontSize, cell.label.h, true,
              hasCustomPortLabel(face)});
+        for (const auto& p : ports)
+          if (p.face == face)
+            controlLabels.back().targets.push_back(
+                {p.id, p.input ? 1 : 2, p.portId});
+      }
     }
   }
   struct PortBlockLayout {
@@ -3854,6 +3882,9 @@ struct Beekapoo : app::ModuleWidget {
     });
     namedTopologyReady = false;
     DEFER({ resetNameTopology(); });
+    arrangeByModule = json_is_true(json_object_get(root, "arrangeByModule"));
+    groupPortsByModule = arrangeByModule && json_is_true(json_object_get(
+                                                root, "groupPortsByModule"));
     if (incomingGroupPreset(module->id, root)) {
       importContents(root);
       return;
@@ -3892,9 +3923,6 @@ struct Beekapoo : app::ModuleWidget {
     generation =
         GenerationRecord::fromJson(json_object_get(root, "generation"));
     customization.read(root);
-    arrangeByModule = json_is_true(json_object_get(root, "arrangeByModule"));
-    groupPortsByModule = arrangeByModule && json_is_true(json_object_get(
-                                                root, "groupPortsByModule"));
     {
       auto& target = randomLocks;
       auto* locks = json_object_get(root, "randomLocks");
@@ -4936,6 +4964,7 @@ struct Beekapoo : app::ModuleWidget {
   Rect logoTarget() { return headerLogoArea; }
   void draw(const DrawArgs& args) override {
     lettering->box.size = box.size;
+    prepareArrangeSnapshot(args);
     drawAroundOpening(args,
                       [&](const DrawArgs& part) { ModuleWidget::draw(part); });
     if (arranging) drawArrangement(args);
@@ -5016,7 +5045,8 @@ struct Beekapoo : app::ModuleWidget {
           // Port names get the same readable size range before and after
           // abbreviation. Never skip a full name because its minimum font
           // would exceed the cell's preferred size.
-          int minimum = label.required ? 13
+          int minimum = label.preserveCase ? 6
+                        : label.required   ? 13
                         : original == label.text &&
                                 abbreviatedLabel(label.text) != label.text
                             ? std::max(20, preferred - 6)
@@ -5042,7 +5072,7 @@ struct Beekapoo : app::ModuleWidget {
           }
           if (label.readable) break;
         }
-        if (label.required && !label.readable) {
+        if ((label.required || label.preserveCase) && !label.readable) {
           // Even unusual third-party labels retain a visible identifier.
           // Ordinary layouts reserve >=12 px for it; this is only a last
           // resort for pathological names or an exceptionally dense panel.
@@ -5069,7 +5099,7 @@ struct Beekapoo : app::ModuleWidget {
         }
         label.prepared = true;
       }
-      if (label.readable && !label.sizingGroup.empty()) {
+      if (label.readable && !label.preserveCase && !label.sizingGroup.empty()) {
         auto inserted =
             labelGroupSizes.emplace(label.sizingGroup, label.preparedSize);
         if (!inserted.second)
@@ -5080,13 +5110,10 @@ struct Beekapoo : app::ModuleWidget {
     }
     for (const auto& label : controlLabels) {
       if (label.width <= 0) continue;
-      float height = label.maxHeight > 0 ? label.maxHeight : 26;
-      float left = label.pos.x -
-                   (label.align == NVG_ALIGN_CENTER ? label.width * .5f : 0);
-      float top =
-          label.maxHeight > 0 ? label.pos.y : label.pos.y - height * .5f;
+      auto bounds = label.bounds();
+      float height = bounds.size.y, left = bounds.pos.x, top = bounds.pos.y;
       nvgSave(args.vg);
-      if (label.readable && !label.sizingGroup.empty()) {
+      if (label.readable && !label.preserveCase && !label.sizingGroup.empty()) {
         float size = labelGroupSizes.at(label.sizingGroup);
         if (label.preparedSize > size) {
           label.preparedSize = size;
@@ -5236,13 +5263,13 @@ struct Beekapoo : app::ModuleWidget {
     menu->addChild(createMenuLabel("View"));
     appendControlsVisibility(menu);
     themeMenu(menu);
+    static const char* const arrangements[] = {
+        "By control type", "Parameters by module", "All controls by module"};
     menu->addChild(
         createSubmenuItem("Panel arrangement", "", [this](ui::Menu* sub) {
-          const char* labels[] = {"By control type", "Parameters by module",
-                                  "All controls by module"};
           for (int mode = 0; mode < 3; ++mode)
             sub->addChild(createCheckMenuItem(
-                labels[mode], "",
+                arrangements[mode], "",
                 [this, mode] {
                   return (arrangeByModule ? (groupPortsByModule ? 2 : 1) : 0) ==
                          mode;
@@ -5268,9 +5295,26 @@ struct Beekapoo : app::ModuleWidget {
       };
       addPreference("Show \"Create Beekapoo\" in Rack menus",
                     &Preferences::showCreateBeekapoo);
-      addPreference("Start new Beekapoos empty", &Preferences::startEmpty);
+
       addPreference("Disable keyboard shortcuts",
                     &Preferences::disablePanelShortcuts);
+      sub->addChild(new ui::MenuSeparator);
+      sub->addChild(createMenuLabel("New Beekapoos"));
+      addPreference("Start new Beekapoos empty", &Preferences::startEmpty);
+      sub->addChild(createSubmenuItem(
+          "Panel arrangement", arrangements[preferences().arrangement],
+          [](ui::Menu* choices) {
+            for (int mode = 0; mode < 3; ++mode)
+              choices->addChild(createCheckMenuItem(
+                  arrangements[mode], "",
+                  [mode] { return preferences().arrangement == mode; },
+                  [mode] {
+                    preferences().arrangement = mode;
+                    preferences().save();
+                  }));
+          }));
+      addPreference("Hide Beekapoo controls", &Preferences::hideControls);
+      addPreference("Lock exposure", &Preferences::lockExposure);
     }));
   }
   void appendControlsVisibility(ui::Menu* menu) {
@@ -5436,6 +5480,7 @@ void GroupHistory::apply(bool forward) {
   auto* scroll = APP->scene->rackScroll;
   auto* group = dynamic_cast<Beekapoo*>(rack->getModule(moduleId));
   bool editing = group && group->editSession;
+  bool wasArranging = group && group->arranging;
   Vec offset = scroll->getGridOffset();
   float zoom = scroll->getZoom();
   CableMutation mutation;
@@ -5448,6 +5493,10 @@ void GroupHistory::apply(bool forward) {
   mutation.finish();
   reconcileBeekCables();
   if (!group) return;
+  // Restoring the group temporarily empties its member list during layout.
+  if (wasArranging && !group->arranging && group->arrangeByModule &&
+      !group->members.empty())
+    group->toggleArrange();
   group->resetNameTopology();
   if (editing && group->editSession) {
     scroll->setZoom(zoom);
@@ -5484,6 +5533,7 @@ void TopologyHistory::resetName() {
 #include "Beekapoo/editing/BeekapooRackHooks.hpp"
 #include "Beekapoo/patch/BeekapooSectionAdd.hpp"
 #include "Beekapoo/editing/BeekapooSubview.hpp"
+#include "Beekapoo/drawing/BeekapooArrangeSnapshot.hpp"
 // clang-format on
 }  // namespace beekapoo
 void installBeekapooRackHooks() { beekapoo::installRackHooks(); }

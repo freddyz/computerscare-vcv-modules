@@ -5,7 +5,18 @@
 struct BeekNameEditor : ui::MenuOverlay {
   struct Field : computerscare::type::Field {
     BeekNameEditor* editor = nullptr;
+    void onDoubleClick(const DoubleClickEvent& e) override {
+      selectAll();
+      e.consume(this);
+    }
     void onSelectKey(const SelectKeyEvent& e) override {
+      if (e.key == GLFW_KEY_TAB &&
+          !(e.mods & (GLFW_MOD_CONTROL | GLFW_MOD_SUPER | GLFW_MOD_ALT)) &&
+          !editor->keys.empty()) {
+        e.consume(this);
+        if (e.action == GLFW_PRESS) editor->advance(e.mods & GLFW_MOD_SHIFT);
+        return;
+      }
       if (e.action == GLFW_PRESS &&
           (e.key == GLFW_KEY_ENTER || e.key == GLFW_KEY_KP_ENTER ||
            e.key == GLFW_KEY_ESCAPE)) {
@@ -36,21 +47,19 @@ struct BeekNameEditor : ui::MenuOverlay {
     }
   };
   std::string heading = "Beekapoo Module Name:";
-  std::function<void(const std::string&)> saveText;
+  std::vector<LabelKey> keys;
+  std::string original;
   WeakPtr<Beekapoo> owner;
   WeakPtr<widget::Widget> previousFocus;
   Panel* panel;
   widget::ZoomWidget* zoom;
   Field* field;
-  ActionButton *saveButton, *cancelButton, *fingerprintButton;
+  ActionButton *saveButton, *cancelButton, *resetButton;
   bool dark = false, closed = false, focused = false;
-  Vec anchor;
 
   explicit BeekNameEditor(Beekapoo* module) : owner(module) {
     dark = module->darkPanel();
     previousFocus = APP->event->getSelectedWidget();
-    anchor = module->getRelativeOffset(module->headerArtworkArea.getCenter(),
-                                       APP->scene);
     bgColor = nvgRGBA(0, 0, 0, 65);
     panel = new Panel(this);
     panel->frame->faceColor = dark ? nvgRGB(48, 48, 48) : nvgRGB(204, 204, 204);
@@ -81,14 +90,94 @@ struct BeekNameEditor : ui::MenuOverlay {
     };
     saveButton = button("Save", true);
     cancelButton = button("Cancel", false);
-    fingerprintButton = button("Use Fingerprint name", false);
-    fingerprintButton->help = [] {
+    resetButton = button("Use Fingerprint name", false);
+    resetButton->help = [] {
       return "Restore the generated name for this patch fingerprint";
     };
-    fingerprintButton->action = [this] {
+    resetButton->action = [this] {
       if (owner) owner->useFingerprintName();
       close(false);
     };
+  }
+  bool targets(LabelKey key) const {
+    for (const auto& k : keys)
+      if (!(k < key) && !(key < k)) return true;
+    return false;
+  }
+  bool highlights(LabelKey key) const {
+    if (targets(key)) return true;
+    // A shared jack can drive several original inputs with one label.
+    if (key.kind == 1 && !keys.empty() && keys.front().kind == 1 && owner)
+      for (const auto& port : owner->ports)
+        if (port.input && port.targets(key.module, key.index) &&
+            targets({port.id, 1, port.portId}))
+          return true;
+    return false;
+  }
+  void showCaption(std::vector<LabelKey> targets) {
+    keys = std::move(targets);
+    auto key = keys.front();
+    heading = "Rename  " + owner->renameSource(key.module);
+    field->placeholder = owner->sourceLabel(key);
+    if (key.kind != moduleHeadingLabel) heading += " — " + field->placeholder;
+    original = owner->controlLabel(key, field->placeholder);
+    field->setText(original);
+    field->selectAll();
+  }
+  void saveCaption() {
+    if (field->text != original) owner->setControlLabels(keys, field->text);
+  }
+  void switchCaption(std::vector<LabelKey> next) {
+    // Saving rebuilds the layout. Only carry stable keys across that change.
+    saveCaption();
+    showCaption(std::move(next));
+  }
+  void advance(bool reverse) {
+    if (!owner || closed) return;
+    // Finish each block before moving to the next one. Shared jack rows
+    // sit below the module blocks, independent of their source module.
+    const auto& labels = owner->controlLabels;
+    using Position = std::pair<float, float>;
+    std::map<int64_t, Position> blocks;
+    for (const auto& region : owner->groupedSections[0])
+      blocks[region.memberId] = {region.block.pos.y, region.block.pos.x};
+    std::map<Position, std::vector<int>> sections;
+    for (int i = 0; i < int(labels.size()); ++i) {
+      if (labels[i].targets.empty()) continue;
+      auto key = labels[i].targets.front();
+      auto block = blocks.find(key.module);
+      bool shared =
+          !owner->groupPortsByModule && (key.kind == 1 || key.kind == 2);
+      Position section = shared || block == blocks.end() ? Position{INFINITY, 0}
+                                                         : block->second;
+      sections[section].push_back(i);
+    }
+    std::vector<int> order;
+    for (auto& section : sections) {
+      auto& indices = section.second;
+      std::stable_sort(indices.begin(), indices.end(), [&](int a, int b) {
+        return labels[a].bounds().pos.y < labels[b].bounds().pos.y;
+      });
+      // Caption baselines can differ slightly within a row. Anchor each
+      // row to its topmost caption instead of rounding coordinates.
+      for (auto first = indices.begin(); first != indices.end();) {
+        float middle = labels[*first].bounds().getCenter().y;
+        auto end = std::find_if(first + 1, indices.end(), [&](int i) {
+          return labels[i].bounds().pos.y >= middle;
+        });
+        std::stable_sort(first, end, [&](int a, int b) {
+          return labels[a].bounds().getCenter().x <
+                 labels[b].bounds().getCenter().x;
+        });
+        order.insert(order.end(), first, end);
+        first = end;
+      }
+    }
+    if (order.empty()) return;
+    if (reverse) std::reverse(order.begin(), order.end());
+    auto it = std::find(order.begin(), order.end(), owner->editingCaption());
+    if (it == order.end() || ++it == order.end()) it = order.begin();
+    switchCaption(labels[*it].targets);
   }
   void restoreFocus() {
     if (!focused || !APP || !APP->event) return;
@@ -104,8 +193,8 @@ struct BeekNameEditor : ui::MenuOverlay {
     if (closed) return;
     closed = true;
     if (save && owner) {
-      if (saveText)
-        saveText(field->text);
+      if (!keys.empty())
+        saveCaption();
       else
         owner->rename(field->text);
     }
@@ -122,7 +211,7 @@ struct BeekNameEditor : ui::MenuOverlay {
     }
     box = parent->box.zeroPos();
     float width = std::min(560.f, std::max(160.f, box.size.x - 24));
-    fingerprintButton->visible = !saveText;
+
     auto* vg = APP->window->vg;
     nvgSave(vg);
     nvgFontFaceId(vg, computerscare::type::handle());
@@ -133,7 +222,22 @@ struct BeekNameEditor : ui::MenuOverlay {
     nvgRestore(vg);
     float fieldTop = std::max(43.f, bounds[3] - bounds[1] + 24.f);
     Vec size(width, fieldTop + 103.f);
-    Vec position = anchor - Vec(width * .5f, 18);
+    auto top =
+        owner->getRelativeOffset(Vec(owner->box.size.x * .5f, 0), parent);
+    Vec position = top - Vec(width * .5f, size.y + 8);
+    if (position.y < 12) {
+      float below = owner->getRelativeOffset(owner->box.size, parent).y + 8;
+      if (below + size.y <= box.size.y - 12)
+        position.y = below;
+      else {
+        float right = owner->getRelativeOffset(owner->box.size, parent).x + 8;
+        float left = owner->getRelativeOffset(Vec(), parent).x - width - 8;
+        if (right + width <= box.size.x - 12)
+          position.x = right;
+        else if (left >= 12)
+          position.x = left;
+      }
+    }
     position.x =
         clamp(position.x, 12.f, std::max(12.f, box.size.x - width - 12));
     position.y =
@@ -142,13 +246,13 @@ struct BeekNameEditor : ui::MenuOverlay {
     panel->frame->box = Rect(Vec(), size);
     zoom->box = Rect(Vec(16, fieldTop), Vec(width - 36, 47));
     field->box = Rect(Vec(), zoom->box.size / zoom->getZoom());
-    float buttonWidth = fingerprintButton->visible
+    float buttonWidth = resetButton->visible
                             ? std::min(96.f, (width - 53) * 96.f / 422.f)
                             : std::min(96.f, (width - 44) * .5f);
     saveButton->box.size.x = cancelButton->box.size.x = buttonWidth;
     saveButton->box.pos = Vec(width - buttonWidth - 21, fieldTop + 61);
     cancelButton->box.pos = Vec(width - buttonWidth * 2 - 29, fieldTop + 61);
-    fingerprintButton->box =
+    resetButton->box =
         Rect(Vec(16, fieldTop + 61),
              Vec(std::min(230.f, width - 53 - 2 * buttonWidth), 29));
     if (!focused) {
@@ -158,7 +262,84 @@ struct BeekNameEditor : ui::MenuOverlay {
     }
     widget::Widget::step();
   }
+  Rect screenBox(widget::Widget* w) const {
+    return Rect(w->getRelativeOffset(Vec(), parent),
+                w->box.size * w->getRelativeZoom(parent));
+  }
+  void draw(const DrawArgs& args) override {
+    if (!owner || keys.empty()) return ui::MenuOverlay::draw(args);
+    // Edit mode already dims exactly the modules outside the subpatch.
+    if (!owner->editSession) {
+      auto r = screenBox(owner.get()).intersect(box.zeroPos());
+      nvgBeginPath(args.vg);
+      nvgRect(args.vg, 0, 0, box.size.x, box.size.y);
+      if (r.size.x > 0 && r.size.y > 0) {
+        nvgRect(args.vg, r.pos.x, r.pos.y, r.size.x, r.size.y);
+        nvgPathWinding(args.vg, NVG_HOLE);
+      }
+      nvgFillColor(args.vg, bgColor);
+      nvgFill(args.vg);
+    }
+    widget::OpaqueWidget::draw(args);
+  }
+  std::vector<LabelKey> captionAt(Vec pos) {
+    auto& labels = owner->controlLabels;
+    auto mapped = [&](LabelKey key) -> std::vector<LabelKey> {
+      for (auto& label : labels)
+        for (auto& k : label.targets)
+          if (!(key < k) && !(k < key)) return label.targets;
+      return {};
+    };
+    if (owner->visible && screenBox(owner.get()).contains(pos)) {
+      Vec local =
+          (pos - screenBox(owner.get()).pos) / owner->getRelativeZoom(parent);
+      for (auto& label : labels)
+        if (label.bounds().contains(local)) return label.targets;
+      for (auto& p : owner->parameters)
+        if (p.knob && p.knob->visible && screenBox(p.knob).contains(pos))
+          return mapped({p.id, 0, p.paramId});
+      for (auto& p : owner->ports)
+        if (p.face && p.face->visible && screenBox(p.face).contains(pos))
+          return mapped({p.id, p.input ? 1 : 2, p.portId});
+      return {};
+    }
+    if (!owner->editSession) return {};
+    for (auto& member : owner->members) {
+      auto* source = member.widget.get();
+      if (!source || !source->visible || !screenBox(source).contains(pos))
+        continue;
+      auto hit = [&](widget::Widget* w) {
+        for (auto* item = w; item && item != source; item = item->parent)
+          if (!item->visible) return false;
+        return screenBox(w).contains(pos);
+      };
+      for (auto* param : source->getParams())
+        if (hit(param)) return mapped({member.id, 0, param->paramId});
+      for (auto* port : source->getPorts()) {
+        if (!hit(port)) continue;
+        bool input = port->type == engine::Port::INPUT;
+        for (const auto& p : owner->ports)
+          if (p.input == input && p.targets(member.id, port->portId))
+            return mapped({p.id, input ? 1 : 2, p.portId});
+        return {};
+      }
+      return mapped({member.id, moduleHeadingLabel, 0});
+    }
+    return {};
+  }
   void onButton(const ButtonEvent& e) override {
+    if (owner && !closed && !keys.empty() && e.action == GLFW_PRESS &&
+        e.button == GLFW_MOUSE_BUTTON_LEFT && !panel->box.contains(e.pos)) {
+      auto next = captionAt(e.pos);
+      if (!next.empty()) {
+        if (targets(next.front()))
+          field->selectAll();
+        else
+          switchCaption(std::move(next));
+        e.consume(field);
+        return;
+      }
+    }
     widget::OpaqueWidget::onButton(e);
     if (e.action == GLFW_PRESS && (!e.isConsumed() || e.getTarget() == this))
       close(true);

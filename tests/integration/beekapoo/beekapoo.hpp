@@ -269,13 +269,18 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     beekapoo::Preferences fresh(path);
     require(!fresh.startEmpty && !fresh.disablePanelShortcuts && fresh.showCreateBeekapoo,
             "Missing preferences preserve existing placement and shortcut defaults");
+    require(!fresh.arrangement && !fresh.hideControls && !fresh.lockExposure,
+            "New settings retain factory panel defaults");
     fresh.showCreateBeekapoo=false;
     fresh.save();
     require(!beekapoo::Preferences(path).showCreateBeekapoo,
             "Opting out of Create Beekapoo alone must persist");
     fresh.showCreateBeekapoo=true;
+    fresh.arrangement=2;fresh.hideControls=true;fresh.lockExposure=true;
     fresh.startEmpty=true;fresh.disablePanelShortcuts=true;fresh.save();
     beekapoo::Preferences reopened(path);
+    require(reopened.arrangement==2 && reopened.hideControls && reopened.lockExposure,
+            "New panel defaults persist");
     require(reopened.startEmpty && reopened.disablePanelShortcuts && reopened.showCreateBeekapoo,
             "All plugin-wide switches must persist across sessions");
     system::remove(path);
@@ -462,6 +467,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   if(std::getenv("BEEKAPOO_AUDIBLE_RULES")){testBeekAudibleDefinitions(add,require);return;}
   if(std::getenv("BEEKAPOO_MODULE_MENU")){testBeekContextMenu(output,scale,add,require,gainModel);testBeekSequence(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_ARRANGE")){testBeekArrange(output,scale,add,require,gainModel);return;}
+  if(std::getenv("BEEKAPOO_SNAPSHOT")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_GROUP_BLOCKS")){testBeekPanelGroups(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_REPRO_IMPORT")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_IMPORT_REVIEW")){testBeekImportReview(output,scale,add,require,gainModel);return;}

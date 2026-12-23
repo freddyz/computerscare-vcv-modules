@@ -205,6 +205,50 @@ void testBeekSelectionDefaults(const std::string& output, float scale, Add add,
   }
   rack->clear();
   APP->history->clear();
+  auto saved = prefs;
+  DEFER({ prefs = saved; });
+  prefs.startEmpty = true;
+  prefs.arrangement = 1;
+  prefs.hideControls = prefs.lockExposure = true;
+  auto* empty = static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview, Vec()));
+  empty->step();
+  require(empty->arrangeByModule && !empty->groupPortsByModule &&
+          empty->controlsHidden && empty->exposureLocked(), "New empty Beek inherits user defaults");
+  auto emptyId = empty->module->id;
+  prefs.arrangement = 2;
+  auto* child = add(gainModel,Vec(450,0));
+  rack->deselectAll();
+  rack->select(child,true);
+  rack->select(add(gainModel,Vec(600,0)),true);
+  beekapoo::createSelectedGroup();
+  beekapoo::Beekapoo* created = nullptr;
+  for(auto* selected : rack->getSelected())
+    if(auto* group=dynamic_cast<beekapoo::Beekapoo*>(selected)) created=group;
+  require(created && created->arrangeByModule && created->groupPortsByModule &&
+          created->controlsHidden && created->exposureLocked(),"Selection uses all three defaults");
+  auto createdId = created->module->id;
+  created->arrangeByModule = created->groupPortsByModule = false;
+  created->getModule<beekapoo::Module>()->hideControls.store(false);
+  created->getModule<beekapoo::Module>()->lockExposure.store(false);
+  created->layoutControls();
+  created->saveGroup();
+  auto* patch=APP->engine->toJson();
+  rack->mergeJson(patch);
+  rack->clear();
+  APP->engine->fromJson(patch);
+  rack->fromJson(patch);
+  json_decref(patch);
+  empty=dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(emptyId));
+  created=dynamic_cast<beekapoo::Beekapoo*>(rack->getModule(createdId));
+  require(empty && created,"Restore both panels");
+  empty->step();
+  created->step();
+  require(empty->arrangeByModule && !empty->groupPortsByModule &&
+          empty->controlsHidden && empty->exposureLocked(),"Empty Beek keeps its original defaults");
+  require(!created->arrangeByModule && !created->controlsHidden && !created->exposureLocked(),
+          "Saved overrides take precedence over current user defaults");
+  rack->clear();
+  APP->history->clear();
   std::puts(
       "Selection defaults: preference on/off, connected/unconnected "
       "selections, existing Beek, signals, Undo/Redo and patch reload passed");

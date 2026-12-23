@@ -1,13 +1,18 @@
 // Included inside Beekapoo. Geometry, transparent cutouts and drag feedback.
+static unsigned openingSeed(const PanelKey& key) {
+  unsigned hash =
+      unsigned(key.module) * 2246822519u + unsigned(key.index) * 2654435761u;
+  hash ^= hash >> 16;
+  return hash;
+}
+
 // Grow sideways and upward into unused panel space, leaving the caption
 // below the control intact. Compute once per lift so all passes agree.
 Rect openingFor(const ArrangeSlot& slot) const {
   Rect r = slot.box;
   if (slot.key.kind != PanelKey::Param) return r;
-  unsigned hash = unsigned(slot.key.module) * 2246822519u +
-                  unsigned(slot.key.index) * 2654435761u;
-  hash ^= hash >> 16;
-  float amount = .25f * float(hash & 255u) / 255.f;
+  unsigned hash = openingSeed(slot.key);
+  float amount = .44f + .32f * float(hash & 255u) / 255.f;
   auto fits = [&](Rect region) {
     for (const auto& other : arrangeSlots) {
       if (other.key.kind == PanelKey::Block) {
@@ -18,21 +23,20 @@ Rect openingFor(const ArrangeSlot& slot) const {
         return false;
     }
     for (const auto& label : controlLabels) {
-      float height = label.maxHeight > 0 ? label.maxHeight : 26.f;
-      float x = label.pos.x -
-                (label.align == NVG_ALIGN_CENTER ? label.width * .5f : 0);
-      float y = label.pos.y - (label.maxHeight > 0 ? 0 : height * .5f);
-      Rect caption(Vec(x, y), Vec(label.width, height));
+      Rect caption = label.bounds();
       if (!caption.intersects(slot.box) && caption.intersects(region))
         return false;
     }
     return true;
   };
-  for (float scale : {1.f, .5f, .25f}) {
-    Rect wider = r.grow(Vec(slot.box.size.x * amount * .5f * scale, 0));
-    if (fits(wider)) {
-      r = wider;
-      break;
+  for (int side : {-1, 1}) {
+    for (float scale : {1.f, .75f, .5f, .25f}) {
+      Vec extra(slot.box.size.x * amount * .5f * scale, 0);
+      Rect wider(side < 0 ? r.pos - extra : r.pos, r.size + extra);
+      if (fits(wider)) {
+        r = wider;
+        break;
+      }
     }
   }
   for (float scale : {1.f, .5f, .25f}) {
@@ -46,11 +50,35 @@ Rect openingFor(const ArrangeSlot& slot) const {
   return r;
 }
 
+bool hasArrangeSnapshot(const DrawArgs& args) const {
+  return arrangeFrom >= 0 && !args.fb && arrangeDrag->ready &&
+         arrangeDrag->getImageHandle() >= 0 && args.vg == APP->window->vg;
+}
+void prepareArrangeSnapshot(const DrawArgs& args) {
+  if (!arrangeDrag || args.fb || args.vg != APP->window->vg) return;
+  if (arrangeFrom < 0 || !pressedCaption.empty()) {
+    if (arrangeDrag->getFramebuffer()) arrangeDrag->deleteFramebuffer();
+    arrangeDrag->ready = false;
+    return;
+  }
+  if (!arrangeDrag->dirty) return;
+  auto size = arrangeOpening.size;
+  if (arrangeSlots[arrangeFrom].key.kind == PanelKey::Block) size.x *= 2;
+  if (!size.isFinite() || size.x <= 0 || size.y <= 0) return;
+  arrangeDrag->surface->box.size = size;
+  arrangeDrag->box.size = size;
+  float ratio = std::max(1.f, APP->window->pixelRatio);
+  float scale = std::min(1024.f / std::max(size.x, size.y),
+                         clamp(getAbsoluteZoom() * ratio, 2.f, 4.f)) /
+                ratio;
+  arrangeDrag->render(Vec(scale, scale));
+}
+// Offscreen captures and failed allocations retain a transparent opening.
 // NanoVG only supports rectangular clipping. Leave the source cell open
 // through every layer, then fill just the panel lip and inside walls.
 template <typename Paint>
 void drawAroundOpening(const DrawArgs& args, Paint paint) {
-  if (arrangeFrom < 0) {
+  if (arrangeFrom < 0 || !pressedCaption.empty()) {
     paint(args);
     return;
   }
@@ -61,6 +89,10 @@ void drawAroundOpening(const DrawArgs& args, Paint paint) {
   DEFER({
     if (visible) lifted->visible = true;
   });
+  if (hasArrangeSnapshot(args)) {
+    paint(args);
+    return;
+  }
   auto r = arrangeOpening;
   auto strip = [&](float x, float y, float w, float h) {
     if (w <= 0 || h <= 0) return;
@@ -78,7 +110,8 @@ void drawAroundOpening(const DrawArgs& args, Paint paint) {
   strip(r.getRight(), r.pos.y, box.size.x - r.getRight(), r.size.y);
 }
 
-void drawArrangementHole(NVGcontext* vg, const ArrangeSlot& slot) {
+void drawArrangementHole(const DrawArgs& args, const ArrangeSlot& slot) {
+  auto* vg = args.vg;
   auto r = arrangeOpening;
   bool block = slot.key.kind == PanelKey::Block;
   bool round = dynamic_cast<ParametricKnob*>(slot.face.get());
@@ -150,6 +183,16 @@ void drawArrangementHole(NVGcontext* vg, const ArrangeSlot& slot) {
   nvgPathWinding(vg, NVG_HOLE);
   nvgFillColor(vg, output ? outputFrame->faceColor : frame->faceColor);
   nvgFill(vg);
+  if (hasArrangeSnapshot(args)) {
+    auto image = nvgImagePattern(vg, -half.x, -half.y, arrangeDrag->box.size.x,
+                                 r.size.y, 0, arrangeDrag->getImageHandle(), 1);
+    nvgBeginPath(vg);
+    path(rim);
+    nvgFillPaint(vg, image);
+    nvgFill(vg);
+    nvgFillColor(vg, nvgRGBA(0, 0, 0, 52));
+    nvgFill(vg);
+  }
   // Join corresponding corners of the front and receding silhouettes.
   nvgStrokeColor(vg, nvgRGB(10, 10, 10));
   for (int i = 0; i < count; i++) {
@@ -190,7 +233,16 @@ void drawArrangement(const DrawArgs& args) {
     nvgStrokeWidth(vg, selected ? 2.f : 1.f);
     nvgStroke(vg);
   };
-  bool dragging = arrangeFrom >= 0;
+  bool dragging = arrangeFrom >= 0 && pressedCaption.empty();
+  int active = editingCaption();
+  int highlighted = active >= 0 ? active : hoveredCaption;
+  const auto* caption =
+      !dragging && highlighted >= 0 && highlighted < int(controlLabels.size())
+          ? &controlLabels[highlighted]
+          : nullptr;
+  std::string rename;
+  if (caption)
+    rename = "Rename  " + renameSource(caption->targets.front().module);
   bool target = dragging && arrangeOver >= 0 && arrangeOver != arrangeFrom;
   bool swapping = target && placement == Drop::Swap;
   auto ink = nvgRGB(16, 20, 18);
@@ -214,15 +266,16 @@ void drawArrangement(const DrawArgs& args) {
       hint = target     ? "Release"
              : dragging ? "Aim for green"
                         : "Drag to reorder";
+    if (caption) hint = active >= 0 ? "Tab / Shift+Tab" : "Click to rename";
     nvgText(vg, strip.getCenter().x, strip.getCenter().y, hint, nullptr);
   }
   for (int i = 0; i < int(arrangeSlots.size()); ++i) {
     auto& slot = arrangeSlots[i];
     if (!dragging) {
       if (i == arrangeOver || slot.key.kind == PanelKey::Block)
-        outline(slot.box, i == arrangeOver);
+        outline(slot.box, !caption && i == arrangeOver);
     } else if (i == arrangeFrom) {
-      drawArrangementHole(vg, slot);
+      drawArrangementHole(args, slot);
     } else if (slot.key.sameList(arrangeSlots[arrangeFrom].key)) {
       outline(slot.box, true);
     }
@@ -248,9 +301,18 @@ void drawArrangement(const DrawArgs& args) {
       nvgScale(vg, scale, scale);
       nvgTranslate(vg, -center.x, -center.y);
       nvgIntersectScissor(vg, r.pos.x, r.pos.y, r.size.x, r.size.y);
-      auto preview = args;
-      preview.clipBox = r;
-      ModuleWidget::draw(preview);
+      if (hasArrangeSnapshot(args)) {
+        nvgBeginPath(vg);
+        nvgRect(vg, r.pos.x, r.pos.y, r.size.x, r.size.y);
+        nvgFillPaint(
+            vg, nvgImagePattern(vg, r.pos.x - r.size.x, r.pos.y, 2 * r.size.x,
+                                r.size.y, 0, arrangeDrag->getImageHandle(), 1));
+        nvgFill(vg);
+      } else {
+        auto preview = args;
+        preview.clipBox = r;
+        ModuleWidget::draw(preview);
+      }
       nvgRestore(vg);
     }
   }
@@ -280,6 +342,16 @@ void drawArrangement(const DrawArgs& args) {
     nvgStrokeColor(vg, nvgRGB(16, 20, 18));
     nvgStroke(vg);
   }
+  if (caption) {
+    auto b = caption->bounds();
+    nvgBeginPath(vg);
+    nvgRoundedRect(vg, b.pos.x + 1, b.pos.y, b.size.x - 2, b.size.y, 2);
+    nvgFillColor(vg, nvgRGBA(255, 218, 36, 58));
+    nvgFill(vg);
+    nvgStrokeColor(vg, yellow);
+    nvgStrokeWidth(vg, 2);
+    nvgStroke(vg);
+  }
   auto r = titleFrame->box;
   nvgBeginPath(vg);
   nvgRect(vg, r.pos.x + 1, r.pos.y + 1, r.size.x - 2, r.size.y - 2);
@@ -297,34 +369,51 @@ void drawArrangement(const DrawArgs& args) {
     if (r.size.x < 72) iconX = r.size.x * .5f;
     nvgSave(vg);
     nvgTranslate(vg, iconX, cy);
-    nvgBeginPath(vg);
-    nvgRoundedRect(vg, -13, -10, 26, 20, 4);
-    nvgFillColor(vg, ink);
-    nvgFill(vg);
-    nvgStrokeColor(vg, green);
-    nvgStrokeWidth(vg, 1.8f);
-    for (int direction : {-1, 1}) {
+    auto polygon = [&](NVGcolor color, std::initializer_list<Vec> points) {
       nvgBeginPath(vg);
-      nvgMoveTo(vg, -8 * direction, -3 * direction);
-      nvgLineTo(vg, 8 * direction, -3 * direction);
-      nvgLineTo(vg, 4 * direction, -7 * direction);
-      nvgStroke(vg);
-    }
+      nvgMoveTo(vg, points.begin()->x, points.begin()->y);
+      for (auto it = points.begin() + 1; it != points.end(); ++it)
+        nvgLineTo(vg, it->x, it->y);
+      nvgClosePath(vg);
+      nvgFillColor(vg, color);
+      nvgFill(vg);
+    };
+    polygon(ink,
+            {{-14, -9}, {10, -11}, {14, -8}, {15, 10}, {-10, 11}, {-14, 8}});
+    polygon(nvgRGB(84, 91, 86), {{11, -9}, {13, -7}, {14, 9}, {11, 7}});
+    polygon(nvgRGB(55, 62, 58), {{-12, 8}, {10, 7}, {13, 9}, {-10, 10}});
+    polygon(green,
+            {{-11, -6}, {2, -6}, {1, -9}, {9, -5}, {2, 0}, {2, -3}, {-10, -2}});
+    polygon(green,
+            {{-12, 3}, {-5, -2}, {-5, 1}, {8, 0}, {9, 4}, {-4, 4}, {-4, 7}});
     nvgRestore(vg);
   }
-  if (r.size.x >= 150) {
-    const char* help = ownFrame->visible ? "Arrange" : "Drag to reorder";
+  if (r.size.x >= 150 || (caption && r.size.x >= 100)) {
+    const char* help = r.size.x >= 300
+                           ? "Drag to arrange, click labels to rename"
+                           : "Arrange/Rename";
     if (target)
       help = swapping                   ? "Swap"
              : placement == Drop::After ? "Insert after"
                                         : "Insert before";
+    if (caption) {
+      help = rename.c_str();
+      float width = nvgTextBounds(vg, 0, 0, help, nullptr, nullptr);
+      float fit = 13.f * (r.size.x - 66) / std::max(width, 1.f);
+      if (fit < 9.f)
+        help = "Rename";
+      else
+        nvgFontSize(vg, std::min(13.f, fit));
+    }
     nvgText(vg, actionX + (swapping ? 16 : 0), cy, help, nullptr);
     nvgBeginPath(vg);
     nvgRoundedRect(vg, r.getRight() - 54, cy - 11, 47, 22, 3);
     nvgFill(vg);
     nvgFillColor(vg, green);
+    nvgFontSize(vg, 13);
     nvgText(vg, r.getRight() - 30, cy, "Done", nullptr);
   } else if (!swapping || r.size.x >= 72)
-    nvgText(vg, r.getCenter().x + (swapping ? 16 : 0), cy, "Done", nullptr);
+    nvgText(vg, r.getCenter().x + (swapping ? 16 : 0), cy,
+            caption ? "Rename" : "Done", nullptr);
   nvgRestore(vg);
 }

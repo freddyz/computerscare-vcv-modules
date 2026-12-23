@@ -179,6 +179,7 @@ void layoutGroupedControls(
         {Vec(inner.getCenter().x, inner.pos.y), inner.size.x,
          controlLabel(title, memberName(g.id)), false, NVG_ALIGN_CENTER, 14,
          titleHeight, true, bool(customization.labels.count(title))});
+    controlLabels.back().targets = {title};
     controlLabels.back().abbreviation = memberName(g.id, true);
     inner.pos.y += titleHeight + 2;
     inner.size.y = std::max(0.f, inner.size.y - titleHeight - 2);

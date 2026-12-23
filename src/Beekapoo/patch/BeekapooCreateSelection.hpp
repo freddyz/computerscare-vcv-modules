@@ -146,8 +146,10 @@ inline void createSelectedGroup(MergeExposure choice = {}) {
     if (auto* w = rack->getModule(id)) rack->select(w, true);
   auto* change = group->beginAction("create Beekapoo");
   group->collapse();
-  group->arrangeByModule = controls.grouped;
-  group->groupPortsByModule = controls.groupedPorts;
+  if (!controls.customization.order.saved.empty()) {
+    group->arrangeByModule = controls.grouped;
+    group->groupPortsByModule = controls.groupedPorts;
+  }
   controls.apply(group);
   if (owners.size() < 2 && preferences().startEmpty) {
     group->clearExposureMappings(3);

@@ -135,8 +135,8 @@ void testBeekContextMenu(const std::string& output, float scale, Add add,
       std::string hint;
       if (item->text == "Edit Subpatch") hint = "[E]";
       else if (item->text == "Quick Save Subpatch") hint = "[⇧S]";
-      else if (item->text.find("Arrange panel") == 0) {
-        require(section == "Controls", "Arrange panel belongs under Controls");
+      else if (item->text.find("Arrange/Rename") == 0) {
+        require(section == "Controls", "Arrange/Rename belongs under Controls");
         hint = "[A]";
       } else continue;
       require(item->rightText == (enabled ? hint : ""), "Menu shortcuts follow preferences");

@@ -10,10 +10,39 @@ bool arranging = false;
 int arrangeFrom = -1, arrangeOver = -1;
 using Drop = PanelOrder::Drop;
 Drop placement = Drop::Before;
-Vec arrangePointer;
+Vec arrangePointer, captionPress;
+int hoveredCaption = -1;
+int editingCaption() const;
+std::string renameSource(int64_t id) {
+  auto* w = find(id);
+  auto* plugin = w && w->model ? w->model->plugin : nullptr;
+  auto brand = plugin ? plugin->getBrand() : "";
+  return brand.empty() ? memberName(id) : brand + " " + memberName(id);
+}
+std::vector<LabelKey> pressedCaption;
 Rect arrangeOpening;
 
-struct ArrangeDrag : widget::TransparentWidget {
+void paintArrangeSnapshot(const DrawArgs& args);
+struct ArrangeDrag : widget::FramebufferWidget {
+  struct Surface : widget::Widget {
+    ArrangeDrag* drag;
+    void draw(const DrawArgs& args) override {
+      drag->owner->paintArrangeSnapshot(args);
+    }
+  };
+  Surface* surface = new Surface;
+  bool ready = false;
+  ArrangeDrag() {
+    surface->drag = this;
+    addChild(surface);
+  }
+  // Only render explicitly. Rack still owns the framebuffer's context lifetime.
+  void draw(const DrawArgs&) override {}
+  void drawLayer(const DrawArgs&, int) override {}
+  void onContextDestroy(const ContextDestroyEvent& e) override {
+    ready = false;
+    widget::FramebufferWidget::onContextDestroy(e);
+  }
   Beekapoo* owner = nullptr;
   void onDragMove(const DragMoveEvent& e) override {
     owner->aimArrangement(owner->arrangePointer +
@@ -22,7 +51,11 @@ struct ArrangeDrag : widget::TransparentWidget {
   void onDragEnd(const DragEndEvent&) override { owner->cancelPanelDrag(); }
 };
 ArrangeDrag* arrangeDrag = nullptr;
-void cancelPanelDrag() { arrangeFrom = arrangeOver = -1; }
+void cancelPanelDrag() {
+  hoveredCaption = -1;
+  pressedCaption.clear();
+  arrangeFrom = arrangeOver = -1;
+}
 
 void toggleArrange() {
   if (!module) return;
@@ -57,9 +90,9 @@ void resetPanelOrder() {
 void appendArrangeMenu(ui::Menu* menu) {
   WeakPtr<Beekapoo> live = this;
   menu->addChild(createMenuItem(
-      arranging         ? "Finish arranging"
-      : arrangeByModule ? "Arrange panel"
-                        : "Arrange panel by module",
+      arranging         ? "Finish Arrange/Rename"
+      : arrangeByModule ? "Arrange/Rename"
+                        : "Arrange/Rename by module",
       panelShortcutsDisabled() ? "" : "[A]",
       [live] {
         if (live) live->toggleArrange();
@@ -72,6 +105,19 @@ void appendArrangeMenu(ui::Menu* menu) {
 }
 
 void aimArrangement(Vec pos) {
+  if (!pressedCaption.empty() &&
+      (pos - captionPress).norm() * getAbsoluteZoom() > 4.f)
+    pressedCaption.clear();
+  hoveredCaption = -1;
+  if (arrangeFrom < 0 || !pressedCaption.empty()) {
+    for (int i = 0; i < int(controlLabels.size()); ++i) {
+      const auto& label = controlLabels[i];
+      if (!label.targets.empty() && label.bounds().contains(pos)) {
+        hoveredCaption = i;
+        break;
+      }
+    }
+  }
   arrangePointer = pos;
   arrangeOver = -1;
   if (!Rect(Vec(), box.size).contains(pos)) return;
@@ -146,16 +192,34 @@ void arrangeButton(const ButtonEvent& e) {
     cancelPanelDrag();
     appendArrangeMenu(createMenu());
   } else if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
-    if (e.action == GLFW_RELEASE)
-      dropArrangement(e.pos);
-    else if (e.action == GLFW_PRESS) {
+    if (e.action == GLFW_RELEASE) {
+      if (!pressedCaption.empty() &&
+          (e.pos - captionPress).norm() * getAbsoluteZoom() <= 4.f) {
+        auto keys = std::move(pressedCaption);
+        cancelPanelDrag();
+        editCaption(std::move(keys));
+      } else {
+        dropArrangement(e.pos);
+        pressedCaption.clear();
+      }
+    } else if (e.action == GLFW_PRESS) {
       if (titleFrame->box.contains(e.pos))
         toggleArrange();
       else {
         aimArrangement(e.pos);
+        if (hoveredCaption >= 0) {
+          captionPress = e.pos;
+          pressedCaption = controlLabels[hoveredCaption].targets;
+        }
         arrangeFrom = arrangeOver;
+        if (arrangeFrom < 0 && !pressedCaption.empty()) {
+          e.consume(arrangeDrag);
+          return;
+        }
         if (arrangeFrom >= 0) {
           arrangeOpening = openingFor(arrangeSlots[arrangeFrom]);
+          arrangeDrag->ready = false;
+          arrangeDrag->setDirty();
           e.consume(arrangeDrag);
           return;
         }

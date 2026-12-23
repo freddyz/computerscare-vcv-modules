@@ -221,7 +221,7 @@ void stepKeyboard() {
 void paintKeyboard(const DrawArgs& args, bool fitViewport) {
   using namespace computerscare::shortcuts;
   std::vector<Entry> entries;
-  entries.emplace_back("A", "Arrange panel");
+  entries.emplace_back("A", "Arrange/Rename");
   for (const auto& binding : keyBindings()) {
     badge(args, this, shortcutButton(binding.action), binding.badge);
     entries.emplace_back(binding.badge, binding.help);
