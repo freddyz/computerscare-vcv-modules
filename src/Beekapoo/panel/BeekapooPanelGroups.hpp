@@ -24,7 +24,7 @@ std::vector<PanelModuleGroup> panelModuleGroups(
     groups.push_back({id, {}, {}, {}});
     return groups.back();
   };
-  // Each list is already sorted by source control ID within a member.
+  // Preserve the chosen order within each member.
   for (auto* item : knobs) {
     auto* p = static_cast<app::ParamWidget*>(item);
     if (p->module) get(p->module->id).params.push_back(item);
@@ -51,6 +51,9 @@ std::vector<PanelModuleGroup> panelModuleGroups(
                      return left.y == right.y ? left.x < right.x
                                               : left.y < right.y;
                    });
+  customization.order.orderAndAppend(groups, [](const PanelModuleGroup& g) {
+    return PanelKey(g.id, PanelKey::Block);
+  });
   return groups;
 }
 void layoutGroupedControls(
@@ -175,7 +178,7 @@ void layoutGroupedControls(
     controlLabels.push_back(
         {Vec(inner.getCenter().x, inner.pos.y), inner.size.x,
          controlLabel(title, memberName(g.id)), false, NVG_ALIGN_CENTER, 14,
-         titleHeight, true, bool(customLabels.count(title))});
+         titleHeight, true, bool(customization.labels.count(title))});
     controlLabels.back().abbreviation = memberName(g.id, true);
     inner.pos.y += titleHeight + 2;
     inner.size.y = std::max(0.f, inner.size.y - titleHeight - 2);

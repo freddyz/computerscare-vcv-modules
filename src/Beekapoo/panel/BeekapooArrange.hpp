@@ -1,0 +1,186 @@
+// Included inside Beekapoo. Keep the drag target alive across panel reflows.
+// A drop changes only display order, never a source widget or cable mapping.
+struct ArrangeSlot {
+  PanelKey key;
+  Rect box;
+  WeakPtr<widget::Widget> face;
+};
+std::vector<ArrangeSlot> arrangeSlots;
+bool arranging = false;
+int arrangeFrom = -1, arrangeOver = -1;
+using Drop = PanelOrder::Drop;
+Drop placement = Drop::Before;
+Vec arrangePointer;
+Rect arrangeOpening;
+
+struct ArrangeDrag : widget::TransparentWidget {
+  Beekapoo* owner = nullptr;
+  void onDragMove(const DragMoveEvent& e) override {
+    owner->aimArrangement(owner->arrangePointer +
+                          e.mouseDelta / owner->getAbsoluteZoom());
+  }
+  void onDragEnd(const DragEndEvent&) override { owner->cancelPanelDrag(); }
+};
+ArrangeDrag* arrangeDrag = nullptr;
+void cancelPanelDrag() { arrangeFrom = arrangeOver = -1; }
+
+void toggleArrange() {
+  if (!module) return;
+  cancelPanelDrag();
+  arranging = !arranging;
+  if (arranging) {
+    setFrontLockMode(false);
+    updateSectionAddButtons(Vec(-1, -1));
+    releaseButtonKeys();
+    if (!arrangeByModule) {
+      auto* action = beginAction("group Beekapoo parameters by module");
+      arrangeByModule = true;
+      groupPortsByModule = false;
+      layoutControls();
+      saveGroup();
+      finishAction(action);
+      return;
+    }
+  }
+  layoutControls();
+}
+
+void resetPanelOrder() {
+  if (customization.order.saved.empty()) return;
+  auto* action = beginAction("reset Beekapoo panel order");
+  customization.order.saved.clear();
+  layoutControls();
+  saveGroup();
+  finishAction(action);
+}
+
+void appendArrangeMenu(ui::Menu* menu) {
+  WeakPtr<Beekapoo> live = this;
+  menu->addChild(createMenuItem(
+      arranging         ? "Finish arranging"
+      : arrangeByModule ? "Arrange panel"
+                        : "Arrange panel by module",
+      panelShortcutsDisabled() ? "" : "[A]",
+      [live] {
+        if (live) live->toggleArrange();
+      },
+      members.empty()));
+  if (!customization.order.saved.empty())
+    menu->addChild(createMenuItem("Reset panel order", "", [live] {
+      if (live) live->resetPanelOrder();
+    }));
+}
+
+void aimArrangement(Vec pos) {
+  arrangePointer = pos;
+  arrangeOver = -1;
+  if (!Rect(Vec(), box.size).contains(pos)) return;
+  // Allow near misses around small jacks without crossing a section boundary.
+  float nearest = 18.f;
+  for (int i = int(arrangeSlots.size()) - 1; i >= 0; --i) {
+    const auto& slot = arrangeSlots[i];
+    if (!slot.box.contains(pos)) {
+      if (arrangeFrom < 0 || slot.key.kind == PanelKey::Block) continue;
+      auto center = slot.box.getCenter();
+      float dx =
+          std::max(0.f, std::abs(pos.x - center.x) - slot.box.size.x * .5f);
+      float dy =
+          std::max(0.f, std::abs(pos.y - center.y) - slot.box.size.y * .5f);
+      float distance = std::hypot(dx, dy);
+      if (distance >= nearest ||
+          !arrangeSlots[arrangeFrom].key.sameList(slot.key))
+        continue;
+      nearest = distance;
+      arrangeOver = i;
+      continue;
+    }
+    if (arrangeFrom >= 0 && !arrangeSlots[arrangeFrom].key.sameList(slot.key)) {
+      if (slot.key.kind != PanelKey::Block &&
+          arrangeSlots[arrangeFrom].key.kind != PanelKey::Block) {
+        arrangeOver = -1;
+        return;
+      }
+      continue;
+    }
+    arrangeOver = i;
+    break;
+  }
+  if (arrangeOver < 0) return;
+  auto r = arrangeSlots[arrangeOver].box;
+  float dx = pos.x - r.getCenter().x;
+  // Only a direct hit swaps. Gaps and the outside quarters insert.
+  if (r.contains(pos) && std::abs(dx) < r.size.x * .25f)
+    placement = Drop::Swap;
+  else
+    placement =
+        (std::abs(dx) < r.size.x * .18f ? arrangeFrom < arrangeOver : dx > 0)
+            ? Drop::After
+            : Drop::Before;
+}
+
+void dropArrangement(Vec pos) {
+  if (arrangeFrom < 0) return;
+  aimArrangement(pos);
+  if (arrangeOver >= 0) {
+    auto from = arrangeSlots[arrangeFrom].key;
+    auto to = arrangeSlots[arrangeOver].key;
+    std::vector<PanelKey> visible;
+    for (auto& slot : arrangeSlots)
+      if (slot.key.sameList(from)) visible.push_back(slot.key);
+    auto next = customization.order;
+    if (next.move(visible, from, to, placement)) {
+      auto* action =
+          beginAction(placement == Drop::Swap ? "swap Beekapoo panel items"
+                                              : "reorder Beekapoo panel");
+      customization.order = std::move(next);
+      layoutControls();
+      saveGroup();
+      finishAction(action);
+    }
+  }
+  cancelPanelDrag();
+}
+
+void arrangeButton(const ButtonEvent& e) {
+  if (e.button == GLFW_MOUSE_BUTTON_RIGHT && e.action == GLFW_PRESS) {
+    cancelPanelDrag();
+    appendArrangeMenu(createMenu());
+  } else if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
+    if (e.action == GLFW_RELEASE)
+      dropArrangement(e.pos);
+    else if (e.action == GLFW_PRESS) {
+      if (titleFrame->box.contains(e.pos))
+        toggleArrange();
+      else {
+        aimArrangement(e.pos);
+        arrangeFrom = arrangeOver;
+        if (arrangeFrom >= 0) {
+          arrangeOpening = openingFor(arrangeSlots[arrangeFrom]);
+          e.consume(arrangeDrag);
+          return;
+        }
+      }
+    }
+  }
+  e.consume(nullptr);
+}
+
+bool arrangeKey(const HoverKeyEvent& e) {
+  if (!module || keyboardBlocked() || (e.mods & RACK_MOD_MASK)) return false;
+  if (e.key == GLFW_KEY_ESCAPE && arranging) {
+    if (e.action == GLFW_PRESS) {
+      if (arrangeFrom >= 0)
+        cancelPanelDrag();
+      else
+        toggleArrange();
+    }
+    return true;
+  }
+  if (e.key != GLFW_KEY_A || (!editSession && panelShortcutsDisabled()) ||
+      members.empty())
+    return false;
+  if (e.action == GLFW_PRESS) toggleArrange();
+  return true;
+}
+
+#include "Beekapoo/drawing/BeekapooArrangeDrawing.hpp"

@@ -85,6 +85,7 @@ inline void routeBeekInput(beekapoo::Beekapoo* owner, beekapoo::Beekapoo::Port& 
 #include "beekapoo-audio-import.hpp"
 #include "beekapoo-generator.hpp"
 #include "beekapoo-combine.hpp"
+#include "beekapoo-arrange.hpp"
 #include "beekapoo-inputs.hpp"
 #include "beekapoo-context.hpp"
 #include "beekapoo-menus.hpp"
@@ -460,6 +461,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   }
   if(std::getenv("BEEKAPOO_AUDIBLE_RULES")){testBeekAudibleDefinitions(add,require);return;}
   if(std::getenv("BEEKAPOO_MODULE_MENU")){testBeekContextMenu(output,scale,add,require,gainModel);testBeekSequence(output,scale,add,require,gainModel);return;}
+  if(std::getenv("BEEKAPOO_ARRANGE")){testBeekArrange(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_GROUP_BLOCKS")){testBeekPanelGroups(output,scale,add,require,gainModel);return;}
   if(std::getenv("BEEKAPOO_REPRO_IMPORT")){testBeekGenerator(output,scale,add,require);return;}
   if(std::getenv("BEEKAPOO_IMPORT_REVIEW")){testBeekImportReview(output,scale,add,require,gainModel);return;}
@@ -2300,6 +2302,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   }
 
   testBeekSerialization(output,scale,add,require,gainModel,mapperModel);
+  testBeekArrange(output,scale,add,require,gainModel);
   testBeekCombine(add,require,gainModel);
   testBeekSelectionDefaults(output,scale,add,require,gainModel);
   testBeekPatchFiles(output,scale,add,require,gainModel);

@@ -12,7 +12,8 @@ struct MergedControls {
     bool input;
     Beekapoo::SharedInput shared;
   };
-  CustomLabels labels;
+  PanelCustomization customization;
+  bool grouped = false, groupedPorts = false;
   std::vector<Mapping> mappings;
   std::set<std::pair<int64_t, int>> parameters, locks;
   std::set<int64_t> panels, routed;
@@ -23,7 +24,12 @@ struct MergedControls {
     if (choice.mode == MergeExposure::Source &&
         owner->module->id == choice.source)
       for (const auto& member : owner->members) keep.insert(member.id);
-    labels.insert(owner->customLabels.begin(), owner->customLabels.end());
+    if (customization.order.saved.empty() &&
+        !owner->customization.order.saved.empty()) {
+      grouped = owner->arrangeByModule;
+      groupedPorts = owner->groupPortsByModule;
+    }
+    customization.append(owner->customization);
     for (const auto& p : owner->parameters)
       parameters.insert({p.id, p.paramId});
     locks.insert(owner->randomLocks.begin(), owner->randomLocks.end());
@@ -44,7 +50,7 @@ struct MergedControls {
     }
   }
   void apply(Beekapoo* owner) const {
-    owner->customLabels.insert(labels.begin(), labels.end());
+    owner->customization = customization;
     owner->randomLocks.insert(locks.begin(), locks.end());
     owner->panelCableIds.insert(panels.begin(), panels.end());
     owner->routedCableIds.insert(routed.begin(), routed.end());
@@ -140,6 +146,8 @@ inline void createSelectedGroup(MergeExposure choice = {}) {
     if (auto* w = rack->getModule(id)) rack->select(w, true);
   auto* change = group->beginAction("create Beekapoo");
   group->collapse();
+  group->arrangeByModule = controls.grouped;
+  group->groupPortsByModule = controls.groupedPorts;
   controls.apply(group);
   if (owners.size() < 2 && preferences().startEmpty) {
     group->clearExposureMappings(3);

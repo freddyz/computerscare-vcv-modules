@@ -68,11 +68,11 @@ void testBeekCustomLabels(const std::string& output, float scale, Add add, Requi
   rename->onAction(action);delete menu;
   auto* editor=dynamic_cast<BeekNameEditor*>(owner->nameEditor.get());require(editor,"Rename must open the label field");
   editor->field->setText("Warble");editor->close(true);APP->scene->removeChild(editor);delete editor;
-  require(owner->customLabels.size()==3,"Renaming a shared caption must rename all three exact parameters");
+  require(owner->customization.labels.size()==3,"Renaming a shared caption must rename all three exact parameters");
   for(auto* w:sources)require(owner->controlLabel({w->module->id,0,4},"")=="Warble","Grouped custom label must apply to each member");
   LabelKey input{sources.front()->module->id,1,0},out{sources.back()->module->id,2,0};
   owner->setControlLabels({input},"Pitch in");owner->setControlLabels({out},"Voice out");
-  auto stored=owner->customLabels;
+  auto stored=owner->customization.labels;
   size_t at=0;
   for(const auto& p:owner->parameters){
     
@@ -111,19 +111,19 @@ void testBeekCustomLabels(const std::string& output, float scale, Add add, Requi
   requireGeometry();
   owner->setControlLabels({individual},"Warble");
 
-  APP->history->undo();owner->step();require(!owner->customLabels.count(individual),"Rename must support undo");
-  APP->history->redo();owner->step();require(owner->customLabels.size()==stored.size(),"Rename must support redo");
+  APP->history->undo();owner->step();require(!owner->customization.labels.count(individual),"Rename must support undo");
+  APP->history->redo();owner->step();require(owner->customization.labels.size()==stored.size(),"Rename must support redo");
   // Unexpose/re-expose keeps the exact target's name.
   auto* param=sources.front()->getParam(4);owner->toggleParameter(param);owner->toggleParameter(param);
   require(owner->controlLabel({sources.front()->module->id,0,4},"")=="Warble","Unexposure must not discard a custom name");
   auto* saved=json_deep_copy(owner->getModule<beekapoo::Module>()->group);owner->restore(saved);json_decref(saved);
-  auto* actualLabels=customLabelsJson(owner->customLabels);auto* expectedLabels=customLabelsJson(stored);
+  auto* actualLabels=customLabelsJson(owner->customization.labels);auto* expectedLabels=customLabelsJson(stored);
   require(json_equal(actualLabels,expectedLabels),"Custom names must survive group save/load");json_decref(actualLabels);json_decref(expectedLabels);
   owner->duplicateAction(false);owner->step();
   Beekapoo* copy=nullptr;for(auto* w:rack->getModules())if(auto* b=dynamic_cast<Beekapoo*>(w))if(b!=owner)copy=b;
   require(copy,"Duplicate must create a second Beek");copy->step();
-  require(copy->customLabels.size()==stored.size(),"Duplicate must retain names");
-  for(const auto& label:copy->customLabels)require(copy->contains(copy->find(label.first.module)->module),"Duplicate labels must refer to copied modules");
+  require(copy->customization.labels.size()==stored.size(),"Duplicate must retain names");
+  for(const auto& label:copy->customization.labels)require(copy->contains(copy->find(label.first.module)->module),"Duplicate labels must refer to copied modules");
   // Add to the original Rack menu in Adjust, Expose and Lock modes.
   owner->editSubpatch();auto* session=static_cast<RackEditSession*>(owner->editSession.get());require(session,"Edit session must open");session->step();
   for(int mode=0;mode<3;++mode){
@@ -175,15 +175,15 @@ void testBeekCustomLabels(const std::string& output, float scale, Add add, Requi
   std::vector<Rect> beforeClear;
   for(const auto& p:owner->parameters)beforeClear.push_back(p.knob->box);
   owner->clearCustomLabels();
-  require(owner->customLabels.empty(),"Clear all custom labels must clear parameters and ports");
+  require(owner->customization.labels.empty(),"Clear all custom labels must clear parameters and ports");
   for(size_t i=0;i<owner->parameters.size();++i)
     require(owner->parameters[i].knob->box.pos.equals(beforeClear[i].pos)&&owner->parameters[i].knob->box.size.equals(beforeClear[i].size),"Clearing custom names must preserve current knob positions and sizes");
   APP->history->undo();owner->step();
-  auto* restoredLabels=customLabelsJson(owner->customLabels);auto* storedLabels=customLabelsJson(stored);
+  auto* restoredLabels=customLabelsJson(owner->customization.labels);auto* storedLabels=customLabelsJson(stored);
   require(json_equal(restoredLabels,storedLabels),"Clearing all custom labels must support undo");
   json_decref(restoredLabels);json_decref(storedLabels);
   rack->deselectAll();rack->select(copy,true);owner->mergeSelection();owner->step();
-  require(owner->customLabels.size()==stored.size()*2,"Merging Beeks must retain both sets of exact control labels");
+  require(owner->customization.labels.size()==stored.size()*2,"Merging Beeks must retain both sets of exact control labels");
   rack->clear();APP->history->clear();
   std::puts("Custom labels: grouped captions, native menus in all edit modes, state preservation, undo/redo, re-exposure, save/load and duplication passed; browser counts and stability passed");
 }

@@ -111,13 +111,13 @@ struct RackEditSession : widget::Widget {
           optionsButton->getAbsoluteOffset(Vec(0, optionsButton->box.size.y));
       WeakPtr<RackEditSession> session = this;
       menu->addChild(createCheckMenuItem(
-          "Show Beekapoo panel", "P",
+          "Show Beekapoo panel", "[P]",
           [session] { return session && session->showPanel; },
           [session] {
             if (session) session->togglePanel();
           }));
       menu->addChild(createCheckMenuItem(
-          "New modules inside", "N",
+          "New modules inside", "[N]",
           [group] { return group && group->captureNewModules; },
           [session] {
             if (session) session->toggleNewModulesInside();
@@ -129,6 +129,17 @@ struct RackEditSession : widget::Widget {
             if (session) session->toggleMemberMarks();
           }));
       menu->addChild(new ui::MenuSeparator);
+      menu->addChild(createMenuLabel("Controls"));
+      menu->addChild(createMenuItem(group->arranging ? "Finish arranging"
+                                    : group->arrangeByModule
+                                        ? "Arrange panel"
+                                        : "Arrange panel by module",
+                                    "[A]", [session] {
+                                      if (!session || !session->owner) return;
+                                      if (!session->showPanel)
+                                        session->togglePanel();
+                                      session->owner->toggleArrange();
+                                    }));
       group->appendClearExposureMenu(menu);
       menu->addChild(createMenuItem(
           "Unlock all params", "",
@@ -141,7 +152,7 @@ struct RackEditSession : widget::Widget {
           [group] {
             if (group) group->clearCustomLabels();
           },
-          group->customLabels.empty()));
+          group->customization.labels.empty()));
       menu->addChild(new ui::MenuSeparator);
       menu->addChild(createSubmenuItem("Sequencer", group->sequenceStatus(),
                                        [group](ui::Menu* sub) {
@@ -192,6 +203,11 @@ struct RackEditSession : widget::Widget {
       button->box.pos = Vec(x, y);
       x += button->box.size.x + gap;
     };
+    exposeButton->visible = !owner || !owner->arranging;
+    if (!exposeButton->visible) {
+      exposeMode = false;
+      exposeButton->clearTooltip();
+    }
     place(done, gap);
     float transportWidth = (transportButtons.size() - 1) * transportGap;
     for (auto* button : transportButtons) transportWidth += button->box.size.x;
@@ -209,6 +225,7 @@ struct RackEditSession : widget::Widget {
   }
   void togglePanel() {
     if (!owner) return;
+    if (showPanel && owner->arranging) owner->toggleArrange();
     showPanel = !showPanel;
     owner->getModule<Module>()->showEditPanel.store(showPanel);
     if (showPanel) {
@@ -360,6 +377,15 @@ struct RackEditSession : widget::Widget {
   void onHoverKey(const HoverKeyEvent& e) override {
     bool blocked = !owner || owner->keyboardBlocked();
     int mods = e.mods & RACK_MOD_MASK;
+    if (!blocked && !mods &&
+        (e.key == GLFW_KEY_A ||
+         (owner->arranging && e.key == GLFW_KEY_ESCAPE))) {
+      if (!showPanel && e.action == GLFW_PRESS) togglePanel();
+      if (owner->arrangeKey(e)) {
+        e.consume(this);
+        return;
+      }
+    }
     if (helpKeys.event(e.key, mods, e.action)) {
       if (blocked) helpKeys.clear();
       showKeyboard = helpKeys.any();
@@ -382,7 +408,7 @@ struct RackEditSession : widget::Widget {
         switch (e.key) {
           case GLFW_KEY_E:
           case GLFW_KEY_X:
-            button = exposeButton;
+            if (!owner->arranging) button = exposeButton;
             break;
           case GLFW_KEY_L:
             button = randomLockButton;
@@ -627,6 +653,7 @@ struct RackEditSession : widget::Widget {
            {"E / X", "Expose controls"},
            {"L", "Lock controls"},
            {"P", "Show panel"},
+           {"A", "Arrange panel"},
            {"N", "Add new modules inside"},
            {"F", "Move far"},
            {"Shift+F", "Move near"}},
@@ -659,7 +686,8 @@ struct RackEditSession : widget::Widget {
     nvgFontFaceId(args.vg, font->handle);
     nvgFontSize(args.vg, 18);
     nvgFillColor(args.vg, nvgRGB(214, 225, 218));
-    const char* description = randomLockMode
+    const char* description = owner && owner->arranging ? "Arranging panel"
+                              : randomLockMode
                                   ? "Click modules or parameters to lock"
                               : exposeMode ? "Click controls to expose"
                                            : "Editing Beekapoo";

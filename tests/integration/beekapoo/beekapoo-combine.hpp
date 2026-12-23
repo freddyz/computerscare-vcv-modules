@@ -15,10 +15,14 @@ void testBeekCombine(Add add, Require require, plugin::Model* gainModel) {
       owner->expose(a,a->getInput(0)); owner->expose(b,b->getOutput(0));
       owner->expose(a,a->getInput(1)); owner->expose(b,b->getOutput(1));
       for (auto& p:owner->ports) if(p.input) routeBeekInput(owner,p);
+      using K = beekapoo::PanelKey;
+      owner->customization.order.saved = {{a->module->id,K::Input,1},{a->module->id,K::Input,0}};
       owner->saveGroup(); return owner;
     };
     auto* first=make(0); auto firstId=first->module->id;
     auto* second=variant ? make(1200) : nullptr; auto secondId=second?second->module->id:-1;
+    auto expectedOrder = first->customization.order.saved;
+    if (second) for (auto key : second->customization.order.saved) expectedOrder.push_back(key);
     first->toggleRandomLock(first->members.front().id,0);
     if(second)second->toggleRandomLock(second->members.front().id,-1);
     auto expectedLocks=first->randomLocks;if(second)expectedLocks.insert(second->randomLocks.begin(),second->randomLocks.end());
@@ -124,6 +128,13 @@ void testBeekCombine(Add add, Require require, plugin::Model* gainModel) {
         if (option==3 || option==4) kept.insert(secondParam);
         require(params==kept && inputs==kept && outputs==int(kept.size()),
                 "Merge choice must preserve exactly the chosen parameters and unpatched jacks");
+      }
+      const auto& order = combined->customization.order.saved;
+      require(order.size()==expectedOrder.size(),"Merge keeps each source order once");
+      for (size_t i=0;i<expectedOrder.size();i+=2) {
+        auto it=std::find(order.begin(),order.end(),expectedOrder[i]);
+        require(it!=order.end() && it+1!=order.end() && *(it+1)==expectedOrder[i+1],
+                "Merging and redo preserve order within each member");
       }
       require(combined->randomLocks==expectedLocks,"Merges preserve sequence locks through Undo/Redo");
       require(actual==expected&&graph()==before,"Combine must preserve module IDs, stacked cables, cross-Beek cables, loopbacks and exterior wires");

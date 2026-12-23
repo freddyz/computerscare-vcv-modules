@@ -14,7 +14,8 @@ void Beekapoo::updateSectionAddButtons(Vec mouse) {
     return grouped && (kind == 0 || groupPortsByModule);
   };
   int active = -1;
-  if (!resizing && !onHandle && !frontLockMode && !exposureLocked()) {
+  if (!arranging && !resizing && !onHandle && !frontLockMode &&
+      !exposureLocked()) {
     if (hoveredSection >= 0) {
       auto* first = sectionRemoveButtons[hoveredSection];
       auto* last = sectionAddButtons[hoveredSection];
@@ -486,6 +487,10 @@ void Beekapoo::sectionControlAction(int kind, int operation) {
     else
       removeExposedControl(targetKind, memberId);
   };
+  if (arrangeByModule && !groupPortsByModule && kind == 0 && operation == 0) {
+    if (hoveredGroupMember >= 0) act(kind, hoveredGroupMember);
+    return;
+  }
   if (!arrangeByModule || !groupPortsByModule) {
     act(kind, -1);
     return;

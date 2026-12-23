@@ -268,7 +268,7 @@ void appendSequenceMenu(ui::Menu* menu) {
               }));
       }));
   menu->addChild(createCheckMenuItem(
-      "Clock enabled", "",
+      "Clock enabled", menuShortcut(KeyAction::Clock),
       [live] { return live && live->getModule<Module>()->clockEnabled.load(); },
       [live] {
         if (live) {
@@ -292,31 +292,34 @@ void appendSequenceMenu(ui::Menu* menu) {
       sequence.steps.size() <= 1));
   menu->addChild(new ui::MenuSeparator);
   menu->addChild(createMenuItem(
-      "Advance", "Actions CV ch 1",
+      "Advance", menuShortcut(KeyAction::Next, "Actions CV ch 1"),
       [live] {
         if (live && live->sequence.steps.size() > 1)
           live->getModule<Module>()->manualClocks.fetch_add(1);
       },
       sequence.steps.size() <= 1));
   menu->addChild(createMenuItem(
-      "Reset", "Actions CV ch 3",
+      "Reset", menuShortcut(KeyAction::Reset, "Actions CV ch 3"),
       [live] {
         if (live && live->sequence.steps.size() > 1)
           live->getModule<Module>()->manualResets.fetch_add(1);
       },
       sequence.steps.size() <= 1));
   menu->addChild(
-      createMenuItem("Save new Sequence Step", "Actions CV ch 14", [live] {
-        if (live) live->appendSequenceStep();
-      }));
+      createMenuItem("Save new Sequence Step",
+                     menuShortcut(KeyAction::New, "Actions CV ch 14"), [live] {
+                       if (live) live->appendSequenceStep();
+                     }));
   menu->addChild(createMenuItem(
-      "Update current step", "Actions CV ch 15",
+      "Update current step",
+      menuShortcut(KeyAction::Update, "Actions CV ch 15"),
       [live] {
         if (live) live->updateSequenceStep();
       },
       !sequenceModified));
   menu->addChild(createMenuItem(
-      "Recall current step", "Actions CV ch 16",
+      "Recall current step",
+      menuShortcut(KeyAction::Recall, "Actions CV ch 16"),
       [live] {
         if (live) live->recallSequenceStep();
       },

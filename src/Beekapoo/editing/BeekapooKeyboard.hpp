@@ -3,6 +3,19 @@ std::shared_ptr<std::function<void(const DrawArgs&)>> shortcutPaint;
 std::map<int, WeakPtr<app::ParamWidget>> heldButtonKeys;
 int buttonKeyBank = 0;
 
+std::string menuShortcut(KeyAction action, std::string detail = "") const {
+  if (panelShortcutsDisabled() || arranging) return detail;
+  for (const auto& binding : keyBindings()) {
+    if (binding.action != action) continue;
+    // Edit mode uses E and X for exposure and N for capturing new modules.
+    if (editSession && (binding.key == GLFW_KEY_E ||
+                        binding.key == GLFW_KEY_X || binding.key == GLFW_KEY_N))
+      return detail;
+    if (!detail.empty()) detail += "  ";
+    return detail + "[" + binding.badge + "]";
+  }
+  return detail;
+}
 bool panelShortcutsDisabled() const {
   return !editSession && preferences().disablePanelShortcuts;
 }
@@ -208,6 +221,7 @@ void stepKeyboard() {
 void paintKeyboard(const DrawArgs& args, bool fitViewport) {
   using namespace computerscare::shortcuts;
   std::vector<Entry> entries;
+  entries.emplace_back("A", "Arrange panel");
   for (const auto& binding : keyBindings()) {
     badge(args, this, shortcutButton(binding.action), binding.badge);
     entries.emplace_back(binding.badge, binding.help);

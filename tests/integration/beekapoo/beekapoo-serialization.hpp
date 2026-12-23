@@ -84,7 +84,7 @@ void testBeekSerialization(const std::string& output, float scale, Add add,
             "Portable mapper binds to its own restored voice, never the original");
     require(voice->params[0].getValue() == .37f && voice->params[6].getValue() == .77f,
             "Live parameter values survive serialization exactly");
-    require(owner->randomLocked(voice->id, 6) && owner->customLabels.size() == 2,
+    require(owner->randomLocked(voice->id, 6) && owner->customization.labels.size() == 2,
             "Locks and custom labels survive with remapped member references");
     require(owner->parameters.size() == 2 && owner->ports.size() == expectedPorts,
             "Exposure mappings survive serialization");

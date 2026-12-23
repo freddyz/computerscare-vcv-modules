@@ -31,7 +31,7 @@
 #include "Beekapoo/panel/BeekapooCompactLayout.hpp"
 #include "Beekapoo/panel/BeekapooControlStrip.hpp"
 #include "Beekapoo/panel/BeekapooCpuMeter.hpp"
-#include "Beekapoo/panel/BeekapooCustomLabels.hpp"
+#include "Beekapoo/panel/BeekapooCustomization.hpp"
 #include "Beekapoo/panel/BeekapooKnob.hpp"
 #include "Beekapoo/panel/BeekapooLabels.hpp"
 #include "Beekapoo/panel/BeekapooLayout.hpp"
@@ -1718,7 +1718,7 @@ struct Beekapoo : app::ModuleWidget {
     app::ParamWidget* knob;
   };
   std::vector<Parameter> parameters;
-  CustomLabels customLabels;
+  PanelCustomization customization;
   std::string sourceLabel(LabelKey key);
   std::string portCaption(PortFace* face, const std::string& fallback) const {
     for (const auto& p : ports)
@@ -1727,22 +1727,22 @@ struct Beekapoo : app::ModuleWidget {
     return fallback;
   }
   std::string controlLabel(LabelKey key, const std::string& fallback) const {
-    auto it = customLabels.find(key);
-    return it == customLabels.end() ? fallback : it->second;
+    auto it = customization.labels.find(key);
+    return it == customization.labels.end() ? fallback : it->second;
   }
   std::vector<LabelKey> labelTargets(LabelKey key, bool grouped);
   void setControlLabels(const std::vector<LabelKey>& keys,
                         const std::string& text);
   void clearCustomLabels() {
-    if (customLabels.empty()) return;
+    if (customization.labels.empty()) return;
     std::vector<LabelKey> keys;
-    for (const auto& entry : customLabels) keys.push_back(entry.first);
+    for (const auto& entry : customization.labels) keys.push_back(entry.first);
     setControlLabels(keys, "");
   }
   bool hasCustomPortLabel(PortFace* face) const {
     for (const auto& p : ports)
       if (p.face == face)
-        return customLabels.count({p.id, p.input ? 1 : 2, p.portId});
+        return customization.labels.count({p.id, p.input ? 1 : 2, p.portId});
     return false;
   }
   bool mappingExposed(LabelKey key);
@@ -2056,6 +2056,11 @@ struct Beekapoo : app::ModuleWidget {
     APP->history->push(action);
   }
   void onHover(const HoverEvent& e) override {
+    if (arranging) {
+      aimArrangement(e.pos);
+      e.consume(this);
+      return;
+    }
     frontLockHover = {-1, -1};
     if (auto* p = frontLockParameter(e.pos)) {
       frontLockHover = {p->id, p->paramId};
@@ -2071,9 +2076,11 @@ struct Beekapoo : app::ModuleWidget {
   }
   void onLeave(const LeaveEvent& e) override {
     frontLockHover = {-1, -1};
+    if (arrangeFrom < 0) arrangeOver = -1;
     ModuleWidget::onLeave(e);
   }
   void onHoverScroll(const HoverScrollEvent& e) override {
+    if (arranging) return;
     if (frontLockParameter(e.pos)) {
       e.consume(this);
       return;
@@ -2081,6 +2088,10 @@ struct Beekapoo : app::ModuleWidget {
     ModuleWidget::onHoverScroll(e);
   }
   void onButton(const ButtonEvent& e) override {
+    if (arranging) {
+      arrangeButton(e);
+      return;
+    }
     if (auto* p = frontLockParameter(e.pos)) {
       if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
         if (e.action == GLFW_PRESS) toggleParameterLock(p->id, p->paramId);
@@ -2267,9 +2278,13 @@ struct Beekapoo : app::ModuleWidget {
       menu->box.pos =
           growButton->getAbsoluteOffset(Vec(0, growButton->box.size.y));
       WeakPtr<Beekapoo> live = this;
-      menu->addChild(createMenuItem("Edit Subpatch", "", [live] {
-        if (live) live->editSubpatch();
-      }));
+      menu->addChild(createMenuItem("Edit Subpatch",
+                                    menuShortcut(KeyAction::Edit), [live] {
+                                      if (live) live->editSubpatch();
+                                    }));
+      menu->addChild(new ui::MenuSeparator);
+      menu->addChild(createMenuLabel("Controls"));
+      appendArrangeMenu(menu);
       menu->addChild(createMenuItem("Simplify exposed ports", "", [live] {
         if (live) live->compactSubpatch();
       }));
@@ -2287,11 +2302,12 @@ struct Beekapoo : app::ModuleWidget {
           [live] {
             if (live) live->clearCustomLabels();
           },
-          customLabels.empty()));
+          customization.labels.empty()));
       menu->addChild(new ui::MenuSeparator);
-      menu->addChild(createMenuItem(quickSaveSubpatchLabel, "", [live] {
-        if (live) live->saveBeekVersionAction();
-      }));
+      menu->addChild(createMenuItem(quickSaveSubpatchLabel,
+                                    menuShortcut(KeyAction::Save), [live] {
+                                      if (live) live->saveBeekVersionAction();
+                                    }));
       menu->addChild(createMenuItem("Save Subpatch...", "", [live] {
         if (live) live->saveBeekDialog();
       }));
@@ -2362,6 +2378,9 @@ struct Beekapoo : app::ModuleWidget {
     auto* mappedControls = new MappedControls;
     mappedControls->owner = this;
     controls = mappedControls;
+    arrangeDrag = new ArrangeDrag;
+    arrangeDrag->owner = this;
+    addChild(arrangeDrag);
     addChild(controls);
     // Captions belong above the panel controls but below hover actions.
     lettering = new Lettering;
@@ -2477,6 +2496,11 @@ struct Beekapoo : app::ModuleWidget {
   void saveGroup() {
     auto* m = getModule<Module>();
     if (!m) return;
+    if (!customization.labels.empty() || !customization.order.saved.empty()) {
+      std::set<int64_t> ids;
+      for (const auto& member : members) ids.insert(member.id);
+      customization.retainMembers([&](int64_t id) { return ids.count(id); });
+    }
     if (members.empty() && !editSession && generation.version == 0) {
       m->publishSequence(SequenceBank());
       m->saveGroup(nullptr);
@@ -2485,14 +2509,7 @@ struct Beekapoo : app::ModuleWidget {
     auto* root = json_object();
     if (auto* record = generation.toJson())
       json_object_set_new(root, "generation", record);
-    for (auto it = customLabels.begin(); it != customLabels.end();) {
-      auto* child = find(it->first.module);
-      if (!child || !contains(child->module))
-        it = customLabels.erase(it);
-      else
-        ++it;
-    }
-    json_object_set_new(root, "customLabels", customLabelsJson(customLabels));
+    customization.write(root);
     json_object_set_new(root, "owner", json_integer(m->id));
     if (auto* editing = editSessionState())
       json_object_set_new(root, "editing", editing);
@@ -3255,8 +3272,8 @@ struct Beekapoo : app::ModuleWidget {
     // planning or artwork identity. Different names share the existing space.
     auto displayName = [&](const ParamCell& cell) {
       auto* p = static_cast<app::ParamWidget*>(active[cell.index]);
-      auto it = customLabels.find({p->module->id, 0, p->paramId});
-      return it == customLabels.end() ? std::string() : it->second;
+      auto it = customization.labels.find({p->module->id, 0, p->paramId});
+      return it == customization.labels.end() ? std::string() : it->second;
     };
     std::map<std::string, std::set<std::string>> variants;
     for (const auto& cell : cells)
@@ -3581,6 +3598,7 @@ struct Beekapoo : app::ModuleWidget {
         parent == homeRack->getModuleContainer())
       homeRack->setModulePosForce(this, box.pos);
   }
+#include "Beekapoo/panel/BeekapooArrange.hpp"
 #include "Beekapoo/panel/BeekapooPanelGroups.hpp"
   void finishPanelResize();
   void restoreRegenerationView(Vec panelPosition, Vec offset, float zoom);
@@ -3606,6 +3624,9 @@ struct Beekapoo : app::ModuleWidget {
   }
   void layoutControls() {
     auto* state = getModule<Module>();
+    cancelPanelDrag();
+    arrangeSlots.clear();
+    if (!state || !arrangeByModule || members.empty()) arranging = false;
     controlsHidden = state && state->hideControls.load();
     presentationReady = inputTopologyReady = false;
     for (auto* frames :
@@ -3661,6 +3682,32 @@ struct Beekapoo : app::ModuleWidget {
                           memberName(p->id)};
       }
     }
+    std::map<widget::Widget*, PanelKey> keys;
+    if (arrangeByModule) {
+      for (auto& p : parameters)
+        keys[p.knob] = PanelKey(p.id, PanelKey::Param, p.paramId);
+      for (auto& p : ports)
+        keys[p.face] = PanelKey(
+            p.id,
+            groupPortsByModule
+                ? (p.input ? PanelKey::Input : PanelKey::Output)
+                : (p.input ? PanelKey::CommonInput : PanelKey::CommonOutput),
+            p.portId, p.shared.key);
+      for (auto& list : items)
+        customization.order.orderAndAppend(
+            list, [&](widget::Widget* item) { return keys.at(item); });
+    }
+    DEFER({
+      if (arranging) {
+        for (auto& region : groupedSections[0])
+          arrangeSlots.push_back({PanelKey(region.memberId, PanelKey::Block),
+                                  region.block, nullptr});
+        for (auto& list : items)
+          for (auto* item : list)
+            if (item->visible)
+              arrangeSlots.push_back({keys.at(item), item->box, item});
+      }
+    });
     if (arrangeByModule &&
         (!items[0].empty() ||
          (groupPortsByModule && (!items[1].empty() || !items[2].empty())))) {
@@ -3844,7 +3891,7 @@ struct Beekapoo : app::ModuleWidget {
     sequence.steps.clear();
     generation =
         GenerationRecord::fromJson(json_object_get(root, "generation"));
-    customLabels = readCustomLabels(json_object_get(root, "customLabels"));
+    customization.read(root);
     arrangeByModule = json_is_true(json_object_get(root, "arrangeByModule"));
     groupPortsByModule = arrangeByModule && json_is_true(json_object_get(
                                                 root, "groupPortsByModule"));
@@ -4085,7 +4132,7 @@ struct Beekapoo : app::ModuleWidget {
     ports.clear();
     members.clear();
     randomLocks.clear();
-    customLabels.clear();
+    customization = PanelCustomization{};
     subpatchPositions.clear();
     panelCableIds.clear();
     routedCableIds.clear();
@@ -4644,10 +4691,11 @@ struct Beekapoo : app::ModuleWidget {
   }
   void onHoverKey(const HoverKeyEvent& e) override {
     WeakPtr<Beekapoo> safe = this;
-    if (handleKeyboard(e)) {
+    if (arrangeKey(e) || (!arranging && handleKeyboard(e))) {
       e.consume(safe.get());
       return;
     }
+    if (arranging) return;
     if (!module || keyboardBlocked()) return;
     if (e.action == GLFW_PRESS && e.key == GLFW_KEY_U &&
         (e.mods & RACK_MOD_MASK) == RACK_MOD_CTRL) {
@@ -4888,7 +4936,9 @@ struct Beekapoo : app::ModuleWidget {
   Rect logoTarget() { return headerLogoArea; }
   void draw(const DrawArgs& args) override {
     lettering->box.size = box.size;
-    ModuleWidget::draw(args);
+    drawAroundOpening(args,
+                      [&](const DrawArgs& part) { ModuleWidget::draw(part); });
+    if (arranging) drawArrangement(args);
     if (mergeHighlighted || (returnHighlight > 0 && !editSession)) {
       drawing::drawReturnHighlight(args.vg, box.size,
                                    mergeHighlighted ? .8f : returnHighlight,
@@ -5070,7 +5120,9 @@ struct Beekapoo : app::ModuleWidget {
     }
   }
   void drawLayer(const DrawArgs& args, int layer) override {
-    ModuleWidget::drawLayer(args, layer);
+    drawAroundOpening(args, [&](const DrawArgs& part) {
+      ModuleWidget::drawLayer(part, layer);
+    });
     if (layer == 1) paintFrontLocks(args);
   }
   float subpatchCpuPercent() const {
@@ -5143,14 +5195,15 @@ struct Beekapoo : app::ModuleWidget {
 
     if (!menu->children.empty()) menu->addChild(new ui::MenuSeparator);
     menu->addChild(createMenuLabel("Subpatch"));
-    menu->addChild(
-        createMenuItem("Edit Subpatch", "", [this] { editSubpatch(); }));
+    menu->addChild(createMenuItem("Edit Subpatch",
+                                  menuShortcut(KeyAction::Edit),
+                                  [this] { editSubpatch(); }));
     renameMenu(menu);
     menu->addChild(
         createMenuItem("Load Subpatch…", "", [this] { loadBeekDialog(); }));
     menu->addChild(createMenuItem(
-        quickSaveSubpatchLabel, "", [this] { saveBeekVersionAction(); },
-        members.empty()));
+        quickSaveSubpatchLabel, menuShortcut(KeyAction::Save),
+        [this] { saveBeekVersionAction(); }, members.empty()));
     menu->addChild(createMenuItem(
         "Save Subpatch...", "", [this] { saveBeekDialog(); }, members.empty()));
     menu->addChild(
@@ -5163,6 +5216,7 @@ struct Beekapoo : app::ModuleWidget {
 
     menu->addChild(new ui::MenuSeparator);
     menu->addChild(createMenuLabel("Controls"));
+    appendArrangeMenu(menu);
     appendClearExposureMenu(menu);
     appendExposureLock(menu);
     menu->addChild(

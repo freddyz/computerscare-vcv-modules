@@ -28,6 +28,8 @@ Use **Clear exposed...** in the three-dot menu to clear **Params**, **Inputs**, 
 
 Use **Lock exposure** in the three-dot menu to hide the front-panel section controls that appear on hover. You can still expose controls in Edit mode.
 
+Press **A** or choose **Arrange panel** from the three-dot menu in normal or Edit mode. This switches **By control type** to **Parameters by module**. Drag a module heading to move its block, or drag a control within its section. Drop on the center to swap, or at the left or right edge to insert before or after. **Esc** cancels a drag. Click **Done** to finish. Each section stays automatic until you move something. **Reset panel order** restores automatic ordering throughout.
+
 Right-click an exposed param or jack and choose **Rename control** to change its front-panel label. In a layout grouped by module, the param and jack menus also offer **Rename module** on the front panel and in Edit mode.
 
 ## MIDI Mapping

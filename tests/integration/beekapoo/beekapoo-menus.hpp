@@ -125,6 +125,38 @@ void testBeekContextMenu(const std::string& output, float scale, Add add,
   scene->removeChild(nativeOverlay);
   delete nativeOverlay;
   require(!native.empty(), "The regular module must supply native actions");
+  auto checkHints = [&](ui::Menu* menu, bool enabled) {
+    std::string section;
+    int matched = 0;
+    for (auto* row : menu->children) {
+      if (auto* label = dynamic_cast<ui::MenuLabel*>(row)) section = label->text;
+      auto* item = dynamic_cast<ui::MenuItem*>(row);
+      if (!item) continue;
+      std::string hint;
+      if (item->text == "Edit Subpatch") hint = "[E]";
+      else if (item->text == "Quick Save Subpatch") hint = "[⇧S]";
+      else if (item->text.find("Arrange panel") == 0) {
+        require(section == "Controls", "Arrange panel belongs under Controls");
+        hint = "[A]";
+      } else continue;
+      require(item->rightText == (enabled ? hint : ""), "Menu shortcuts follow preferences");
+      ++matched;
+    }
+    require(matched == 3, "Both menus include Edit, Quick Save and Arrange");
+  };
+  auto& shortcutsDisabled = beekapoo::preferences().disablePanelShortcuts;
+  bool previous = shortcutsDisabled;
+  DEFER({ shortcutsDisabled = previous; });
+  for (bool disabled : {true, false}) {
+    shortcutsDisabled = disabled;
+    owner->growButton->action();
+    auto* overlay = scene->children.back();
+    auto* menu = dynamic_cast<ui::Menu*>(overlay->children.front());
+    require(menu, "Three-dot menu opens");
+    checkHints(menu, !disabled);
+    scene->removeChild(overlay);
+    delete overlay;
+  }
   for (bool selected : {false, true}) {
     rack->deselectAll();
     if (selected) rack->select(outside, true);
@@ -132,6 +164,7 @@ void testBeekContextMenu(const std::string& output, float scale, Add add,
     auto* overlay = scene->children.back();
     auto* menu = dynamic_cast<ui::Menu*>(overlay->children.front());
     require(menu, "Rack must open the actual module context menu");
+    checkHints(menu, true);
     auto heading = menu->children.begin();
     auto* title = dynamic_cast<ui::MenuLabel*>(*heading++);
     auto* byline = dynamic_cast<ui::MenuLabel*>(*heading);

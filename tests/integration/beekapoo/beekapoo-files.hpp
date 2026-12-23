@@ -450,12 +450,25 @@ void testBeekPatchFiles(const std::string& output,float scale,Add add,Require re
       for(int kind=0;kind<3;++kind)
         json_array_append_new(names,json_pack("{s:I,s:i,s:i,s:s}","module",json_int_t(child),"kind",kind,"index",0,"name",(std::string(prefix)+std::to_string(kind)).c_str()));
       json_object_set_new(group,"customLabels",names);
+      beekapoo::PanelOrder order;
+      order.saved={{child,beekapoo::PanelKey::Param,3},{child,beekapoo::PanelKey::Param,0}};
+      order.write(group);
+      json_object_set_new(group,"arrangeByModule",json_true());
     };
     labels(firstGroup,firstGain,"First ");labels(secondGroup,secondChildId,"Second ");
     auto verifyLabels=[&] {
-      require(receiver->customLabels.size()==6,"Entire patch must preserve every parameter, input and output custom label");
+      require(receiver->customization.labels.size()==6,"Entire patch must preserve every parameter, input and output custom label");
+      const auto& order=receiver->customization.order.saved;
+      require(receiver->arrangeByModule && order.size()>=4,"Entire patch retains custom layout");
+      for (const auto& entry:receiver->customization.labels) {
+        if(entry.first.kind!=0)continue;
+        auto id=entry.first.module;
+        auto it=std::find(order.begin(),order.end(),beekapoo::PanelKey(id,beekapoo::PanelKey::Param,3));
+        require(it!=order.end() && it+1!=order.end() && *(it+1)==beekapoo::PanelKey(id,beekapoo::PanelKey::Param,0),
+                "Imported order refers to the same remapped control as its label");
+      }
       std::set<std::string> names;
-      for(const auto& label:receiver->customLabels) {
+      for(const auto& label:receiver->customization.labels) {
         names.insert(label.second);
         require(receiver->contains(APP->engine->getModule(label.first.module))&&label.first.index==0,"Combined labels must reference their remapped child and exact control");
         require(label.second=="First "+std::to_string(label.first.kind)||label.second=="Second "+std::to_string(label.first.kind),"Combining must preserve label kinds");

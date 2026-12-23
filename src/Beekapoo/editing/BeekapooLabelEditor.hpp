@@ -40,9 +40,9 @@ void Beekapoo::setControlLabels(const std::vector<LabelKey>& keys,
     auto* child = find(key.module);
     if (!child || !contains(child->module)) continue;
     if (text.empty())
-      customLabels.erase(key);
+      customization.labels.erase(key);
     else
-      customLabels[key] = text;
+      customization.labels[key] = text;
   }
   layoutControls();
   saveGroup();
@@ -67,7 +67,7 @@ void Beekapoo::appendLabelMenu(ui::Menu* menu, LabelKey key, bool grouped) {
       [live, key] {
         if (live) live->setControlLabels({key}, "");
       },
-      !customLabels.count(key)));
+      !customization.labels.count(key)));
 }
 void Beekapoo::appendModuleRename(ui::Menu* menu, int64_t id) {
   if (!arrangeByModule) return;
