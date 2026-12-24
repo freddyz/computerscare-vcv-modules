@@ -7,7 +7,7 @@
 namespace beekapoo {
 struct ModuleGroupCount {
   int params = 0, inputs = 0, outputs = 0;
-  float extraWeight = 0;
+  float extraWeight = 0, areaFactor = 1;
 };
 struct ModuleGroupRect {
   float x, y, width, height;
@@ -74,10 +74,11 @@ inline std::vector<ModuleGroupRect> moduleGroupLayout(
     const float portRow = unit >= 24 ? 40.f : 24.f;
     std::vector<float> weights;
     for (const auto& g : groups)
-      weights.push_back(30.f * std::max(36, unit + 12) +
-                        (g.params + g.extraWeight) * (unit + 2) *
-                            (unit + caption) +
-                        (g.inputs + g.outputs) * 36.f * (portRow + 10));
+      weights.push_back(
+          g.areaFactor *
+          (30.f * std::max(36, unit + 12) +
+           (g.params + g.extraWeight) * (unit + 2) * (unit + caption) +
+           (g.inputs + g.outputs) * 36.f * (portRow + 10)));
     std::function<Plan(int, int, ModuleGroupRect, int)> pack;
     pack = [&](int begin, int end, ModuleGroupRect area, int depth) -> Plan {
       if (end - begin == 1) {

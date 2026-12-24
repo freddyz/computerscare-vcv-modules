@@ -3705,12 +3705,15 @@ struct Beekapoo : app::ModuleWidget {
             auto shape = face->geometry(false);
             float edge = 0;
             for (auto point : shape.back) edge = std::max(edge, point.y);
-            buttonCaptionBottom[captionKey(cell)] = std::max(
-                buttonCaptionBottom[captionKey(cell)],
-                item->box.pos.y + (face->box.pos.y + edge) * scale + 3.f);
+            buttonCaptionBottom[captionKey(cell)] =
+                std::max(buttonCaptionBottom[captionKey(cell)],
+                         std::max(item->box.getBottom() + 1.f,
+                                  item->box.pos.y +
+                                      (face->box.pos.y + edge) * scale + 3.f));
           }
       }
     }
+    size_t firstCaption = controlLabels.size();
     for (auto cell : cells) {
       auto key = captionKey(cell);
       bool split = splitCaption(cell);
@@ -3796,6 +3799,20 @@ struct Beekapoo : app::ModuleWidget {
            displayCaptions.count(entry.first) != 0});
       controlLabels.back().sizingGroup = caption.sizingGroup;
       controlLabels.back().targets = captionTargets.at(entry.first);
+    }
+    // A switch can be shorter than its hit box. Keep captions between the
+    // bottom of that box and the next row, even in the compact layout.
+    for (size_t i = firstCaption; i < controlLabels.size(); ++i) {
+      auto& l = controlLabels[i];
+      Rect r = l.bounds();
+      float end = std::min(bottom, r.getBottom());
+      for (auto* item : active) {
+        auto b = item->box;
+        if (b.pos.y > r.pos.y && b.pos.x < r.getRight() &&
+            b.getRight() > r.pos.x)
+          end = std::min(end, b.pos.y - 1);
+      }
+      l.maxHeight = std::max(1.f, end - r.pos.y);
     }
   }
   void layoutPortBlock(const std::vector<widget::Widget*>& items,
@@ -5448,7 +5465,7 @@ struct Beekapoo : app::ModuleWidget {
           }
           if (label.readable) break;
         }
-        if ((label.required || label.preserveCase) && !label.readable) {
+        if (!label.readable) {
           // Even unusual third-party labels retain a visible identifier.
           // Ordinary layouts reserve >=12 px for it; this is only a last
           // resort for pathological names or an exceptionally dense panel.
@@ -5470,7 +5487,8 @@ struct Beekapoo : app::ModuleWidget {
                       height / std::max(1.f, label.lineHeight * 1.02f)));
           label.preparedText = text;
           label.lines = {text};
-          label.lineHeight = height;
+          label.lineHeight =
+              std::min(height, label.lineHeight * label.preparedSize / 8.f);
           label.readable = true;
         }
         label.prepared = true;

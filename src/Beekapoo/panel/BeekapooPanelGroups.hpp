@@ -129,11 +129,21 @@ void layoutGroupedControls(
     }
     c.inputs = g.inputs.size();
     c.outputs = g.outputs.size();
+    // A preference affects the next pack, never the validity of saved bounds.
+    static constexpr float factors[] = {1.f, .65f, 1.12f, 1.55f, 2.25f};
+    auto key = LabelKey{
+        g.id,
+        customization.custom.active ? customHeadingLabel : moduleHeadingLabel,
+        0};
+    c.areaFactor = factors[customization.looks.get(key).weight];
     counts.push_back(c);
   }
   // Preferred sizes may affect packing, never the minimum panel width.
   auto minimumCounts = counts;
-  for (auto& c : minimumCounts) c.extraWeight = 0;
+  for (auto& c : minimumCounts) {
+    c.extraWeight = 0;
+    c.areaFactor = 1;
+  }
   float minimum = 45, groupTop = 0, groupBottom = 0;
   CompactPanelLayout portPlan;
   auto fits = [&](float width) {

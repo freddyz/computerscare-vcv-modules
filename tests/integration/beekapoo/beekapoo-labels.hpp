@@ -36,6 +36,18 @@ void testBeekGroupedNumbers(const std::string& output,float scale,Add add,Requir
     auto* parent=owner->parent;auto pos=owner->box.pos;parent->removeChild(owner);owner->box.pos=Vec();
     capture(owner,output+(numbered?"/native-channel-numbers.png":"/duplicate-level-numbers.png"),scale,false);
     owner->box.pos=pos;parent->addChild(owner);
+    auto& looks=owner->customization.looks;
+    looks.grouping=beekapoo::Plain;
+    owner->layoutControls();
+    require(!one->groupedNumber&&!two->groupedNumber,"Unnumbered hides both badges");
+    for(auto& p:owner->parameters)looks.overrides[{p.id,0,p.paramId}].grouping=beekapoo::Numbered;
+    owner->layoutControls();verify();
+    looks.overrides.clear();
+    looks.grouping=beekapoo::Separate;
+    owner->layoutControls();
+    require(!one->groupedNumber&&!two->groupedNumber,"Individual captions hide badges");
+    looks.grouping=beekapoo::Natural;
+    owner->layoutControls();verify();
     owner->setControlLabels({{first->module->id,0,a}},"Solo");
     require(!one->groupedNumber&&!two->groupedNumber,"A separate caption must not display a redundant group number");
     owner->setControlLabels({{first->module->id,0,a}},"");verify();

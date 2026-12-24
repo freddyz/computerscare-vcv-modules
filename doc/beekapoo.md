@@ -53,6 +53,15 @@ Under **Labels**, set the maximum text size for module headings and for params a
 
 Click a label to rename it. Outside Arrange/Rename, right-click a param or jack for **Rename control** or, in either module view, **Rename module**. **Tab** and **Shift+Tab** save and move to the next or previous label. You can also click another control, including the original in Edit mode (**E**). **Use calculated name** clears the custom label.
 
+### Panel appearance
+
+- **Control styles** sets the knobs and switches for the whole panel. Pick a style in the rename dialog to override it. **Panel** follows the panel setting.
+- **Labels > Repeated controls** sets how matching params share a label. Choose **Individual** for separate labels or **Unnumbered** to drop the numbers. You can change this for one group in the dialog.
+- **Hide** frees the label space. **Labels > Show hidden labels** brings them back.
+- Click a block heading in Arrange/Rename to pick a color. To edit the six **Custom** colors, enter a hex color under **Control styles > Custom palette** and press **Enter**. Existing blocks keep their colors.
+
+Each view saves its layout. Resizing the panel or changing the exposed controls can move things. To give a block more or less room, choose **Block size on repack**, then **Repack**. This leaves the knob size settings alone.
+
 ### Param size
 
 Right-click a knob or button and choose **Size**. In Arrange/Rename, **Shift+scroll** changes the size under the pointer.

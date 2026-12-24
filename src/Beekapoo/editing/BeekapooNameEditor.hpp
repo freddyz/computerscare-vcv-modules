@@ -174,6 +174,13 @@ struct BeekNameEditor : ui::MenuOverlay {
     }
     if (!keys.empty() && keys.front().kind >= moduleHeadingLabel) {
       auto key = keys.front();
+      auto size = row("Block size on repack", 6);
+      for (int i = 0; i <= 4; i++)
+        size(i, controlSizeName(i), looks.get(key).weight == i, [this, key, i] {
+          owner->changeLooks(
+              [&](PanelLooks& c) { c.overrides[key].weight = i; });
+        });
+      size(5, "Repack", false, [this] { owner->repackBlocks(); });
       auto pick = row("Palette", 4);
       const char* names[] = {"Lake", "Harvest", "Paper", "Custom"};
       for (int i = 0; i < 4; i++)

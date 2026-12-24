@@ -156,6 +156,71 @@ void fuzzBeekSizes(const std::string& output, float scale, Add add,
       std::printf("PAIR %d %.1f %.1f\n", 100 + n, huge, p.knob->box.size.x);
       break;
     }
+    // Keep the original RNG stream intact for before/after comparisons.
+    std::mt19937 style(3000 + n);
+    auto& looks = panel->customization.looks;
+    looks.grouping = n % 4;
+    looks.knob = beekapoo::faceCatalog(false)[n % 8].id;
+    looks.button = beekapoo::faceCatalog(true)[n % 5].id;
+    looks.customPalette[3] = 0x154000 + n;
+    for (auto& p : panel->parameters) {
+      auto& o = looks.overrides[{p.id, 0, p.paramId}];
+      o.hidden = style() % 5 == 0;
+      o.grouping = int(style() % 5) - 1;
+      auto& faces =
+          beekapoo::faceCatalog(panel->switchKey({p.id, 0, p.paramId}));
+      if (style() % 2) o.face = faces[style() % faces.size()].id;
+    }
+    for (auto& p : panel->ports)
+      looks.overrides[{p.id, p.input ? 1 : 2, p.portId}].hidden = style() % 2;
+    for (int view : {1, 2, 3, 0}) {
+      panel->setPanelArrangement(view);
+      if (view == 1 || view == 3)
+        for (auto& section : panel->groupedSections[0]) {
+          auto& o = looks.overrides[{section.memberId,
+                                     view == 3 ? beekapoo::customHeadingLabel
+                                               : beekapoo::moduleHeadingLabel,
+                                     0}];
+          o.color = beekapoo::presetPalette(n % 3)[style() % 6];
+          o.hidden = style() % 4 == 0;
+          o.weight = style() % 5;
+        }
+      panel->repackBlocks();
+      before[view] = geometry();
+      for (auto& l : panel->controlLabels)
+        for (auto k : l.targets)
+          require(!looks.get(k).hidden, "Hidden caption appeared");
+      for (auto& p : panel->parameters) {
+        auto r = p.knob->box;
+        require(r.size.x > 0 && r.size.y > 0 && r.pos.x >= -1 &&
+                    r.pos.y >= -1 && r.getRight() <= panel->box.size.x + 1 &&
+                    r.getBottom() <= 381,
+                "Invalid styled control");
+      }
+      if (view == n % 4) {
+        parent->removeChild(panel);
+        panel->box.pos = Vec();
+        capture(panel, output + "/styled-" + std::to_string(n + 100) + ".png",
+                scale, false);
+        parent->addChild(panel);
+      }
+    }
+    panel->saveGroup();
+    saved = json_deep_copy(panel->getModule<beekapoo::Module>()->group);
+    panel->restore(saved);
+    json_decref(saved);
+    require(looks.customPalette[3] == 0x154000 + n && looks.grouping == n % 4,
+            "Palette and labels round trip");
+    for (int view : {0, 3, 2, 1}) {
+      panel->setPanelArrangement(view);
+      auto after = geometry();
+      require(after.size() == before[view].size(),
+              "Styled layout count changed");
+      for (size_t i = 0; i < after.size(); i++)
+        require((after[i].pos - before[view][i].pos).norm() < .02f &&
+                    (after[i].size - before[view][i].size).norm() < .02f,
+                "Styled geometry moved");
+    }
   }
   rack->clear();
   APP->history->clear();

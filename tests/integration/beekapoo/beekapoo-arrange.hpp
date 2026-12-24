@@ -208,7 +208,14 @@ void testBeekArrange(const std::string& output, float scale, Add add,
       require(k.module==(rightBlock?right:left),"Finish left block before right block");
       if(!stops.empty() && k.kind!=beekapoo::moduleHeadingLabel) {
         const auto& previous=owner->controlLabels[stops.back()];
-        if (std::abs(previous.pos.y-label.pos.y)<1.f)
+        // A short switch and a tall knob can share a row even when
+        // their captions have different baselines. Check the controls.
+        auto prev=previous.targets.front();
+        bool sameRow=std::abs(previous.pos.y-label.pos.y)<1.f;
+        if(prev.kind==0 && k.kind==0)
+          sameRow=std::abs(box(K(prev.module,K::Param,prev.index)).getCenter().y-
+                           box(K(k.module,K::Param,k.index)).getCenter().y)<1.f;
+        if (sameRow)
           require(previous.pos.x<label.pos.x,"Tab visits same-row labels left to right");
         else require(previous.pos.y<label.pos.y,"Tab visits rows top to bottom");
       }
@@ -658,6 +665,17 @@ void testBeekArrange(const std::string& output, float scale, Add add,
   require(baseline==frames(),"Colors preserve block positions");
   require(std::abs(owner->memberFrames.front()->faceColor.r-32.f/255)<.001f,"Custom color applied");
   capturePanel("block-colors");
+  auto blockId=owner->groupedSections[0].front().memberId;
+  owner->changeLooks([&](beekapoo::PanelLooks& c){
+    c.overrides[{blockId,beekapoo::customHeadingLabel,0}].weight=4;
+  });
+  require(frames()==baseline,"Size preference waits for repack");
+  owner->repackBlocks();
+  require(frames()!=baseline,"Repack honors size preference");
+  capturePanel("weighted-block");
+  APP->history->undo();
+  owner->step();
+  require(frames()==baseline,"Undo restores packed layout");
   owner->changeLooks([](beekapoo::PanelLooks& c){c=beekapoo::PanelLooks{};});
   auto fifth=sources[4]->module->id;
   beekapoo::LabelKey sizedKey{fifth,0,0};
