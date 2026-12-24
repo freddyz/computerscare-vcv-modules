@@ -187,9 +187,26 @@ void layoutGroupedControls(
     float room = body.size.x * body.size.y / std::max<size_t>(1, knobs.size());
     float preference = clamp((room - 3000.f) / 3000.f, 0.f, 1.f);
     for (auto& c : counts) c.extraWeight *= preference;
-    cells = moduleGroupLayout(counts, body.size.x, body.size.y, hints);
+    std::string key = PanelGeometry::area(body.size.x, body.size.y);
+    for (size_t i = 0; i < groups.size(); ++i) {
+      const auto& c = counts[i];
+      key += ":" + std::to_string(memberOrdinal(groups[i].id)) + "," +
+             std::to_string(c.params) + "," + std::to_string(c.inputs) + "," +
+             std::to_string(c.outputs);
+      for (auto* item : groups[i].params) {
+        auto* p = static_cast<app::ParamWidget*>(item);
+        key += std::to_string(controlSize({groups[i].id, 0, p->paramId}));
+      }
+    }
+    auto& plan = geometry();
+    if (plan.blockKey == key && plan.blocks.size() == groups.size())
+      cells = plan.blocks;
+    else
+      cells = moduleGroupLayout(counts, body.size.x, body.size.y, hints);
     if (cells.empty())
       cells = moduleGroupLayout(minimumCounts, body.size.x, body.size.y, hints);
+    plan.blockKey = key;
+    plan.blocks = cells;
     prior.clear();
     for (size_t i = 0; i < cells.size(); ++i) prior[groups[i].id] = cells[i];
   }

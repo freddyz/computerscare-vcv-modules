@@ -32,6 +32,7 @@
 #include "Beekapoo/panel/BeekapooControlStrip.hpp"
 #include "Beekapoo/panel/BeekapooCpuMeter.hpp"
 #include "Beekapoo/panel/BeekapooCustomization.hpp"
+#include "Beekapoo/panel/BeekapooGeometry.hpp"
 #include "Beekapoo/panel/BeekapooKnob.hpp"
 #include "Beekapoo/panel/BeekapooLabels.hpp"
 #include "Beekapoo/panel/BeekapooLayout.hpp"
@@ -1738,6 +1739,14 @@ struct Beekapoo : app::ModuleWidget {
   };
   std::vector<Parameter> parameters;
   PanelCustomization customization;
+  Layouts layouts;
+  PanelGeometry& geometry() { return layouts[panelArrangement()]; }
+  // A member's saved ordinal survives Rack ID remapping on import.
+  int memberOrdinal(int64_t id) const {
+    for (size_t i = 0; i < members.size(); ++i)
+      if (members[i].id == id) return int(i);
+    return -1;
+  }
   std::string sourceLabel(LabelKey key);
   std::string portCaption(PortFace* face, const std::string& fallback) const {
     for (const auto& p : ports)
@@ -2679,6 +2688,7 @@ struct Beekapoo : app::ModuleWidget {
     if (auto* record = generation.toJson())
       json_object_set_new(root, "generation", record);
     customization.write(root);
+    writeLayouts(root, layouts);
     json_object_set_new(root, "owner", json_integer(m->id));
     if (auto* editing = editSessionState())
       json_object_set_new(root, "editing", editing);
@@ -3446,7 +3456,21 @@ struct Beekapoo : app::ModuleWidget {
                             : it->second);
       }
     }
-    auto cells = layoutParams(metadata, layoutWidth, available, ordered, hints);
+    auto& plan = geometry().nextParams();
+    std::string signature =
+        PanelGeometry::area(layoutWidth, available) + (ordered ? "o" : "a");
+    for (size_t i = 0; i < active.size(); ++i) {
+      auto k = identity(int(i));
+      signature += ":" + std::to_string(memberOrdinal(k.module)) + "," +
+                   std::to_string(k.index) + "," +
+                   std::to_string(controlSize({k.module, 0, k.index}));
+    }
+    if (plan.key != signature || plan.cells.size() != active.size()) {
+      plan.cells =
+          layoutParams(metadata, layoutWidth, available, ordered, hints);
+      plan.key = signature;
+    }
+    const auto& cells = plan.cells;
     if (!ordered && layoutWidth > 0 && available > 0) {
       previousParamCenters.clear();
       for (auto& c : cells)
@@ -3712,22 +3736,43 @@ struct Beekapoo : app::ModuleWidget {
     int rows = layoutRows(items.size(), columns);
     float cellW = region.size.x / columns;
     float cellH = region.size.y / rows;
+    auto& plan = geometry().nextPorts();
+    auto signature = PanelGeometry::area(region.size.x, region.size.y) +
+                     (output ? "o" : "i");
+    for (auto* item : items)
+      for (const auto& p : ports)
+        if (p.face == item)
+          signature += ":" + std::to_string(memberOrdinal(p.id)) + "," +
+                       std::to_string(p.portId);
+    bool reuse = plan.key == signature && plan.cells.size() == items.size();
+    if (!reuse) {
+      plan.key = signature;
+      plan.cells.clear();
+    }
     for (size_t i = 0; i < items.size(); ++i) {
       auto* face = static_cast<PortFace*>(items[i]);
-      auto cell = planPortCell(cellW, cellH, !output, allowLarge);
       int rowCount =
           std::min(columns, int(items.size()) - int(i / columns) * columns);
       Vec origin = region.pos + Vec((columns - rowCount) * cellW * .5f +
                                         (i % columns) * cellW,
                                     (i / columns) * cellH);
+      if (!reuse) {
+        auto cell = planPortCell(cellW, cellH, !output, allowLarge);
+        for (auto* rect : {&cell.jack, &cell.label}) {
+          rect->x += origin.x - region.pos.x;
+          rect->y += origin.y - region.pos.y;
+        }
+        plan.cells.push_back(cell);
+      }
+      const auto& cell = plan.cells[i];
       face->compact = !cell.large;
-      face->box = Rect(origin + Vec(cell.jack.x, cell.jack.y),
+      face->box = Rect(region.pos + Vec(cell.jack.x, cell.jack.y),
                        Vec(cell.jack.w, cell.jack.h));
       face->visible = true;
       auto found = names.find(face);
       if (found != names.end() && cell.label.h > 0) {
         controlLabels.push_back(
-            {origin + Vec(cell.label.x + cell.label.w * .5f, cell.label.y),
+            {region.pos + Vec(cell.label.x + cell.label.w * .5f, cell.label.y),
              cell.label.w, portCaption(face, found->second.first), output,
              NVG_ALIGN_CENTER, float(customization.paramLabelSize),
              cell.label.h, true, hasCustomPortLabel(face)});
@@ -3843,6 +3888,9 @@ struct Beekapoo : app::ModuleWidget {
       finishPanelResize();
   }
   void layoutControls() {
+    auto& current = geometry();
+    current.begin();
+    DEFER({ current.finish(); });
     auto* state = getModule<Module>();
     cancelPanelDrag();
     arrangeSlots.clear();
@@ -4269,6 +4317,7 @@ struct Beekapoo : app::ModuleWidget {
     loadSequence(json_object_get(root, "sequence"));
     pack();
     customization.custom.bounds = std::move(savedBounds);
+    layouts = readLayouts(root);
     previousParamCenters.clear();
     previousModuleFaces = {};
     layoutControls();
@@ -4392,6 +4441,7 @@ struct Beekapoo : app::ModuleWidget {
     members.clear();
     randomLocks.clear();
     customization = PanelCustomization{};
+    layouts = {};
     subpatchPositions.clear();
     panelCableIds.clear();
     routedCableIds.clear();

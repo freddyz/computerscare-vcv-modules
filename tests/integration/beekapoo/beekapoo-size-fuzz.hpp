@@ -111,6 +111,42 @@ void fuzzBeekSizes(const std::string& output, float scale, Add add,
         panel->customization.paramLabelSize, int(panel->controlLabels.size()),
         missing, tiny, overlap, outside);
     require(!outside, "Control or text outside panel");
+    auto geometry = [&] {
+      std::vector<Rect> result;
+      for (auto& b : panel->groupedSections[0]) result.push_back(b.block);
+      for (auto& p : panel->parameters) result.push_back(p.knob->box);
+      for (auto& p : panel->ports) result.push_back(p.face->box);
+      for (auto& l : panel->controlLabels) result.push_back(l.bounds());
+      return result;
+    };
+    std::array<std::vector<Rect>, 4> before;
+    for (int view : {1, 2, 3, 0}) {
+      panel->setPanelArrangement(view);
+      before[view] = geometry();
+      panel->geometry().engineVersion = 77;
+    }
+    panel->saveGroup();
+    auto* saved = json_deep_copy(panel->getModule<beekapoo::Module>()->group);
+    panel->restore(saved);
+    json_decref(saved);
+    for (int view : {0, 3, 2, 1}) {
+      panel->setPanelArrangement(view);
+      auto after = geometry();
+      require(panel->geometry().engineVersion == 77,
+              "Preserve compatible geometry across engine revisions");
+      require(after.size() == before[view].size(),
+              "Layout count changed on reload");
+      for (size_t i = 0; i < after.size(); ++i)
+        require((after[i].pos - before[view][i].pos).norm() < .02f &&
+                    (after[i].size - before[view][i].size).norm() < .02f,
+                "Saved geometry moved");
+    }
+    if (n == 52) {
+      parent->removeChild(panel);
+      panel->box.pos = Vec();
+      capture(panel, output + "/geometry-reloaded.png", scale, false);
+      parent->addChild(panel);
+    }
     // Compare the same control in the same block, changing only its size.
     for (auto& p : panel->parameters) {
       beekapoo::LabelKey key{p.id, 0, p.paramId};

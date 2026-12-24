@@ -154,11 +154,11 @@ void appendArrangementMenu(ui::Menu* menu) {
               [live, mode] {
                 if (live) live->setPanelArrangement(mode);
               }));
+        sub->addChild(new ui::MenuSeparator);
+        sub->addChild(createMenuItem("Repack blocks", "", [live] {
+          if (live) live->repackBlocks();
+        }));
         if (live && live->customization.custom.active) {
-          sub->addChild(new ui::MenuSeparator);
-          sub->addChild(createMenuItem("Repack blocks", "", [live] {
-            if (live) live->repackBlocks();
-          }));
           sub->addChild(createMenuItem("Reset custom layout", "", [live] {
             if (live) live->setPanelArrangement(3, true);
           }));
@@ -166,9 +166,11 @@ void appendArrangementMenu(ui::Menu* menu) {
       }));
 }
 void repackBlocks() {
-  if (!customization.custom.active) return;
   auto* action = beginAction("repack Beekapoo blocks");
-  customization.custom.bounds = BlockBounds{};
+  geometry() = PanelGeometry{};
+  previousModuleFaces = {};
+  previousParamCenters.clear();
+  if (customization.custom.active) customization.custom.bounds = BlockBounds{};
   layoutControls();
   saveGroup();
   finishAction(action);
