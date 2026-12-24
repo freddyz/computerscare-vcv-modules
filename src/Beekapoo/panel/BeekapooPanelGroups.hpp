@@ -7,6 +7,36 @@ struct GroupedSection {
   int64_t memberId;
 };
 std::array<std::vector<GroupedSection>, 3> groupedSections;
+void applyBlockColors() {
+  for (size_t i = 0; i < groupedSections[0].size() && i < memberFrames.size();
+       i++) {
+    auto& section = groupedSections[0][i];
+    int color = customization.looks
+                    .get({section.memberId,
+                          customization.custom.active ? customHeadingLabel
+                                                      : moduleHeadingLabel,
+                          0})
+                    .color;
+    auto* block = memberFrames[i];
+    block->faceColor = color < 0 ? frame->faceColor : faceRGB(color);
+    bool dark = darkFace(block->faceColor);
+    for (auto& l : controlLabels)
+      if (!l.targets.empty() &&
+          (l.targets.front().kind == 0 ||
+           l.targets.front().kind >= moduleHeadingLabel) &&
+          section.block.contains(l.bounds().getCenter()))
+        l.background = color;
+    for (auto& p : parameters)
+      if (p.knob && section.block.contains(p.knob->box.getCenter())) {
+        if (auto* knob = dynamic_cast<ParametricKnob*>(p.knob))
+          knob->setDark(dark);
+        if (auto* b = dynamic_cast<ExposedSwitch*>(p.knob))
+          for (auto* child : b->children)
+            if (auto* face = dynamic_cast<ExposedSwitch::Face*>(child))
+              face->setColors(b->skin, dark, block->faceColor);
+      }
+  }
+}
 Rect hoveredGroupRegion;
 int64_t hoveredGroupMember = -1;
 // Automatic views use the previous placement as a preference only.

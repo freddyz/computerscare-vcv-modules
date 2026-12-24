@@ -32,6 +32,12 @@ struct BeekNameEditor : ui::MenuOverlay {
     int swatch = -1;
     void draw(const DrawArgs& args) override {
       ActionButton::draw(args);
+      if (swatch >= 0) {
+        nvgBeginPath(args.vg);
+        nvgRect(args.vg, 4, 4, box.size.x - 8, box.size.y - 8);
+        nvgFillColor(args.vg, faceRGB(swatch));
+        nvgFill(args.vg);
+      }
       if (sample != Generated && sample != Warped) {
         nvgSave(args.vg);
         nvgTranslate(args.vg, (box.size.x - 24) * .5f, (box.size.y - 24) * .5f);
@@ -108,6 +114,7 @@ struct BeekNameEditor : ui::MenuOverlay {
       for (auto k : owner->controlLabels[index].targets)
         tabRanks[k] = tabRanks.size();
   }
+  int palette = 0;
   float options(float top, float width) {
     headings.clear();
     size_t used = 0;
@@ -133,6 +140,7 @@ struct BeekNameEditor : ui::MenuOverlay {
         c->faceColor =
             selected ? COLOR_COMPUTERSCARE_GREEN : saveButton->faceColor;
         c->textColor = selected ? nvgRGB(10, 17, 14) : saveButton->textColor;
+        c->swatch = -1;
         c->sample = Generated;
         c->text = name;
         c->help = [name] { return name; };
@@ -162,6 +170,26 @@ struct BeekNameEditor : ui::MenuOverlay {
                       [this, sw, id] { owner->chooseStyle(keys, sw, id); });
         c->sample = s.kind;
         if (s.kind != Generated && s.kind != Warped) c->text = "";
+      }
+    }
+    if (!keys.empty() && keys.front().kind >= moduleHeadingLabel) {
+      auto key = keys.front();
+      auto pick = row("Palette", 4);
+      const char* names[] = {"Lake", "Harvest", "Paper", "Custom"};
+      for (int i = 0; i < 4; i++)
+        pick(i, names[i], palette == i, [this, i] { palette = i; });
+      auto& colors =
+          palette == 3 ? looks.customPalette : presetPalette(palette);
+      auto color = row("Block color", 7);
+      for (int i = -1; i < 6; i++) {
+        int rgb = i < 0 ? -1 : colors[i];
+        auto* c = color(i + 1, i < 0 ? "Auto" : "", looks.get(key).color == rgb,
+                        [this, key, rgb] {
+                          owner->changeLooks([&](PanelLooks& l) {
+                            l.overrides[key].color = rgb;
+                          });
+                        });
+        c->swatch = rgb;
       }
     }
     for (size_t i = used; i < choices.size(); ++i) choices[i]->visible = false;

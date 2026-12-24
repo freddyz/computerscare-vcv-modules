@@ -1953,6 +1953,7 @@ struct Beekapoo : app::ModuleWidget {
           }
       }
     }
+    applyBlockColors();
   }
   void setAllThemes(int choice) {
     preferences().defaultTheme = validPanelTheme(choice);
@@ -2046,6 +2047,7 @@ struct Beekapoo : app::ModuleWidget {
     }
     // Keep text layout and tab order independent of pointer targets.
     mutable float renderedWidth = 0;
+    int background = -1;
     int paramSlot = -1;
     Rect renameBounds() const {
       Rect r = bounds();
@@ -4042,6 +4044,7 @@ struct Beekapoo : app::ModuleWidget {
               [](const CustomLayout::Block& b) { return b.placeholder; })) ||
          (groupPortsByModule && (!items[1].empty() || !items[2].empty())))) {
       layoutGroupedControls(items[0], items[1], items[2], names);
+      applyBlockColors();
       return;
     }
     if (requestedWidth < 210 ||
@@ -5460,9 +5463,12 @@ struct Beekapoo : app::ModuleWidget {
                   padding);
       }
       nvgIntersectScissor(args.vg, left, top, label.width, height);
-      nvgFillColor(args.vg, (label.output || darkPanel())
-                                ? nvgRGB(236, 236, 236)
-                                : nvgRGB(41, 41, 41));
+      nvgFillColor(args.vg,
+                   (label.output ||
+                    (label.background >= 0 ? darkFace(faceRGB(label.background))
+                                           : darkPanel()))
+                       ? nvgRGB(236, 236, 236)
+                       : nvgRGB(41, 41, 41));
       nvgTextAlign(args.vg, label.align | NVG_ALIGN_TOP);
       float x = label.align == NVG_ALIGN_CENTER ? label.pos.x : left + 1;
       for (size_t line = 0; line < label.lines.size(); ++line)

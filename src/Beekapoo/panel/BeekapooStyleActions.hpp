@@ -43,12 +43,39 @@ void appendFaceChoices(ui::Menu* menu, bool button,
         for (auto& s : faceCatalog(button)) add(s.title, s.id);
       }));
 }
+struct PaletteInput : ui::TextField {
+  WeakPtr<Beekapoo> owner;
+  int slot = 0;
+  void onAction(const ActionEvent& e) override {
+    std::string hex = text.substr(text.size() && text.front() == '#' ? 1 : 0);
+    if (hex.size() != 6 ||
+        hex.find_first_not_of("0123456789abcdefABCDEF") != std::string::npos ||
+        !owner)
+      return;
+    int rgb = std::strtol(hex.c_str(), nullptr, 16);
+    owner->changeLooks([&](PanelLooks& c) { c.customPalette[slot] = rgb; });
+    e.consume(this);
+  }
+};
 void appendLooksMenu(ui::Menu* menu) {
   WeakPtr<Beekapoo> live = this;
   menu->addChild(createSubmenuItem("Control styles", "", [live](ui::Menu* sub) {
     if (!live) return;
     live->appendFaceChoices(sub, false);
     live->appendFaceChoices(sub, true);
+    sub->addChild(createSubmenuItem("Custom palette", "", [live](ui::Menu* m) {
+      if (!live) return;
+      m->addChild(createMenuLabel("#RRGGBB  [Enter] to save"));
+      for (int i = 0; i < 6; i++) {
+        auto* f = new PaletteInput;
+        f->owner = live;
+        f->slot = i;
+        f->box.size.x = 180;
+        f->setText(
+            string::f("#%06X", live->customization.looks.customPalette[i]));
+        m->addChild(f);
+      }
+    }));
     sub->addChild(new ui::MenuSeparator);
     sub->addChild(createMenuItem("Clear individual styles", "", [live] {
       if (live)

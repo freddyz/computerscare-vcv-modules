@@ -147,6 +147,8 @@ void testBeekArrange(const std::string& output, float scale, Add add,
         require(owner->controlLabel(targets.front(),"")=="Level" &&
                 editor->keys.front().kind==beekapoo::moduleHeadingLabel,
                 "Switch commits before a caption reflow");
+        editor->step();
+        capture(&stage,output+"/customize-block.png",scale,false);
         switchTo(box(K(targets.front().module,K::Param,targets.front().index)).getCenter());
         require(editor->field->text=="Level","Switch from heading to knob");
         widget::EventContext hoverContext;
@@ -648,6 +650,14 @@ void testBeekArrange(const std::string& output, float scale, Add add,
   }
   require(baseline==frames(),"Style changes preserve block positions");
   capturePanel("style-gallery");
+  owner->changeLooks([&](beekapoo::PanelLooks& c){
+    int i=0;
+    for(auto& s:owner->groupedSections[0])
+      c.overrides[{s.memberId,beekapoo::customHeadingLabel,0}].color=beekapoo::presetPalette(0)[i++%6];
+  });
+  require(baseline==frames(),"Colors preserve block positions");
+  require(std::abs(owner->memberFrames.front()->faceColor.r-32.f/255)<.001f,"Custom color applied");
+  capturePanel("block-colors");
   owner->changeLooks([](beekapoo::PanelLooks& c){c=beekapoo::PanelLooks{};});
   auto fifth=sources[4]->module->id;
   beekapoo::LabelKey sizedKey{fifth,0,0};

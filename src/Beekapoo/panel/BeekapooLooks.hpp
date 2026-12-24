@@ -55,7 +55,16 @@ struct Look {
     return face.empty() && grouping < 0 && color < 0 && !hidden && weight == 0;
   }
 };
+using Palette = std::array<int, 6>;
+inline const Palette& presetPalette(int i) {
+  static const Palette colors[] = {
+      {{0x204652, 0x387672, 0x92c4b9, 0xc8dad3, 0xf4dda1, 0xd48b74}},
+      {{0x412f44, 0x722741, 0xad423d, 0xed9960, 0xe8bd60, 0xf7e4bf}},
+      {{0x222429, 0x474951, 0x6a6970, 0xa09fa1, 0xcdcbc5, 0xeceae1}}};
+  return colors[i];
+}
 struct PanelLooks {
+  Palette customPalette = presetPalette(0);
   std::string knob = "auto", button = "auto";
   int grouping = Natural;
   std::map<LabelKey, Look> overrides;
@@ -77,6 +86,10 @@ struct PanelLooks {
     json_object_set_new(root, "switchStyle", json_string(button.c_str()));
     json_object_set_new(root, "captionMode", json_integer(grouping));
     auto* a = json_array();
+    auto* palette = json_array();
+    for (int rgb : customPalette)
+      json_array_append_new(palette, json_integer(rgb));
+    json_object_set_new(root, "palette", palette);
     auto* blocks = json_array();
     for (auto& o : overrides) {
       auto k = o.first;
@@ -94,6 +107,12 @@ struct PanelLooks {
   }
   void read(json_t* root) {
     *this = PanelLooks{};
+    for (size_t i = 0; i < customPalette.size(); ++i) {
+      auto* v = json_array_get(json_object_get(root, "palette"), i);
+      if (json_is_integer(v) && json_integer_value(v) >= 0 &&
+          json_integer_value(v) <= 0xffffff)
+        customPalette[i] = json_integer_value(v);
+    }
     if (auto* id = json_string_value(json_object_get(root, "knobStyle")))
       knob = id;
     if (auto* id = json_string_value(json_object_get(root, "switchStyle")))
