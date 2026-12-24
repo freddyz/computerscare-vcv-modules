@@ -237,7 +237,7 @@ void testBeekCompact(const std::string& output,float scale,Add add,Require requi
       for(auto* child:menu->children)if(auto* item=dynamic_cast<ui::MenuItem*>(child)) {
         require(item->text != "Grow", "Grow belongs on the panel");
         unlock|=item->text=="Unlock all params";
-        clearLabels|=item->text=="Clear all custom labels";
+        clearLabels|=item->text=="Labels";
         save|=item->text=="Quick Save Subpatch";saveAs|=item->text=="Save Subpatch...";
         eject|=item->text=="Eject Subpatch";
       }

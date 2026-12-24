@@ -10,13 +10,13 @@ static unsigned openingSeed(const PanelKey& key) {
 // below the control intact. Compute once per lift so all passes agree.
 Rect openingFor(const ArrangeSlot& slot) const {
   Rect r = slot.box;
-  if (slot.key.kind != PanelKey::Param) return r;
+  if (!slot.key.isParam()) return r;
   unsigned hash = openingSeed(slot.key);
   float amount = .44f + .32f * float(hash & 255u) / 255.f;
   auto fits = [&](Rect region) {
     for (const auto& other : arrangeSlots) {
       if (other.key.kind == PanelKey::Block) {
-        if (other.key.module == slot.key.module &&
+        if (other.box.contains(slot.box.getCenter()) &&
             !other.box.contains(region.grow(Vec(3, 3))))
           return false;
       } else if (!(other.key == slot.key) && other.box.intersects(region))
@@ -221,16 +221,32 @@ void drawArrangement(const DrawArgs& args) {
   auto* vg = args.vg;
   nvgSave(vg);
   nvgIntersectScissor(vg, 0, 0, box.size.x, box.size.y);
-  auto green = COLOR_COMPUTERSCARE_GREEN;
-  auto outline = [&](Rect r, bool selected) {
+  const bool light = !darkPanel();
+  auto green = light ? nvgRGB(0, 96, 78) : COLOR_COMPUTERSCARE_GREEN;
+  auto path = [&](int index, bool swap) {
+    auto& slot = arrangeSlots[index];
+    // Block slots precede the controls in memberFrames order.
+    if (slot.key.kind == PanelKey::Block && index < int(memberFrames.size())) {
+      memberFrames[index]->outlinePath(vg);
+      return;
+    }
+    auto r = slot.box;
     nvgBeginPath(vg);
-    nvgRect(vg, r.pos.x + 1, r.pos.y + 1, r.size.x - 2, r.size.y - 2);
+    if (swap)
+      nvgRoundedRect(vg, r.pos.x + 1.5f, r.pos.y + 1.5f, r.size.x - 3,
+                     r.size.y - 3, 2);
+    else
+      nvgRect(vg, r.pos.x + 1, r.pos.y + 1, r.size.x - 2, r.size.y - 2);
+  };
+  auto outline = [&](int index, bool selected) {
+    path(index, false);
     if (selected) {
-      nvgFillColor(vg, nvgRGBA(25, 210, 164, 75));
+      nvgFillColor(
+          vg, light ? nvgRGBA(0, 172, 130, 85) : nvgRGBA(25, 210, 164, 75));
       nvgFill(vg);
     }
     nvgStrokeColor(vg, green);
-    nvgStrokeWidth(vg, selected ? 2.f : 1.f);
+    nvgStrokeWidth(vg, selected ? 2.f : (light ? 1.4f : 1.f));
     nvgStroke(vg);
   };
   bool dragging = arrangeFrom >= 0 && pressedCaption.empty();
@@ -247,11 +263,12 @@ void drawArrangement(const DrawArgs& args) {
     auto& slot = arrangeSlots[i];
     if (!dragging) {
       if ((!caption && i == arrangeOver) || slot.key.kind == PanelKey::Block)
-        outline(slot.box, !caption && i == arrangeOver);
+        outline(i, !caption && i == arrangeOver);
     } else if (i == arrangeFrom) {
       drawArrangementHole(args, slot);
-    } else if (slot.key.sameList(arrangeSlots[arrangeFrom].key)) {
-      outline(slot.box, true);
+    } else if (acceptsDrop(slot.key) &&
+               (!customParamDrag() || slot.key.isParam())) {
+      outline(i, true);
     }
   }
   if (dragging) {
@@ -292,11 +309,9 @@ void drawArrangement(const DrawArgs& args) {
   }
   float pulse = target ? std::sin(system::getTime() * 4.5) : 0.f;
   auto yellow = nvgRGB(255, 218 + 12 * pulse, 36);
-  if (swapping) {
-    auto dest = arrangeSlots[arrangeOver].box;
-    nvgBeginPath(vg);
-    nvgRoundedRect(vg, dest.pos.x + 1.5f, dest.pos.y + 1.5f, dest.size.x - 3,
-                   dest.size.y - 3, 2);
+  if (swapping || (target && customParamDrag() &&
+                   arrangeSlots[arrangeOver].key.kind == PanelKey::Block)) {
+    path(arrangeOver, true);
     nvgStrokeColor(vg, ink);
     nvgStrokeWidth(vg, 4.6f + .6f * pulse);
     nvgStroke(vg);
@@ -320,8 +335,14 @@ void drawArrangement(const DrawArgs& args) {
     auto b = caption->renameBounds();
     nvgBeginPath(vg);
     nvgRoundedRect(vg, b.pos.x + 1, b.pos.y, b.size.x - 2, b.size.y, 2);
-    nvgFillColor(vg, nvgRGBA(255, 218, 36, 58));
+    nvgFillColor(vg,
+                 nvgRGBA(255, 218, 36, light && !caption->output ? 152 : 58));
     nvgFill(vg);
+    if (light) {
+      nvgStrokeColor(vg, ink);
+      nvgStrokeWidth(vg, 3.5f);
+      nvgStroke(vg);
+    }
     nvgStrokeColor(vg, yellow);
     nvgStrokeWidth(vg, 2);
     nvgStroke(vg);

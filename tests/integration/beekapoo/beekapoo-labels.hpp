@@ -299,6 +299,99 @@ void testBeekResizeSkins(const std::string& output,float scale,Add add,Require r
     }
   }
   rack->clear();APP->history->clear();
+  {
+    auto* delay = add(plugin::getModel("Fundamental", "Delay"), Vec());
+    auto* panel = static_cast<beekapoo::Beekapoo*>(
+        add(modelBeekapooPreview, Vec(360, 0)));
+    rack->deselectAll();
+    rack->select(delay, true);
+    panel->collapse();
+    auto id = delay->module->id;
+    for (int i = 0; i < 5; ++i) panel->exposeParameter(id, i);
+    panel->setPanelArrangement(3);
+    panel->setControlSize({{id, 0, 0}, {id, 0, 1}}, beekapoo::HugeSize);
+    panel->setControlSize({{id, 0, 2}}, beekapoo::MediumSize);
+    panel->getModule<beekapoo::Module>()->panelTheme.store(2);
+    for (int width : {120, 240, 300, 450, 285}) {
+      panel->requestedWidth = width;
+      panel->layoutControls();
+      panel->step();
+      float diameters[5] = {};
+      for (auto& p : panel->parameters)
+        if (p.paramId < 5) diameters[p.paramId] = p.knob->box.size.x;
+      require(diameters[0] > 0 && diameters[0] == diameters[1],
+              "Delay Time and Feedback both Huge retain equal diameters");
+      require(diameters[0] >= diameters[2], "Huge is at least as big as Medium");
+    }
+    auto* parent = panel->parent;
+    auto pos = panel->box.pos;
+    parent->removeChild(panel);
+    panel->box.pos = Vec();
+    capture(panel, output + "/delay-huge.png", scale, false);
+    panel->box.pos = pos;
+    parent->addChild(panel);
+    rack->clear();
+    APP->history->clear();
+  }
+  {
+    auto* wave = add(plugin::getModel("Fundamental", "VCO2"), Vec());
+    auto* delay = add(plugin::getModel("Fundamental", "Delay"), Vec(200,0));
+    auto* panel = static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview, Vec(450,0)));
+    rack->deselectAll();
+    rack->select(wave,true);
+    rack->select(delay,true);
+    panel->collapse();
+    auto w = wave->module->id, d = delay->module->id;
+    panel->exposeParameter(w,3);
+    for(int i=0;i<5;++i) panel->exposeParameter(d,i);
+    panel->setPanelArrangement(1);
+    panel->requestedWidth=435;
+    panel->setControlSize({{d,0,0}},beekapoo::HugeSize);
+    float last=0, peer=0;
+    for(int size=beekapoo::SmallSize;size<=beekapoo::HugeSize;++size) {
+      panel->setControlSize({{w,0,3}},size);
+      panel->step();
+      float current=0;
+      for(auto& p:panel->parameters) {
+        if(p.id==w && p.paramId==3) current=p.knob->box.size.x;
+        if(p.id==d && p.paramId==0) peer=p.knob->box.size.x;
+      }
+      require(current>last,"Each manual size increases the solo wavetable knob");
+      last=current;
+    }
+    require(last > 72 && peer > 72, "Huge grows beyond the former diameter at 29 HP");
+    panel->requestedWidth=660;
+    panel->layoutControls();
+    panel->step();
+    for(auto& p:panel->parameters) {
+      if(p.id==w && p.paramId==3) last=p.knob->box.size.x;
+      if(p.id==d && p.paramId==0) peer=p.knob->box.size.x;
+    }
+    require(last >= 105 && std::abs(last-peer)<5,"Huge matches across roomy blocks");
+    beekapoo::Beekapoo::LabelSizeSlider heading(panel,true), caption(panel,false);
+    heading.quantity->setValue(16);
+    caption.quantity->setValue(10);
+    json_t* settings = json_object();
+    panel->customization.write(settings);
+    beekapoo::PanelCustomization restored;
+    restored.read(settings);
+    json_decref(settings);
+    require(restored.moduleLabelSize == 16 && restored.paramLabelSize == 10 &&
+            restored.sizeFor({w,0,3}) == beekapoo::HugeSize,
+            "Label limits and control sizes round-trip independently");
+    panel->layoutControls();
+    for(auto& label:panel->controlLabels) if(!label.targets.empty())
+      require(label.fontSize==(label.targets.front().kind>=3?16:10),"Independent label limits");
+    auto* parent=panel->parent;
+    auto pos=panel->box.pos;
+    parent->removeChild(panel);
+    panel->box.pos=Vec();
+    capture(panel,output+"/wave-huge.png",scale,false);
+    panel->box.pos=pos;
+    parent->addChild(panel);
+    rack->clear();
+    APP->history->clear();
+  }
   std::puts("Resize skins: full source identity, continuous/snap knobs and switches, narrow/wide/back, both themes and unchanged source values passed");
 }
 // Real Rack widget/text measurement at several compact widths, using long

@@ -4,6 +4,13 @@ void Beekapoo::paintArrangeSnapshot(const DrawArgs& args) {
   if (arrangeFrom < 0) return;
   auto& slot = arrangeSlots[arrangeFrom];
   auto key = slot.key;
+  if (customization.custom.active && key.kind == PanelKey::Block) {
+    for (auto& item : arrangeSlots)
+      if (item.key.isParam() && slot.box.contains(item.box.getCenter())) {
+        key.module = item.key.module;
+        break;
+      }
+  }
   auto* source = find(key.module);
   if (!source || !source->module || source == this) return;
   auto* vg = args.vg;
@@ -19,7 +26,7 @@ void Beekapoo::paintArrangeSnapshot(const DrawArgs& args) {
   if (!block) {
     SourcePortLayout layout(this, key.module);
     widget::Widget* control = nullptr;
-    if (key.kind == PanelKey::Param)
+    if (key.isParam())
       control = source->getParam(key.index);
     else if (key.kind == PanelKey::Input || key.kind == PanelKey::CommonInput)
       control = source->getInput(key.index);
@@ -32,7 +39,7 @@ void Beekapoo::paintArrangeSnapshot(const DrawArgs& args) {
   // off-center so the opening catches nearby markings as well.
   constexpr float zoom = .9f;
   Vec extent = size / zoom;
-  if (key.kind == PanelKey::Param) {
+  if (key.isParam()) {
     unsigned seed = openingSeed(key);
     float dx = extent.x * (.22f + .12f * float((seed >> 8) & 255u) / 255.f);
     float dy = extent.y * (.28f + .1f * float(seed & 255u) / 255.f);

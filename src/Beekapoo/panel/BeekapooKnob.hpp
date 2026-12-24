@@ -143,6 +143,7 @@ struct ParametricKnob : app::Knob {
   std::array<float, 64> pointerRadii{};
   std::array<Vec, 64> ridgePoints{};
   float circleRadius = 0;
+  bool normalizedSize = false;
   widget::FramebufferWidget* faceBuffer;
   std::string identity;
   int channelNumber = 0;
@@ -202,13 +203,15 @@ struct ParametricKnob : app::Knob {
     setIdentity("Parameter", "Module");
   }
   void setIdentity(const std::string& parameter, const std::string& source,
-                   const PatchIdentity& patch = PatchIdentity()) {
+                   const PatchIdentity& patch = PatchIdentity(),
+                   bool normalize = false) {
     std::string next =
         source + "\n" + parameter + std::to_string(patch.modules) + ":" +
         std::to_string(patch.types) + ":" + std::to_string(patch.wiring) + ":" +
         std::to_string(patch.manufacturers) + ":" +
         std::to_string(patch.manufacturerTypes);
-    if (next == identity) return;
+    if (next == identity && normalizedSize == normalize) return;
+    normalizedSize = normalize;
     identity = next;
     numberSeed = patch.manufacturerTypes;
     numberCorner = mixIdentity(numberSeed, 0x6e756d626572ull) % 4;
@@ -324,6 +327,18 @@ struct ParametricKnob : app::Knob {
       float padding = std::max(style.bevel, mark.width * 1.2f);
       fitted = std::min(
           fitted, (11.5f - padding) / (std::max(1.f, maximumRadius) * sweep));
+    }
+    // Equal hit boxes can make round knobs look much larger than diamonds.
+    // Limit the painted area for manual sizes, keeping the pointer sweep safe.
+    if (normalize) {
+      float twiceArea = 0;
+      for (size_t i = 0; i < profile.size(); ++i) {
+        Vec a = profile[i], b = profile[(i + 1) % profile.size()];
+        twiceArea += a.x * b.y - a.y * b.x;
+      }
+      constexpr float targetArea = 250.f;
+      fitted = std::min(fitted, std::sqrt(2 * targetArea /
+                                          std::max(1.f, std::abs(twiceArea))));
     }
     for (auto& point : profile) point *= fitted;
     circleRadius = circle ? profile[0].norm() : 0;

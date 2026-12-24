@@ -29,6 +29,18 @@ Rect modeDoneBox() {
   return Rect(Vec(w - width - 4, 4), Vec(width, 23));
 }
 
+Rect newBlockBox() {
+  float w = box.size.x;
+  bool tiny = w < 75;
+  float right = tiny ? w - 2 : arrangeEditBox().pos.x;
+  float left = !tiny && w < 210
+                   ? getInput(Module::ACTIONS_INPUT)->box.getRight() + 1
+                   : 1;
+  float available = right - left;
+  float width = available >= 140 ? 62.f : std::min(24.f, available * .42f);
+  return Rect(right - width, tiny ? 18 : 29, width,
+              tiny ? 13 : titleFrame->box.getBottom() - 29);
+}
 void drawModeHeader(const DrawArgs& args, PanelMode mode) {
   auto* vg = args.vg;
   auto green = COLOR_COMPUTERSCARE_GREEN;
@@ -120,17 +132,57 @@ void drawModeHeader(const DrawArgs& args, PanelMode mode) {
   float top = tiny ? 18 : 29;
   float bottom = tiny ? 31 : titleFrame->box.getBottom();
   float right = showEdit && !tiny ? eye.pos.x : width - 2;
-  Rect hint = plate(Rect(left, top, right - left, bottom - top), color, 374);
-  float y = hint.getCenter().y;
-  if (tiny || !stacked) {
-    text(tiny ? shortHint : fullHint, hint.pos.x, hint.getRight(), y,
-         tiny ? 8 : 13, ink);
-  } else {
-    float size = std::min(13.f, (hint.size.y - 2) * .5f);
-    text(first, hint.pos.x, hint.getRight(), y - size * .5f, size, ink);
-    text(
-        mode == PanelMode::Arrange && hint.size.x < 65 ? "Click label" : second,
-        hint.pos.x, hint.getRight(), y + size * .5f, size, ink);
+  if (showEdit && customization.custom.active) {
+    auto bounds = newBlockBox();
+    right = bounds.pos.x;
+    bool available =
+        customParamDrag() ||
+        (arrangeFrom < 0 && arrangeCursor.shape == GLFW_HAND_CURSOR);
+    bool over = available && bounds.contains(arrangePointer);
+    auto yellow = nvgRGB(255, 218, 36);
+    auto muted = darkPanel() ? nvgRGB(150, 150, 150) : nvgRGB(100, 100, 100);
+    auto accent = over ? yellow : green;
+    auto target = bounds.grow(Vec(-2, -2));
+    if (available) {
+      nvgBeginPath(vg);
+      nvgRoundedRect(vg, target.pos.x, target.pos.y, target.size.x,
+                     target.size.y, 2);
+      nvgFillColor(vg, over ? yellow : ink);
+      nvgFill(vg);
+    }
+    nvgBeginPath(vg);
+    auto dots = [&](Vec a, Vec b) {
+      int count = std::max(1, int(std::round((b - a).norm() / 3.5f)));
+      for (int i = 0; i < count; ++i) {
+        auto point = a + (b - a) * (float(i) / count);
+        nvgCircle(vg, point.x, point.y, available ? 1.f : .72f);
+      }
+    };
+    Vec tl = target.pos, tr(target.getRight(), tl.y),
+        br = target.pos + target.size, bl(tl.x, br.y);
+    dots(tl, tr);
+    dots(tr, br);
+    dots(br, bl);
+    dots(bl, tl);
+    nvgFillColor(vg, available ? accent : muted);
+    nvgFill(vg);
+    text(bounds.size.x < 45 ? "+" : "+ New block", target.pos.x + 2,
+         target.getRight() - 2, target.getCenter().y, tiny ? 9 : 12,
+         available ? (over ? ink : green) : muted);
+  }
+  {
+    Rect hint = plate(Rect(left, top, right - left, bottom - top), color, 374);
+    float y = hint.getCenter().y;
+    if (tiny || !stacked) {
+      text(tiny ? shortHint : fullHint, hint.pos.x, hint.getRight(), y,
+           tiny ? 8 : 13, ink);
+    } else {
+      float size = std::min(13.f, (hint.size.y - 2) * .5f);
+      text(first, hint.pos.x, hint.getRight(), y - size * .5f, size, ink);
+      text(mode == PanelMode::Arrange && hint.size.x < 65 ? "Click label"
+                                                          : second,
+           hint.pos.x, hint.getRight(), y + size * .5f, size, ink);
+    }
   }
   if (showEdit) {
     arrangeEdit.box = eye;

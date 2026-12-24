@@ -28,15 +28,48 @@ Under **Plugin settings**, choose the panel arrangement, control visibility, and
 
 In Edit mode, turn on **Expose** and click a param or jack to toggle its exposure on the front panel. Jacks connected to the rest of the rack stay exposed. **Expose** and **Unexpose** are also in each control's Beekapoo menu.
 
-Use **+** to expose another control, **−** to remove one, and dice to re-roll the exposed controls. Patched jacks stay exposed.
+Use **+** to expose another control, **−** to remove one, and dice to re-roll the exposed controls. Re-rolling a module block keeps the same number of controls from that module. Patched jacks stay in their slots during a re-roll.
 
 Use **Clear exposed...** in the three-dot menu to clear **Params**, **Inputs**, **Outputs**, or **Everything**. Patched jacks stay exposed.
 
 Use **Lock exposure** in the three-dot menu to hide the front-panel section controls that appear on hover. You can still expose controls in Edit mode.
 
-Press **A** or choose **Arrange/Rename** from the three-dot menu in normal or Edit mode. This switches **By control type** to **Parameters by module**. While arranging, press **E** or click the eye to open Edit. Click a module heading, control caption, or port label to rename it. Click another label or exposed control to save and move there. In Edit mode you can also click the original control in the subpatch. **Tab** and **Shift+Tab** save and cycle through module names, parameter captions, and jack labels. Tab moves left to right, then top to bottom, finishing each module before the next. Shared jack sections come last. **Use calculated name** clears the custom label. Drag a module’s heading or empty space in its block to move it. Drag a control to move it within its section. Drop on the center to swap, or at the left or right edge to insert before or after. **Esc** cancels a drag. Click **Done** to finish. Each section stays automatic until you move something. **Reset panel order** restores automatic ordering throughout.
+## Panel arrangement
 
-Right-click an exposed param or jack and choose **Rename control** to change its front-panel label. In a layout grouped by module, the param and jack menus also offer **Rename module** on the front panel and in Edit mode.
+Choose **Panel arrangement** in the three-dot menu.
+
+- **By control type** groups all params together, with separate sections for inputs and outputs.
+- **Parameters by module** gives each module its own block of params. Jacks stay in the input and output sections.
+- **All controls by module** puts each module’s params and jacks in the same block.
+- **Custom** lets you mix params from different modules in your own blocks. Jacks stay separate.
+
+All four views share the same exposed controls and control names. The two module views also share their block and param order.
+
+### Arrange/Rename
+
+Press **A** on the panel or in Edit mode. Drag a control to either edge of another to insert it before or after. Drop on the center to swap. Drag a block by its heading or any empty space inside it. **Esc** cancels a drag. **Done** finishes arranging.
+
+Under **Labels**, set the maximum text size for module headings and for params and jacks. Long names wrap or shrink to fit. **Reset custom labels** restores the original names.
+
+Click a label to rename it. Outside Arrange/Rename, right-click a param or jack for **Rename control** or, in either module view, **Rename module**. **Tab** and **Shift+Tab** save and move to the next or previous label. You can also click another control, including the original in Edit mode (**E**). **Use calculated name** clears the custom label.
+
+### Param size
+
+Right-click a knob or button and choose **Size**. In Arrange/Rename, **Shift+scroll** changes the size under the pointer.
+
+In the rename dialog, choose **Auto** or set the control size to **Small**, **Medium**, **Large**, or **Huge**. Pick a size and press **Tab** to move on. Sizes take effect immediately. A control keeps its size across views. Tight spaces limit how big a control can get.
+
+### Custom blocks
+
+Custom starts with a copy of **Parameters by module**. Drag a param to another block or onto **+ New block**. You can also right-click a param and choose **Move to new block**. Click the heading to name the block. Moving the last param out removes the block.
+
+Click **+ New block** to start with an empty block. Drop a param into it or right-click it and choose **Remove empty block**.
+
+Newly exposed params go into **Other** unless you use the **+** on a specific block.
+
+Adding or removing a param leaves the other blocks in place when there’s room. Choose **Repack blocks** to resize the blocks around their current params. This keeps their names and order.
+
+Switching views keeps your blocks. **Reset custom layout** replaces them with a fresh copy of **Parameters by module**. **Reset panel order** restores automatic ordering in the other three views.
 
 ## MIDI Mapping
 

@@ -14,6 +14,8 @@ struct ParamLayoutItem {
   std::string label;
   int module;
   float scale;
+  float preferred = 1;
+  bool manualSize = false;
   float captionWidth = 0;
   ParamLayoutItem(std::string text, int source, float weight = 1)
       : label(std::move(text)), module(source), scale(weight) {}
@@ -173,6 +175,17 @@ inline std::vector<std::vector<int>> paramGroups(
 }
 // In source order, only adjacent controls may share a caption. A repeated
 // name after a different control must not span that intervening control.
+// An explicitly ordered list can span several source modules.
+inline std::vector<int> paramLayoutOrder(
+    const std::vector<ParamLayoutItem>& items, bool ordered) {
+  std::vector<int> result;
+  if (ordered) {
+    for (int i = 0; i < int(items.size()); ++i) result.push_back(i);
+  } else
+    for (const auto& group : paramGroups(items, false))
+      result.insert(result.end(), group.begin(), group.end());
+  return result;
+}
 inline std::vector<std::string> paramCaptionKeys(
     const std::vector<ParamLayoutItem>& items, bool byModule) {
   std::vector<std::string> keys;
@@ -194,9 +207,7 @@ inline std::vector<ParamCell> compactParams(
     const std::vector<ParamLayoutItem>& items, float width, float height,
     bool byModule) {
   if (items.empty() || width <= 0 || height <= 0) return {};
-  std::vector<int> order;
-  for (const auto& group : paramGroups(items, byModule))
-    order.insert(order.end(), group.begin(), group.end());
+  auto order = paramLayoutOrder(items, byModule);
   int columns = 1;
   float size = 0;
   float reservedCaption = 0;
@@ -280,6 +291,8 @@ inline std::vector<ParamCell> compactParams(
 }
 // Choose row breaks by available space rather than forcing each group onto
 // its own row. Search largest controls first; group order remains stable.
+// Manual sizes use one reference diameter across all blocks.
+constexpr float manualUnit = 36.f;
 inline std::vector<ParamCell> rowParams(
     const std::vector<ParamLayoutItem>& items, float width, float height,
     bool byModule) {
@@ -288,9 +301,7 @@ inline std::vector<ParamCell> rowParams(
   compactLabels.reserve(items.size());
   for (const auto& item : items)
     compactLabels.push_back(abbreviatedLabel(item.label, true));
-  std::vector<int> order;
-  for (const auto& group : paramGroups(items, byModule))
-    order.insert(order.end(), group.begin(), group.end());
+  auto order = paramLayoutOrder(items, byModule);
   const auto keys = paramCaptionKeys(items, byModule);
   auto key = [&](int index) -> const std::string& { return keys[index]; };
   std::map<std::string, int> last, counts;
@@ -304,19 +315,28 @@ inline std::vector<ParamCell> rowParams(
   };
   std::vector<Row> rows;
   std::vector<float> diameters, footprints;
+  bool sized =
+      std::any_of(items.begin(), items.end(),
+                  [](const ParamLayoutItem& item) { return item.manualSize; });
   bool fitted = false;
   float fittedLabelScale = 1;
   // Preserve the roomy layout first, then try smaller captions while keeping
   // the same usable knob sizes. Only the final fallback omits labels.
   for (float labelScale : {1.f, .8f, .6f}) {
     float minimum = width < 90 || labelScale < 1 ? 32.f : 36.f;
-    for (int base = 64; base >= 16; base -= 2) {
+    for (int base = sized ? int(manualUnit) : 64; base >= 16; base -= 2) {
       diameters.clear();
       footprints.clear();
       for (int index : order) {
         float variation = std::max(.85f, std::min(1.15f, items[index].scale));
         float size = std::min(
             width - 2, std::max(minimum, std::min(64.f, base * variation)));
+        if (sized) {
+          float ratio = items[index].preferred;
+          float requested =
+              base * (items[index].manualSize ? ratio : variation);
+          size = std::min(width - 2, std::max(16.f, requested));
+        }
         diameters.push_back(size);
         const auto& text =
             labelScale < 1 ? compactLabels[index] : items[index].label;
@@ -335,7 +355,7 @@ inline std::vector<ParamCell> rowParams(
         familyWidths[key(order[i])] += footprints[i] + 6;
       bool familyTooWide = false;
       for (const auto& entry : counts) {
-        bool keep = entry.second > 1 &&
+        bool keep = !sized && entry.second > 1 &&
                     entry.second * 36 + (entry.second - 1) * 6 <= width;
         keepTogether[entry.first] = keep;
         familyTooWide |= keep && familyWidths[entry.first] - 6 > width;
@@ -396,7 +416,23 @@ inline std::vector<ParamCell> rowParams(
     }
     if (fitted) break;
   }
-  if (!fitted) return compactParams(items, width, height, byModule);
+  if (!fitted) {
+    auto cells = compactParams(items, width, height, byModule);
+    if (sized && !cells.empty()) {
+      float peak = 1, limit = INFINITY;
+      for (auto& c : cells) {
+        peak = std::max(peak, items[c.index].preferred);
+        limit = std::min(limit, c.diameter);
+      }
+      for (auto& c : cells) {
+        c.diameter =
+            std::min(limit, std::max(16.f, std::min(manualUnit, limit / peak) *
+                                               items[c.index].preferred));
+        if (c.fixedCaption) c.captionY = c.y + c.diameter * .5f + 2;
+      }
+    }
+    return cells;
+  }
   std::vector<ParamCell> cells;
   float y = 0;
   for (const auto& row : rows) {

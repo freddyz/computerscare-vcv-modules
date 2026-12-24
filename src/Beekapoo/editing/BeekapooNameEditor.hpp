@@ -56,6 +56,18 @@ struct BeekNameEditor : ui::MenuOverlay {
                    sourceArea.size.x, editor->source.c_str(), nullptr);
         nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
         nvgFontSize(args.vg, 14);
+        if (editor->sizing()) {
+          nvgText(args.vg, 16, editor->sizeButtons.front()->box.pos.y - 17,
+                  "Control size", nullptr);
+          auto r = editor->sizeButtons.front()->box;
+          nvgBeginPath(args.vg);
+          nvgMoveTo(args.vg, r.getRight() + 9, r.pos.y + 1);
+          nvgLineTo(args.vg, r.getRight() + 8, r.getBottom() - 2);
+          nvgStrokeWidth(args.vg, 1.5f);
+          nvgStrokeColor(args.vg, editor->dark ? nvgRGB(201, 201, 201)
+                                               : nvgRGB(70, 70, 70));
+          nvgStroke(args.vg);
+        }
         nvgTextBox(args.vg, 16, editor->saveButton->box.getBottom() + 10,
                    box.size.x - 36, navigationHint(), nullptr);
       }
@@ -71,6 +83,8 @@ struct BeekNameEditor : ui::MenuOverlay {
   widget::ZoomWidget* zoom;
   Field* field;
   ActionButton *saveButton, *cancelButton, *resetButton;
+  std::array<ActionButton*, HugeSize + 1> sizeButtons{};
+  bool sizing() const { return !keys.empty() && keys.front().kind == 0; }
   bool dark = false, closed = false, focused = false;
 
   explicit BeekNameEditor(Beekapoo* module) : owner(module) {
@@ -104,6 +118,25 @@ struct BeekNameEditor : ui::MenuOverlay {
       panel->addChild(result);
       return result;
     };
+    for (int i = AutoSize; i <= HugeSize; ++i) {
+      auto* b = sizeButtons[i] = button(controlSizeName(i), false);
+      b->visible = false;
+      b->textSize = 15;
+      b->help = [i] {
+        return std::string("Control size: ") + controlSizeName(i);
+      };
+      b->action = [this, i] {
+        if (!owner || !sizing()) return;
+        if (tabRanks.empty()) {
+          auto order = readingOrder();
+          for (auto index : order)
+            for (auto key : owner->controlLabels[index].targets)
+              tabRanks[key] = tabRanks.size();
+        }
+        owner->setControlSize(keys, i);
+        APP->event->setSelectedWidget(field);
+      };
+    }
     saveButton = button("Save", true);
     cancelButton = button("Cancel", false);
     resetButton = button("Use Fingerprint name", false);
@@ -125,11 +158,13 @@ struct BeekNameEditor : ui::MenuOverlay {
     keys = std::move(targets);
     auto key = keys.front();
     static const char* const titles[] = {"Rename Param", "Rename Input",
-                                         "Rename Output", "Rename Module"};
+                                         "Rename Output", "Rename Module",
+                                         "Rename Block"};
     heading = titles[key.kind];
-    source = owner->renameSource(key.module);
+    source = key.kind == customHeadingLabel ? "Custom"
+                                            : owner->renameSource(key.module);
     field->placeholder = owner->sourceLabel(key);
-    if (key.kind != moduleHeadingLabel) source += " - " + field->placeholder;
+    if (key.kind < moduleHeadingLabel) source += " - " + field->placeholder;
     original = owner->controlLabel(key, field->placeholder);
     field->setText(original);
     field->selectAll();
@@ -142,8 +177,10 @@ struct BeekNameEditor : ui::MenuOverlay {
     saveCaption();
     showCaption(std::move(next));
   }
-  void advance(bool reverse) {
-    if (!owner || closed) return;
+  // Once sizing starts, keep visiting the controls in the order the user
+  // started with, even if a larger knob changes the row breaks.
+  std::map<LabelKey, size_t> tabRanks;
+  std::vector<int> readingOrder() {
     // Finish each block before moving to the next one. Shared jack rows
     // sit below the module blocks, independent of their source module.
     const auto& labels = owner->controlLabels;
@@ -155,7 +192,11 @@ struct BeekNameEditor : ui::MenuOverlay {
     for (int i = 0; i < int(labels.size()); ++i) {
       if (labels[i].targets.empty()) continue;
       auto key = labels[i].targets.front();
-      auto block = blocks.find(key.module);
+      auto block =
+          blocks.find(owner->customization.custom.active && key.kind == 0
+                          ? owner->customization.custom.owner(
+                                {key.module, PanelKey::Param, key.index})
+                          : key.module);
       bool shared =
           !owner->groupPortsByModule && (key.kind == 1 || key.kind == 2);
       Position section = shared || block == blocks.end() ? Position{INFINITY, 0}
@@ -182,6 +223,20 @@ struct BeekNameEditor : ui::MenuOverlay {
         order.insert(order.end(), first, end);
         first = end;
       }
+    }
+    return order;
+  }
+  void advance(bool reverse) {
+    if (!owner || closed) return;
+    auto order = readingOrder();
+    const auto& labels = owner->controlLabels;
+    if (!tabRanks.empty()) {
+      auto rank = [&](int i) {
+        auto it = tabRanks.find(labels[i].targets.front());
+        return it == tabRanks.end() ? tabRanks.size() : it->second;
+      };
+      std::stable_sort(order.begin(), order.end(),
+                       [&](int a, int b) { return rank(a) < rank(b); });
     }
     if (order.empty()) return;
     if (reverse) std::reverse(order.begin(), order.end());
@@ -245,7 +300,8 @@ struct BeekNameEditor : ui::MenuOverlay {
       panel->sourceArea = Rect(left, top, available, height);
       fieldTop = std::max(fieldTop, top + height + 10);
     }
-    Vec size(width, fieldTop + 103.f);
+    const float sizeRowHeight = sizing() ? 54.f : 0.f;
+    Vec size(width, fieldTop + 103.f + sizeRowHeight);
     if (!keys.empty()) {
       nvgFontSize(vg, 14);
       nvgTextBoxBounds(vg, 0, 0, width - 36, panel->navigationHint(), nullptr,
@@ -277,6 +333,20 @@ struct BeekNameEditor : ui::MenuOverlay {
     panel->frame->box = Rect(Vec(), size);
     zoom->box = Rect(Vec(16, fieldTop), Vec(width - 36, 47));
     field->box = Rect(Vec(), zoom->box.size / zoom->getZoom());
+    for (int i = AutoSize; i <= HugeSize; ++i) {
+      auto* b = sizeButtons[i];
+      b->visible = sizing();
+      if (!b->visible) continue;
+      float step = (width - 42) / sizeButtons.size();
+      b->box = Rect(16 + i * step + (i == AutoSize ? 0 : 12), fieldTop + 74,
+                    step - 6, 27);
+      bool chosen = std::all_of(keys.begin(), keys.end(), [&](LabelKey k) {
+        return owner->controlSize(k) == i;
+      });
+      b->faceColor = chosen ? COLOR_COMPUTERSCARE_GREEN : saveButton->faceColor;
+      b->textColor = chosen ? nvgRGB(16, 20, 18) : saveButton->textColor;
+    }
+    fieldTop += sizeRowHeight;
     float buttonWidth = resetButton->visible
                             ? std::min(96.f, (width - 53) * 96.f / 422.f)
                             : std::min(96.f, (width - 44) * .5f);
@@ -404,6 +474,15 @@ struct BeekNameEditor : ui::MenuOverlay {
         e.consume(field);
         return;
       }
+    }
+    if (owner && sizing() && e.action == GLFW_PRESS &&
+        e.button == GLFW_MOUSE_BUTTON_LEFT) {
+      for (auto* b : sizeButtons)
+        if (b->visible && b->box.contains(e.pos - panel->box.pos)) {
+          b->action();
+          e.consume(field);
+          return;
+        }
     }
     widget::OpaqueWidget::onButton(e);
     if (e.action == GLFW_PRESS && (!e.isConsumed() || e.getTarget() == this))

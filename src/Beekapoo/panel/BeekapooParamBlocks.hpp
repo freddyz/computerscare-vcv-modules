@@ -198,8 +198,9 @@ inline void place(const Plan& plan, const std::vector<Family>& families,
           cells);
   }
 }
-inline std::vector<ParamCell> layout(const std::vector<ParamLayoutItem>& items,
-                                     float width, float height) {
+inline std::vector<ParamCell> layout(
+    const std::vector<ParamLayoutItem>& items, float width, float height,
+    const std::vector<std::pair<float, float>>& previous) {
   if (items.empty() || items.size() > 128 || width < 32 || height < 48)
     return {};
   std::vector<Family> families;
@@ -263,6 +264,16 @@ inline std::vector<ParamCell> layout(const std::vector<ParamLayoutItem>& items,
         // Prefer readable controls and captions, not decoration or wasted
         // space.
         float score = smallest * .65f + sum / items.size() * .35f + scale * 12;
+        if (previous.size() == items.size()) {
+          float movement = 0;
+          for (auto& cell : cells) {
+            auto p = previous[cell.index];
+            if (p.first < 0) continue;
+            movement += std::hypot(cell.x / width - p.first,
+                                   cell.y / height - p.second);
+          }
+          score -= 32.f * movement / items.size();
+        }
         if (score > bestScore) {
           bestScore = score;
           best = std::move(cells);
@@ -272,12 +283,66 @@ inline std::vector<ParamCell> layout(const std::vector<ParamLayoutItem>& items,
   return best;
 }
 }  // namespace param_blocks
+// A large leading control can sit beside several rows. Keep shared captions
+// together and use the regular row layout if the neighbours would get tiny.
+inline std::vector<ParamCell> sizedParams(
+    const std::vector<ParamLayoutItem>& items, float width, float height,
+    bool ordered) {
+  if (items.size() == 1 && width >= 18 && height >= 36) {
+    float capacity = std::min(width - 2, height - 20);
+    float unit = std::min(manualUnit, capacity / 2);
+    float d =
+        std::min(capacity, std::max(16.f, unit * items.front().preferred));
+    return {ParamCell(0, width / 2, (height - 20) / 2, d, width, 1, 15)};
+  }
+  auto best = rowParams(items, width, height, ordered);
+  if (best.size() < 3 || best.size() > 12) return best;
+  auto lead = best.front().index;
+  float ratio = items[lead].preferred;
+  if (ratio <= 1) return best;
+  auto keys = paramCaptionKeys(items, ordered);
+  if (std::count(keys.begin(), keys.end(), keys[lead]) != 1) return best;
+  std::vector<ParamLayoutItem> rest;
+  std::vector<int> indices;
+  float minimum = INFINITY;
+  for (size_t i = 1; i < best.size(); ++i) {
+    int idx = best[i].index;
+    // Equal or larger peers must use the same row sizing pass.
+    if (items[idx].preferred >= ratio) return best;
+    indices.push_back(idx);
+    rest.push_back(items[idx]);
+    minimum = std::min(minimum, best[i].diameter);
+  }
+  float limit = std::min({manualUnit * ratio, height - 25.f, width * .57f});
+  for (float d = limit; d > best.front().diameter + 4; d -= 4) {
+    float left = d + 8;
+    auto side = rowParams(rest, width - left, height, true);
+    if (side.size() != rest.size()) continue;
+    bool fits = true;
+    for (auto& c : side) {
+      if (c.diameter < minimum * .85f || c.diameter < 16 || c.labelHeight < 8 ||
+          d * rest[c.index].preferred > ratio * c.diameter * 1.25f)
+        fits = false;
+      c.index = indices[c.index];
+      c.x += left;
+      c.captionX += left;
+    }
+    if (!fits) continue;
+    side.insert(side.begin(),
+                ParamCell(lead, d * .5f, d * .5f, d, d, 1, height - d - 5));
+    return side;
+  }
+  return best;
+}
 inline std::vector<ParamCell> layoutParams(
     const std::vector<ParamLayoutItem>& items, float width, float height,
-    bool byModule) {
+    bool byModule, const std::vector<std::pair<float, float>>& previous = {}) {
   // Packing independent family rectangles can change reading order.
+  if (std::any_of(items.begin(), items.end(),
+                  [](const ParamLayoutItem& item) { return item.manualSize; }))
+    return sizedParams(items, width, height, byModule);
   if (byModule) return rowParams(items, width, height, true);
-  auto blocks = param_blocks::layout(items, width, height);
+  auto blocks = param_blocks::layout(items, width, height, previous);
   if (!blocks.empty()) return blocks;
   // Extremely narrow/dense panels still retain every control.
   return rowParams(items, width, height, byModule);

@@ -9,6 +9,8 @@ struct GroupedSection {
 std::array<std::vector<GroupedSection>, 3> groupedSections;
 Rect hoveredGroupRegion;
 int64_t hoveredGroupMember = -1;
+// Automatic views use the previous placement as a preference only.
+std::array<std::map<int64_t, ModuleGroupRect>, 2> previousModuleFaces;
 struct PanelModuleGroup {
   int64_t id;
   std::vector<widget::Widget*> params, inputs, outputs;
@@ -24,6 +26,23 @@ std::vector<PanelModuleGroup> panelModuleGroups(
     groups.push_back({id, {}, {}, {}});
     return groups.back();
   };
+  auto& custom = customization.custom;
+  if (custom.active) {
+    std::map<PanelKey, widget::Widget*> visible;
+    for (auto* item : knobs) {
+      auto* p = static_cast<app::ParamWidget*>(item);
+      if (!p->module) continue;
+      PanelKey k(p->module->id, PanelKey::Param, p->paramId);
+      visible[k] = item;
+      custom.include(k);
+    }
+    for (auto& b : custom.blocks) {
+      if (b.placeholder) get(b.id);
+      for (auto k : b.params)
+        if (visible.count(k)) get(b.id).params.push_back(visible.at(k));
+    }
+    return groups;
+  }
   // Preserve the chosen order within each member.
   for (auto* item : knobs) {
     auto* p = static_cast<app::ParamWidget*>(item);
@@ -69,10 +88,19 @@ void layoutGroupedControls(
   for (const auto& g : groups) {
     ModuleGroupCount c;
     c.params = g.params.size();
+    for (auto* item : g.params) {
+      auto* p = static_cast<app::ParamWidget*>(item);
+      if (!p->module) continue;
+      float ratio = sizeRatio(controlSize({p->module->id, 0, p->paramId}));
+      c.extraWeight += ratio * ratio - 1.f;
+    }
     c.inputs = g.inputs.size();
     c.outputs = g.outputs.size();
     counts.push_back(c);
   }
+  // Preferred sizes may affect packing, never the minimum panel width.
+  auto minimumCounts = counts;
+  for (auto& c : minimumCounts) c.extraWeight = 0;
   float minimum = 45, groupTop = 0, groupBottom = 0;
   CompactPanelLayout portPlan;
   auto fits = [&](float width) {
@@ -89,7 +117,8 @@ void layoutGroupedControls(
       groupBottom = 368 - portPlan.portHeight - 8;
       if (!portPlan.fits) return false;
     }
-    return !moduleGroupLayout(counts, width - 20, groupBottom - groupTop - 8)
+    return !moduleGroupLayout(minimumCounts, width - 20,
+                              groupBottom - groupTop - 8)
                 .empty();
   };
   while (minimum < 30000 && !fits(minimum)) minimum += 15;
@@ -129,7 +158,30 @@ void layoutGroupedControls(
   // entire group a second time inside the hidden backing frame.
   Rect body = frame->box;
   frame->visible = false;
-  auto cells = moduleGroupLayout(counts, body.size.x, body.size.y);
+  std::vector<ModuleGroupRect> cells;
+  auto& customLayout = customization.custom;
+  if (customLayout.active) {
+    std::vector<int64_t> ids;
+    for (auto& g : groups) ids.push_back(g.id);
+    auto& bounds = customLayout.bounds;
+    if (!bounds.reuse(ids, counts, body.size.x, body.size.y)) {
+      bounds.width = body.size.x;
+      bounds.height = body.size.y;
+      bounds.ids = std::move(ids);
+      bounds.cells = moduleGroupLayout(counts, body.size.x, body.size.y);
+      if (bounds.cells.empty())
+        bounds.cells =
+            moduleGroupLayout(minimumCounts, body.size.x, body.size.y);
+    }
+    cells = bounds.cells;
+  } else {
+    auto& prior = previousModuleFaces[groupPortsByModule ? 1 : 0];
+    std::vector<ModuleGroupRect> hints;
+    for (auto& g : groups) hints.push_back(prior[g.id]);
+    cells = moduleGroupLayout(minimumCounts, body.size.x, body.size.y, hints);
+    prior.clear();
+    for (size_t i = 0; i < cells.size(); ++i) prior[groups[i].id] = cells[i];
+  }
   std::vector<PortBlockLayout> portBlocks;
   if (!groupPortsByModule) {
     portBlocks.push_back({inputs, inputFrame, portPlan.inputColumns, false});
@@ -173,14 +225,19 @@ void layoutGroupedControls(
     Rect inner = frameContent(block);
     inner.size.y = std::max(0.f, inner.size.y - portHeight);
     float titleHeight = std::min(19.f, std::max(12.f, inner.size.y * .18f));
-    if (g.params.empty()) titleHeight = inner.size.y;
-    LabelKey title{g.id, moduleHeadingLabel, 0};
+    if (g.params.empty() && !customLayout.active) titleHeight = inner.size.y;
+    auto* custom =
+        customization.custom.active ? customization.custom.find(g.id) : nullptr;
+    LabelKey title{g.id, custom ? customHeadingLabel : moduleHeadingLabel, 0};
     controlLabels.push_back(
         {Vec(inner.getCenter().x, inner.pos.y), inner.size.x,
-         controlLabel(title, memberName(g.id)), false, NVG_ALIGN_CENTER, 14,
-         titleHeight, true, bool(customization.labels.count(title))});
+         controlLabel(title, custom ? custom->title : memberName(g.id)), false,
+         NVG_ALIGN_CENTER, float(customization.moduleLabelSize), titleHeight,
+         true,
+         custom ? !custom->name.empty()
+                : bool(customization.labels.count(title))});
     controlLabels.back().targets = {title};
-    controlLabels.back().abbreviation = memberName(g.id, true);
+    if (!custom) controlLabels.back().abbreviation = memberName(g.id, true);
     inner.pos.y += titleHeight + 2;
     inner.size.y = std::max(0.f, inner.size.y - titleHeight - 2);
     groupedSections[0].push_back({region, region, g.id});

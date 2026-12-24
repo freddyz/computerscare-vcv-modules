@@ -2138,6 +2138,31 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   require(joint->toolbarHeight>52,"Larger edit controls must wrap in narrow windows");
   joint->layoutToolbar(APP->scene->rackScroll->box.size.x);
   require(jointHost->managementButtons.size()==2 && jointHost->managementButtons[1]->text=="Save","Panel only has Edit and Save management buttons");
+  {
+    // A manually undocked panel can stay several rows away after Near.
+    auto* scroll = APP->scene->rackScroll;
+    auto oldBox = scroll->box;
+    auto oldZoom = scroll->getZoom();
+    auto oldOffset = scroll->getGridOffset();
+    scroll->box.size = Vec(900, 620);
+    scroll->setZoom(1.f);
+    auto docked = jointHost->box.pos;
+    joint->panelDocked = false;
+    jointHost->box.pos += Vec(6000, 10 * RACK_GRID_HEIGHT);
+    auto parked = jointHost->box.pos;
+    joint->nearButton->action();
+    auto origin = scroll->getGridOffset() * RACK_GRID_SIZE + RACK_OFFSET;
+    Vec point = (joint->firstMember()->box.getCenter() - origin) * scroll->getZoom();
+    require(jointHost->box.pos == parked && point.x > 0 && point.x < 900 &&
+                point.y > joint->toolbarHeight && point.y < 620,
+            "Near must show a subpatch module when the visible panel is far away");
+    jointHost->box.pos = joint->lastPanelPosition = docked;
+    joint->panelDocked = true;
+    jointHost->moveEditedMembers(false, false);
+    scroll->box = oldBox;
+    scroll->setZoom(oldZoom);
+    scroll->setGridOffset(oldOffset);
+  }
   joint->toggleNewModulesInside();require(!jointHost->captureNewModules,"New module destination toggle must select Outside");
   auto* stayOutside=add(gainModel,Vec(1200,4*RACK_GRID_HEIGHT));joint->step();
   require(!jointHost->contains(stayOutside->module),"Modules added in Outside mode must remain in the main patch");

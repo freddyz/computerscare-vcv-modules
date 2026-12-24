@@ -178,7 +178,14 @@ void testBeekSectionControls(const std::string& output, float scale, Add add, Re
   for (int kind = 0; kind < 3; ++kind) {
     auto before = sets();
     phase = "dice " + std::to_string(kind);
+    std::map<Key,Vec> protectedPositions;
+    if(kind)for(auto& p:owner->ports)
+      if(p.input==(kind==1)&&owner->sectionPortProtected(p))
+        protectedPositions[{p.id,p.portId}]=p.face->box.getCenter();
     owner->sectionRerollButtons[kind]->action();
+    if(kind)for(auto& p:owner->ports)
+      if(p.input==(kind==1)&&owner->sectionPortProtected(p))
+        require(protectedPositions.at({p.id,p.portId})==p.face->box.getCenter(),"Protected jack stays in the same slot");
     auto after = sets(); verify();
     require(after[kind] != before[kind] && after[kind].size() == before[kind].size(), "Dice must change the exposed choices while retaining their count");
     for (int otherKind = 0; otherKind < 3; ++otherKind)

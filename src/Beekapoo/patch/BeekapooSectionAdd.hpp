@@ -167,6 +167,17 @@ bool Beekapoo::addExposedControl(int kind, int64_t memberId) {
                   choices.parameters, 1, exposedCounts,
                   [](app::ParamWidget* p) { return p->module->id; }, rng)
                   .front();
+    if (customization.custom.active && hoveredGroupMember >= 0) {
+      auto& custom = customization.custom;
+      PanelKey k(p->module->id, PanelKey::Param, p->paramId);
+      if (auto* dest = custom.find(hoveredGroupMember)) {
+        if (custom.owner(k) < 0)
+          dest->params.push_back(k);
+        else
+          custom.move(k, PanelKey(hoveredGroupMember, PanelKey::Block),
+                      PanelOrder::Drop::After);
+      }
+    }
     exposeParameter(p->module->id, p->paramId);
   } else {
     auto& ports = kind == 1 ? choices.inputs : choices.outputs;
@@ -369,13 +380,16 @@ bool Beekapoo::foldSelfPatchedInput(history::ComplexAction* parent,
 }
 bool Beekapoo::changeExposedControls(int kind, bool reroll,
                                      history::ComplexAction* parent,
-                                     int64_t memberId) {
+                                     int64_t memberId, int64_t blockId) {
   if (!module || members.empty() || kind < 0 || kind > 2) return false;
   ScopedSubviewRack mainScope(homeRack);
   std::vector<std::pair<int64_t, int>> removable;
   if (kind == 0) {
     for (const auto& p : parameters)
-      if ((memberId < 0 || p.id == memberId) && !randomLocked(p.id, p.paramId))
+      if ((memberId < 0 || p.id == memberId) &&
+          (blockId < 0 || customization.custom.owner(
+                              {p.id, PanelKey::Param, p.paramId}) == blockId) &&
+          !randomLocked(p.id, p.paramId))
         removable.emplace_back(p.id, p.paramId);
   } else {
     for (const auto& p : ports)
@@ -407,11 +421,28 @@ bool Beekapoo::changeExposedControls(int kind, bool reroll,
       reroll ? std::min(removable.size(), kind == 0 ? choices.parameters.size()
                                                     : portChoices.size())
              : 1;
+  if (kind == 0 && reroll && blockId >= 0) {
+    // A Custom block may contain several modules. Pair each outgoing
+    // parameter with an unexposed parameter from the same source.
+    auto pool = sectionCandidates(true).parameters;
+    std::shuffle(pool.begin(), pool.end(), rng);
+    choices.parameters.clear();
+    count = 0;
+    for (auto key : removable) {
+      auto it = std::find_if(
+          pool.begin(), pool.end(),
+          [&](app::ParamWidget* p) { return p->module->id == key.first; });
+      if (it == pool.end()) continue;
+      removable[count++] = key;
+      choices.parameters.push_back(*it);
+      pool.erase(it);
+    }
+  }
   if (!count) {
     status = "No different eligible controls in this section";
     return false;
   }
-  if (kind == 0 && reroll) {
+  if (kind == 0 && reroll && blockId < 0) {
     std::map<int64_t, size_t> exposedCounts;
     for (const auto& p : parameters) ++exposedCounts[p.id];
     for (size_t i = 0; i < count; ++i) --exposedCounts[removable[i].first];
@@ -422,6 +453,44 @@ bool Beekapoo::changeExposedControls(int kind, bool reroll,
   std::shuffle(portChoices.begin(), portChoices.end(), rng);
   auto* change = beginAction(reroll ? "re-roll exposed controls"
                                     : "remove exposed control");
+  if (reroll && kind != 0) {
+    // A replacement inherits the old visual slot as well as its route.
+    // Seed unsorted lists from the panel before any intermediate layouts.
+    std::vector<const Port*> row;
+    for (auto& p : ports)
+      if (p.input == (kind == 1) && p.face->visible &&
+          (!groupPortsByModule || p.id == memberId))
+        row.push_back(&p);
+    std::sort(row.begin(), row.end(), [](const Port* a, const Port* b) {
+      auto x = a->face->box.getCenter(), y = b->face->box.getCenter();
+      return x.y == y.y ? x.x < y.x : x.y < y.y;
+    });
+    auto& saved = customization.order.saved;
+    int type =
+        groupPortsByModule
+            ? (kind == 1 ? PanelKey::Input : PanelKey::Output)
+            : (kind == 1 ? PanelKey::CommonInput : PanelKey::CommonOutput);
+    for (auto* p : row) {
+      PanelKey key(p->id, type, p->portId, p->shared.key);
+      if (std::find(saved.begin(), saved.end(), key) == saved.end())
+        saved.push_back(key);
+    }
+    for (size_t i = 0; i < count; ++i) {
+      auto* p = portChoices[i];
+      PanelKey next(p->module->id, type, p->portId);
+      auto old =
+          std::find_if(saved.begin(), saved.end(), [&](const PanelKey& k) {
+            return k.kind == type && k.module == removable[i].first &&
+                   k.index == removable[i].second;
+          });
+      if (old == saved.end()) continue;
+      auto hidden = std::find(saved.begin(), saved.end(), next);
+      if (hidden != saved.end())
+        std::iter_swap(old, hidden);
+      else
+        *old = next;
+    }
+  }
   for (size_t i = 0; i < count; ++i) {
     auto key = removable[i];
     if (kind == 0) {
@@ -432,6 +501,17 @@ bool Beekapoo::changeExposedControls(int kind, bool reroll,
       controls->removeChild(it->knob);
       delete it->knob;
       parameters.erase(it);
+      if (reroll && blockId >= 0) {
+        auto& custom = customization.custom;
+        PanelKey from(key.first, PanelKey::Param, key.second);
+        PanelKey to(key.first, PanelKey::Param, choices.parameters[i]->paramId);
+        if (custom.owner(to) >= 0)
+          custom.move(from, to, PanelOrder::Drop::Swap);
+        else {
+          auto& list = custom.find(blockId)->params;
+          std::replace(list.begin(), list.end(), from, to);
+        }
+      }
       if (reroll)
         exposeParameter(choices.parameters[i]->module->id,
                         choices.parameters[i]->paramId);
@@ -487,8 +567,13 @@ void Beekapoo::sectionControlAction(int kind, int operation) {
     else
       removeExposedControl(targetKind, memberId);
   };
-  if (arrangeByModule && !groupPortsByModule && kind == 0 && operation == 0) {
-    if (hoveredGroupMember >= 0) act(kind, hoveredGroupMember);
+  if (arrangeByModule && !groupPortsByModule && kind == 0) {
+    if (hoveredGroupMember < 0 || exposureLocked()) return;
+    if (customization.custom.active && operation != 0)
+      changeExposedControls(kind, operation == 1, nullptr, -1,
+                            hoveredGroupMember);
+    else
+      act(kind, customization.custom.active ? -1 : hoveredGroupMember);
     return;
   }
   if (!arrangeByModule || !groupPortsByModule) {

@@ -7,6 +7,7 @@
 namespace beekapoo {
 struct ModuleGroupCount {
   int params = 0, inputs = 0, outputs = 0;
+  float extraWeight = 0;
 };
 struct ModuleGroupRect {
   float x, y, width, height;
@@ -57,7 +58,8 @@ inline ModulePortLayout modulePortLayout(int inputs, int outputs, float width,
 // Partition the panel into content-weighted tiles. Each split can run across
 // or down the panel; sparse modules are not stretched to a whole row/column.
 inline std::vector<ModuleGroupRect> moduleGroupLayout(
-    const std::vector<ModuleGroupCount>& groups, float width, float height) {
+    const std::vector<ModuleGroupCount>& groups, float width, float height,
+    const std::vector<ModuleGroupRect>& previous = {}) {
   if (groups.empty() || width < 24 || height < 24) return {};
   const float gap = 2;
   struct Plan {
@@ -73,7 +75,8 @@ inline std::vector<ModuleGroupRect> moduleGroupLayout(
     std::vector<float> weights;
     for (const auto& g : groups)
       weights.push_back(30.f * std::max(36, unit + 12) +
-                        g.params * (unit + 2) * (unit + caption) +
+                        (g.params + g.extraWeight) * (unit + 2) *
+                            (unit + caption) +
                         (g.inputs + g.outputs) * 36.f * (portRow + 10));
     std::function<Plan(int, int, ModuleGroupRect, int)> pack;
     pack = [&](int begin, int end, ModuleGroupRect area, int depth) -> Plan {
@@ -95,6 +98,14 @@ inline std::vector<ModuleGroupRect> moduleGroupLayout(
         leaf.cells.push_back(area);
         leaf.cost = shortage * 10000.f +
                     aspect * aspect * aspect * aspect * (g.params ? 1.f : 3.f);
+        // Compare matching module faces only. Feasibility still wins.
+        if (previous.size() == groups.size() && previous[begin].width > 0) {
+          auto p = previous[begin];
+          float dx = (area.x - p.x) / width, dy = (area.y - p.y) / height;
+          float dw = (area.width - p.width) / width,
+                dh = (area.height - p.height) / height;
+          leaf.cost += 12.f * (dx * dx + dy * dy + dw * dw + dh * dh);
+        }
         leaf.fits = area.width >= neededWidth && area.height >= neededHeight;
         return leaf;
       }

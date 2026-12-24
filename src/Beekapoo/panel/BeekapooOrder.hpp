@@ -18,7 +18,8 @@ struct PanelKey {
     Output = 2,
     Block = 3,
     CommonInput = 4,
-    CommonOutput = 5
+    CommonOutput = 5,
+    CommonParam = 6
   };
   int64_t module;
   int kind;
@@ -35,15 +36,24 @@ struct PanelKey {
   }
   using List = std::pair<int, int64_t>;
   List list() const {
-    bool sharedList =
-        kind == Block || kind == CommonInput || kind == CommonOutput;
+    bool sharedList = kind == CommonParam || kind == Block ||
+                      kind == CommonInput || kind == CommonOutput;
     return {kind, sharedList ? -1 : module};
+  }
+  bool isParam() const { return kind == Param || kind == CommonParam; }
+  PanelKey source() const {
+    return isParam() ? PanelKey(module, Param, index) : *this;
   }
   bool sameList(const PanelKey& b) const { return list() == b.list(); }
 };
 struct PanelOrder {
   enum class Drop { Before, Swap, After };
   std::vector<PanelKey> saved;
+  bool flatOrdered() const {
+    return std::any_of(saved.begin(), saved.end(), [](const PanelKey& k) {
+      return k.kind == PanelKey::CommonParam;
+    });
+  }
 
   template <class T, class Key>
   void orderAndAppend(std::vector<T>& list, Key key) {
@@ -103,7 +113,7 @@ struct PanelOrder {
       int kind, index;
       if (json_unpack(entry, "{s:I,s:i,s:i,s?I}", "module", &module, "kind",
                       &kind, "index", &index, "shared", &shared) ||
-          module < 0 || kind < 0 || kind > PanelKey::CommonOutput || index < 0)
+          module < 0 || kind < 0 || kind > PanelKey::CommonParam || index < 0)
         continue;
       PanelKey k(module, kind, index, shared);
       if (seen.insert(k).second) saved.push_back(k);

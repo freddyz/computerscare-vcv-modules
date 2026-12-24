@@ -268,11 +268,13 @@ void testBeekControlExposure(const std::string& output, float scale, Add add,
   require(owner->mappingHoverEnabled(true) && !owner->mappingHoverEnabled(),
           "Expose mode highlights only from source to panel");
   renderHover("/expose-minus.png");
+  require(!layer->arrowTarget, "Direct source hover shows minus without an arrow");
   auto* unexposed = source->getParam(5);
   require(unexposed && !owner->mappingExposed({id, 0, 5}),
           "Plus example is unexposed");
   APP->event->setHoveredWidget(unexposed);
   renderHover("/expose-plus.png");
+  require(!layer->arrowTarget, "Direct source hover shows plus without an arrow");
   auto clickSource = [&](LabelKey key) {
     Vec point;
     bool found = false;

@@ -2,6 +2,10 @@
 // Display-only names owned by the Beek. Never change source quantities or
 // ports.
 std::string Beekapoo::sourceLabel(LabelKey key) {
+  if (key.kind == customHeadingLabel) {
+    auto* b = customization.custom.find(key.module);
+    return b ? b->title : "";
+  }
   if (key.kind == moduleHeadingLabel) return memberName(key.module);
   auto* child = find(key.module);
   if (!child || !child->module) return "";
@@ -25,7 +29,12 @@ std::vector<LabelKey> Beekapoo::labelTargets(LabelKey key, bool grouped) {
   auto name = controlLabel(key, "");
   for (const auto& p : parameters) {
     if (p.id == key.module && p.paramId == key.index) continue;
-    if (arrangeByModule && p.id != key.module) continue;
+    if (customization.custom.active) {
+      if (customization.custom.owner({p.id, PanelKey::Param, p.paramId}) !=
+          customization.custom.owner({key.module, PanelKey::Param, key.index}))
+        continue;
+    } else if (arrangeByModule && p.id != key.module)
+      continue;
     LabelKey other{p.id, 0, p.paramId};
     if (paramFamily(sourceLabel(other)) == family &&
         controlLabel(other, "") == name)
@@ -37,6 +46,10 @@ void Beekapoo::setControlLabels(const std::vector<LabelKey>& keys,
                                 const std::string& text) {
   auto* action = beginAction("rename exposed label");
   for (auto key : keys) {
+    if (key.kind == customHeadingLabel) {
+      if (auto* b = customization.custom.find(key.module)) b->name = text;
+      continue;
+    }
     auto* child = find(key.module);
     if (!child || !contains(child->module)) continue;
     if (text.empty())
@@ -54,6 +67,8 @@ void Beekapoo::appendLabelMenu(ui::Menu* menu, LabelKey key, bool grouped) {
   menu->addChild(createMenuLabel("Beekapoo"));
   appendExposureItem(menu, key);
   if (key.kind == 0) appendParameterLockItem(menu, key.module, key.index);
+  menu->addChild(new ui::MenuSeparator);
+  if (key.kind == 0) appendSizeMenu(menu, key);
   menu->addChild(createMenuItem("Rename control", "", [live, key] {
     if (live) live->editControlLabel(key, false);
   }));
@@ -70,7 +85,7 @@ void Beekapoo::appendLabelMenu(ui::Menu* menu, LabelKey key, bool grouped) {
       !customization.labels.count(key)));
 }
 void Beekapoo::appendModuleRename(ui::Menu* menu, int64_t id) {
-  if (!arrangeByModule) return;
+  if (!arrangeByModule || customization.custom.active) return;
   WeakPtr<Beekapoo> live = this;
   menu->addChild(createMenuItem("Rename module", "", [live, id] {
     if (live) live->editControlLabel({id, moduleHeadingLabel, 0}, false);
@@ -80,7 +95,9 @@ void Beekapoo::editControlLabel(LabelKey key, bool grouped) {
   editCaption(labelTargets(key, grouped));
 }
 void Beekapoo::editCaption(std::vector<LabelKey> keys) {
-  if (keys.empty() || !module || !find(keys.front().module)) return;
+  if (keys.empty() || !module ||
+      (keys.front().kind != customHeadingLabel && !find(keys.front().module)))
+    return;
   if (nameEditor) {
     nameEditor->hide();
     nameEditor->requestDelete();
@@ -123,13 +140,24 @@ bool Beekapoo::highlightsSource(LabelKey key) const {
     if (arrangeOver < 0 || arrangeOver >= int(arrangeSlots.size()))
       return false;
     const auto& slot = arrangeSlots[arrangeOver].key;
+    if (customization.custom.active && slot.kind == PanelKey::Block)
+      return target.kind == customHeadingLabel && target.module == slot.module;
     int kind = slot.kind == PanelKey::CommonInput    ? 1
                : slot.kind == PanelKey::CommonOutput ? 2
-                                                     : slot.kind;
+                                                     : slot.source().kind;
     return target.module == slot.module && target.kind == kind &&
            target.index == slot.index;
   };
   if (matches(key)) return true;
+  if (customization.custom.active && key.kind == moduleHeadingLabel) {
+    for (auto& b : customization.custom.blocks)
+      if (matches({b.id, customHeadingLabel, 0}))
+        for (auto& p : parameters)
+          if (p.id == key.module &&
+              customization.custom.owner({p.id, PanelKey::Param, p.paramId}) ==
+                  b.id)
+            return true;
+  }
   // Include the other original inputs driven by a shared front jack.
   if (key.kind == 1)
     for (const auto& port : ports)

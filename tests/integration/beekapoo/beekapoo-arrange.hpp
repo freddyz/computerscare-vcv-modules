@@ -62,7 +62,7 @@ void testBeekArrange(const std::string& output, float scale, Add add,
     const auto& opening = owner->arrangeOpening;
     require(opening.size.x >= r.size.x && opening.size.y >= r.size.y,
             "A lifted control keeps at least its original cutout size");
-    if (k.kind != K::Param)
+    if (!k.isParam())
       require(opening.size == r.size, "Only parameter openings grow");
     else
       require(std::abs(opening.getBottom() - r.getBottom()) < .001f,
@@ -115,13 +115,13 @@ void testBeekArrange(const std::string& output, float scale, Add add,
         tab(GLFW_MOD_SHIFT);
         require(editor->field->getSelectedText() == "Custom", "Shift Tab returns and selects");
         widget::Widget stage;
-        stage.box.size = Vec(610,630);
+        stage.box.size = Vec(610,650);
         auto* parent = owner->parent;
         auto* scene = editor->parent;
         auto origin = owner->box.pos;
         parent->removeChild(owner);
         scene->removeChild(editor);
-        owner->box.pos = Vec(140,230);
+        owner->box.pos = Vec(140,250);
         stage.addChild(owner);
         stage.addChild(editor);
         editor->step();
@@ -451,6 +451,99 @@ void testBeekArrange(const std::string& output, float scale, Add add,
           "Undo reset restores all orders");
   require(owner->arranging, "Undo reset stays in Arrange/Rename");
   owner->toggleArrange();
+  owner->setPanelArrangement(0);
+  key(GLFW_KEY_A);
+  require(owner->arranging && owner->panelArrangement() == 0,
+          "Arrange stays flat");
+  K flatX(x, K::CommonParam, 0), flatY(y, K::CommonParam, 2);
+  // Swapping always changes order, even when Y already precedes X.
+  start(flatY);
+  click(box(flatX).getCenter(), GLFW_RELEASE);
+  require(owner->customization.order.flatOrdered(), "Flat drag across modules");
+  saved = owner->customization.order.saved;
+  owner->setPanelArrangement(3);
+  auto& custom = owner->customization.custom;
+  K px(x, K::Param, 0), py(y, K::Param, 2);
+  auto bx = custom.owner(px), by = custom.owner(py);
+  require(custom.blocks.size() == 2 && bx != by && bx > 0 && by > 0,
+          "Custom starts by module from flat");
+  start(px);
+  click(box(py).getCenter(), GLFW_RELEASE);
+  require(custom.owner(px) == by && custom.owner(py) == bx,
+          "Swap across custom blocks");
+  move(py, px);
+  require(custom.owner(py) == by && custom.find(by)->params.front() == py,
+          "Insert across blocks");
+  auto targetBox = owner->newBlockBox();
+  auto capturePanel = [&](std::string name) {
+    auto* rackParent = owner->parent;
+    auto position = owner->box.pos;
+    rackParent->removeChild(owner);
+    owner->box.pos = Vec();
+    capture(owner, output + "/" + name + ".png", scale, false);
+    owner->box.pos = position;
+    rackParent->addChild(owner);
+  };
+  capturePanel("custom-idle");
+  click(targetBox.getCenter(), GLFW_PRESS);
+  click(targetBox.getCenter(), GLFW_RELEASE);
+  require(custom.blocks.size()==3 && custom.blocks.back().placeholder &&
+              owner->groupedSections[0].size()==3,"Click creates visible empty block");
+  auto emptyId=custom.blocks.back().id;
+  capturePanel("custom-empty");
+  APP->history->undo();
+  owner->step();
+  require(custom.blocks.size()==2,"Undo empty block");
+  APP->history->redo();
+  owner->step();
+  require(custom.find(emptyId)&&custom.find(emptyId)->placeholder,"Restore placeholder");
+  start(py);
+  click(box(K(emptyId,K::Block)).getCenter(),GLFW_RELEASE);
+  require(custom.owner(py)==emptyId&&!custom.find(emptyId)->placeholder,"Drop into empty block");
+  APP->history->undo();owner->step();
+  APP->history->undo();owner->step();
+  require(custom.blocks.size()==2 && custom.owner(py)==by,"Undo placeholder and drop");
+  start(py);
+  owner->aimArrangement(box(px).getCenter());
+  capturePanel("custom-available");
+  owner->aimArrangement(targetBox.getCenter());
+  require(owner->newBlockBox().pos == targetBox.pos &&
+              owner->newBlockBox().size == targetBox.size &&
+              targetBox.getRight() <= owner->arrangeEditBox().pos.x &&
+              owner->titleFrame->box.contains(targetBox.getCenter()) &&
+              owner->arrangeOver < 0,
+          "New block stays in the header without a competing drop");
+  capturePanel("custom-lift");
+  click(owner->newBlockBox().getCenter(), GLFW_RELEASE);
+  require(custom.blocks.size() == 3, "New block from drag");
+  APP->history->undo();
+  owner->step();
+  require(
+      owner->arranging && custom.blocks.size() == 2 && custom.owner(py) == by,
+      "Undo custom drag");
+  APP->history->redo();
+  owner->step();
+  auto fresh = custom.owner(py);
+  require(custom.blocks.size() == 3 && fresh != by, "Redo custom drag");
+  owner->setControlLabels({{fresh, beekapoo::customHeadingLabel, 0}}, "Motion");
+  owner->setControlLabels({{y, 0, 2}}, "Depth");
+  capturePanel("custom");
+  move(K(fresh, K::Block), K(custom.blocks.front().id, K::Block));
+  require(custom.blocks.front().id == fresh, "Custom blocks reorder");
+  start(py);
+  click(box(K(by, K::Block)).pos + Vec(5, 5), GLFW_RELEASE);
+  require(custom.blocks.size() == 2 && custom.find(by)->params.back() == py,
+          "Drop on header appends and removes empty block");
+  APP->history->undo();
+  owner->step();
+  owner->setPanelArrangement(0);
+  require(owner->controlLabel({y, 0, 2}, "") == "Depth" &&
+              owner->customization.order.saved == saved,
+          "Shared name, independent order");
+  owner->setPanelArrangement(3);
+  require(custom.find(fresh) && custom.find(fresh)->name == "Motion",
+          "Custom survives view changes");
+  owner->toggleArrange();
   owner->duplicateAction(false);
   owner->step();
   beekapoo::Beekapoo* copy = nullptr;
@@ -473,6 +566,11 @@ void testBeekArrange(const std::string& output, float scale, Add add,
   }
   require(remap.size() == 2 && remap[x] != remap[y],
           "Duplicated members stay distinct");
+  require(
+      copy->customization.custom.active &&
+          copy->customization.custom.owner({remap[y], K::Param, 2}) == fresh,
+      "Custom membership remapped on duplicate");
+  owner->setPanelArrangement(1);
   auto addToBlock = [&](int64_t id) {
     owner->updateSectionAddButtons(Vec(-1, -1));
     for (auto& section : owner->groupedSections[0])
@@ -498,6 +596,105 @@ void testBeekArrange(const std::string& output, float scale, Add add,
   addToBlock(x);
   require(owner->parameters.size() == beforeAdd,
           "An exhausted module never adds a parameter from another block");
+  rack->clear();
+  APP->history->clear();
+
+  // Six blocks at 37 HP. The fifth block loses one of five parameters.
+  std::vector<app::ModuleWidget*> sources;
+  for (int i = 0; i < 6; ++i)
+    sources.push_back(add(gainModel, Vec(i * 240, 0)));
+  owner = static_cast<beekapoo::Beekapoo*>(
+      add(modelBeekapooPreview, Vec(1600, 0)));
+  rack->deselectAll();
+  for (auto* w : sources) rack->select(w, true);
+  owner->collapse();
+  owner->requestedWidth = 555;
+  int counts[] = {4, 3, 1, 4, 5, 4};
+  int indices[] = {2, 0, 5, 1, 7};
+  for (int i = 0; i < 6; ++i)
+    for (int j = 0; j < counts[i]; ++j)
+      owner->exposeParameter(sources[i]->module->id, indices[j]);
+  owner->setPanelArrangement(3);
+  owner->step();
+  auto frames = [&] {
+    std::vector<float> result;
+    for (const auto& section : owner->groupedSections[0]) {
+      auto r = section.block;
+      result.insert(result.end(), {r.pos.x, r.pos.y, r.size.x, r.size.y});
+    }
+    return result;
+  };
+  auto baseline = frames();
+  require(baseline.size() == 24 && owner->parameters.size() == 21,
+          "Six visible blocks with 21 params");
+  capturePanel("blocks-before");
+  auto fifth=sources[4]->module->id;
+  beekapoo::LabelKey sizedKey{fifth,0,0};
+  owner->toggleArrange();
+  auto oldDiameter=box(K(fifth,K::Param,0)).size.x;
+  owner->editControlLabel(sizedKey,false);
+  auto* sizeEditor=dynamic_cast<beekapoo::BeekNameEditor*>(owner->nameEditor.get());
+  sizeEditor->step();
+  sizeEditor->field->setText("Draft");
+  widget::EventContext sizeContext;
+  widget::Widget::ButtonEvent resize;
+  resize.context=&sizeContext;
+  resize.button=GLFW_MOUSE_BUTTON_LEFT;
+  resize.action=GLFW_PRESS;
+  resize.pos=sizeEditor->panel->box.pos+sizeEditor->sizeButtons[beekapoo::HugeSize]->box.getCenter();
+  sizeEditor->onButton(resize);
+  require(resize.getTarget()==sizeEditor->field,"Sizing keeps the text field selected");
+  require(sizeEditor->field->text=="Draft" && APP->event->getSelectedWidget()==sizeEditor->field &&
+          owner->controlSize(sizedKey)==beekapoo::HugeSize && frames()==baseline,"Size keeps draft, focus and block boundaries");
+  require(box(K(fifth,K::Param,0)).size.x>oldDiameter,"Huge increases the knob");
+  capturePanel("custom-size");
+  for (const auto& label : owner->controlLabels)
+    if (!label.targets.empty() && label.targets.front().kind == 0)
+      require(label.fontSize == 11.f && label.preparedSize <= label.fontSize,
+              "Mixed control sizes share one preferred caption size");
+  sizeEditor->advance(false);
+  require(!sizeEditor->targets(sizedKey)&&owner->controlLabel(sizedKey,"")=="Draft","Tab saves after sizing");
+  sizeEditor->advance(true);
+  require(sizeEditor->targets(sizedKey),"Reverse Tab returns after sizing");
+  sizeEditor->close(false);
+  owner->toggleArrange();
+  owner->setPanelArrangement(1);
+  require(owner->controlSize(sizedKey)==beekapoo::HugeSize,"Size follows the parameter across views");
+  auto checkReroll=[&](int64_t group){
+    std::set<std::pair<int64_t,int>> before,after;
+    for(auto& p:owner->parameters)if(p.id!=fifth)before.emplace(p.id,p.paramId);
+    owner->hoveredGroupMember=group;
+    owner->sectionControlAction(0,1);
+    for(auto& p:owner->parameters)if(p.id!=fifth)after.emplace(p.id,p.paramId);
+    require(before==after&&owner->parameters.size()==21,"Dice changes only the selected block and keeps the count");
+    APP->history->undo();owner->step();
+  };
+  checkReroll(fifth);
+  owner->setPanelArrangement(3);
+  require(owner->controlSize(sizedKey)==beekapoo::HugeSize,"Restore custom control size");
+  checkReroll(owner->customization.custom.owner({fifth,K::Param,0}));
+  require(owner->controlSize(sizedKey)==beekapoo::HugeSize,"Undo restores saved sizing");
+  owner->setControlSize({sizedKey},beekapoo::AutoSize);
+  require(frames()==baseline,"Return to auto without repacking");
+  owner->toggleParameter(sources[4]->getParam(1));
+  require(owner->parameters.size() == 20 && frames() == baseline,
+          "Unexposing a parameter keeps every Custom boundary");
+  capturePanel("blocks-after");
+  owner->repackBlocks();
+  auto repacked = frames();
+  require(repacked != baseline && repacked.size() == baseline.size(),
+          "Repack redistributes space using current counts");
+  APP->history->undo();
+  owner->step();
+  require(frames() == baseline && owner->parameters.size() == 20,
+          "Undo repack restores the saved geometry");
+  APP->history->redo();
+  owner->step();
+  require(frames() == repacked, "Redo restores repacked geometry");
+  owner->requestedWidth = 405;
+  owner->layoutControls();
+  require(frames() != repacked && frames().size() == 24,
+          "Custom reflows on resize");
   rack->clear();
   APP->history->clear();
 }

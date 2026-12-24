@@ -183,16 +183,13 @@ struct RackEditSession : widget::Widget {
           }));
       menu->addChild(new ui::MenuSeparator);
       menu->addChild(createMenuLabel("Controls"));
-      menu->addChild(createMenuItem(group->arranging ? "Finish Arrange/Rename"
-                                    : group->arrangeByModule
-                                        ? "Arrange/Rename"
-                                        : "Arrange/Rename by module",
-                                    "[A]", [session] {
-                                      if (!session || !session->owner) return;
-                                      if (!session->showPanel)
-                                        session->togglePanel();
-                                      session->owner->toggleArrange();
-                                    }));
+      menu->addChild(createMenuItem(
+          group->arranging ? "Finish Arrange/Rename" : "Arrange/Rename", "[A]",
+          [session] {
+            if (!session || !session->owner) return;
+            if (!session->showPanel) session->togglePanel();
+            session->owner->toggleArrange();
+          }));
       group->appendClearExposureMenu(menu);
       menu->addChild(createMenuItem(
           "Unlock all params", "",
@@ -200,12 +197,7 @@ struct RackEditSession : widget::Widget {
             if (group) group->unlockRandomization();
           },
           group->randomLocks.empty()));
-      menu->addChild(createMenuItem(
-          "Clear all custom labels", "",
-          [group] {
-            if (group) group->clearCustomLabels();
-          },
-          group->customization.labels.empty()));
+      group->appendLabelsMenu(menu);
       menu->addChild(new ui::MenuSeparator);
       menu->addChild(createSubmenuItem("Sequencer", group->sequenceStatus(),
                                        [group](ui::Menu* sub) {
@@ -964,26 +956,22 @@ void RackEditHighlight::draw(const DrawArgs& args) {
     if (!session->exposeMode && !randomLocked && !linked &&
         !dynamic_cast<app::ParamWidget*>(control))
       return;
-    if (session->exposeMode && hovering && !selected && !locked) {
-      float radius =
-          std::min(10.f, std::max(6.f, std::min(r.size.x, r.size.y) * .3f));
-      drawing::drawMembershipBadge(args.vg, Vec(r.getRight() - 2, r.pos.y + 2),
-                                   radius, false, group->canToggleMapping(key));
-      return;
-    }
-    if (hovering)
-      highlight(control, r);
-    else
-      overlay(r, index, randomLocked);
-    if (randomLocked)
-      drawRandomLock(args.vg, Vec(r.getRight() - 1, r.pos.y + 1), 10);
-    if (session->exposeMode && hovering) {
+    if (session->exposeMode && hovering && !linked) {
       float radius =
           std::min(10.f, std::max(6.f, std::min(r.size.x, r.size.y) * .3f));
       drawing::drawMembershipBadge(args.vg, Vec(r.getRight() - 2, r.pos.y + 2),
                                    radius, selected,
                                    group->canToggleMapping(key));
+      return;
     }
+    if (linked)
+      highlight(control, r);
+    else if (hovering)
+      drawActive(args.vg, r, false, false);
+    else
+      overlay(r, index, randomLocked);
+    if (randomLocked)
+      drawRandomLock(args.vg, Vec(r.getRight() - 1, r.pos.y + 1), 10);
   };
   for (auto* p : module->getParams())
     if (p->module && p->paramId >= 0)
@@ -1157,6 +1145,22 @@ void Beekapoo::focusEditedMembers(app::ModuleWidget* reveal) {
   } else if (session->showPanel) {
     center.x = std::min(
         center.x, box.pos.x + (viewportCenter.x - 12) / scroll->getZoom());
+  }
+  // A detached panel or a sparse multi-row patch can put the midpoint
+  // entirely in empty Rack space. Keep the zoom and land on a real module.
+  Vec usable = scroll->box.size - Vec(0, session->toolbarHeight);
+  if (!reveal && usable.x > 24 && usable.y > 24) {
+    Vec size = (usable - Vec(24, 24)) / scroll->getZoom();
+    Rect view(center - size * .5f, size);
+    bool visible = false;
+    for (auto& member : members)
+      if (auto* w = member.widget.get())
+        if (view.intersects(w->box)) {
+          visible = true;
+          break;
+        }
+    if (!visible)
+      if (auto* first = session->firstMember()) center = first->box.getCenter();
   }
   scroll->setGridOffset(
       (center - viewportCenter / scroll->getZoom() - RACK_OFFSET) /

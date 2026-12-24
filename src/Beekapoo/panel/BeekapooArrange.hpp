@@ -96,20 +96,86 @@ void toggleArrange() {
     setFrontLockMode(false);
     updateSectionAddButtons(Vec(-1, -1));
     releaseButtonKeys();
-    if (!arrangeByModule) {
-      auto* action = beginAction("group Beekapoo parameters by module");
-      arrangeByModule = true;
-      groupPortsByModule = false;
-      layoutControls();
-      saveGroup();
-      finishAction(action);
-      return;
-    }
   }
   layoutControls();
 }
 
+int panelArrangement() const {
+  return customization.custom.active ? 3
+         : groupPortsByModule        ? 2
+         : arrangeByModule           ? 1
+                                     : 0;
+}
+void seedCustomBlocks() {
+  auto& custom = customization.custom;
+  custom = CustomLayout{};
+  std::vector<widget::Widget*> knobs;
+  std::map<widget::Widget*, PanelKey> keys;
+  for (auto& p : parameters) {
+    keys[p.knob] = {p.id, PanelKey::Param, p.paramId};
+    knobs.push_back(p.knob);
+  }
+  std::sort(knobs.begin(), knobs.end(),
+            [&](widget::Widget* a, widget::Widget* b) {
+              return keys.at(a) < keys.at(b);
+            });
+  customization.order.orderAndAppend(
+      knobs, [&](widget::Widget* w) { return keys.at(w); });
+  for (auto& g : panelModuleGroups(knobs, {}, {})) {
+    auto& b = custom.add(
+        controlLabel({g.id, moduleHeadingLabel, 0}, memberName(g.id)));
+    for (auto* item : g.params) b.params.push_back(keys.at(item));
+  }
+}
+void setPanelArrangement(int mode, bool reset = false) {
+  if (mode == panelArrangement() && !reset) return;
+  auto* action = beginAction("arrange Beek panel");
+  cancelPanelDrag();
+  arrangeByModule = mode != 0;
+  groupPortsByModule = mode == 2;
+  if (mode == 3 && (reset || customization.custom.blocks.empty()))
+    seedCustomBlocks();
+  customization.custom.active = mode == 3;
+  layoutControls();
+  saveGroup();
+  finishAction(action);
+}
+void appendArrangementMenu(ui::Menu* menu) {
+  WeakPtr<Beekapoo> live = this;
+  menu->addChild(
+      createSubmenuItem("Panel arrangement", "", [live](ui::Menu* sub) {
+        static const char* const modes[] = {"By control type",
+                                            "Parameters by module",
+                                            "All controls by module", "Custom"};
+        for (int mode = 0; mode < 4; ++mode)
+          sub->addChild(createCheckMenuItem(
+              modes[mode], "",
+              [live, mode] { return live && live->panelArrangement() == mode; },
+              [live, mode] {
+                if (live) live->setPanelArrangement(mode);
+              }));
+        if (live && live->customization.custom.active) {
+          sub->addChild(new ui::MenuSeparator);
+          sub->addChild(createMenuItem("Repack blocks", "", [live] {
+            if (live) live->repackBlocks();
+          }));
+          sub->addChild(createMenuItem("Reset custom layout", "", [live] {
+            if (live) live->setPanelArrangement(3, true);
+          }));
+        }
+      }));
+}
+void repackBlocks() {
+  if (!customization.custom.active) return;
+  auto* action = beginAction("repack Beekapoo blocks");
+  customization.custom.bounds = BlockBounds{};
+  layoutControls();
+  saveGroup();
+  finishAction(action);
+}
 void resetPanelOrder() {
+  previousModuleFaces = {};
+  previousParamCenters.clear();
   if (customization.order.saved.empty()) return;
   auto* action = beginAction("reset Beekapoo panel order");
   customization.order.saved.clear();
@@ -121,15 +187,13 @@ void resetPanelOrder() {
 void appendArrangeMenu(ui::Menu* menu) {
   WeakPtr<Beekapoo> live = this;
   menu->addChild(createMenuItem(
-      arranging         ? "Finish Arrange/Rename"
-      : arrangeByModule ? "Arrange/Rename"
-                        : "Arrange/Rename by module",
+      arranging ? "Finish Arrange/Rename" : "Arrange/Rename",
       panelShortcutsDisabled() ? "" : "[A]",
       [live] {
         if (live) live->toggleArrange();
       },
       members.empty()));
-  if (!customization.order.saved.empty())
+  if (!customization.custom.active && !customization.order.saved.empty())
     menu->addChild(createMenuItem("Reset panel order", "", [live] {
       if (live) live->resetPanelOrder();
     }));
@@ -140,8 +204,8 @@ void appendArrangeMenu(ui::Menu* menu) {
 void linkArrangeCaptions() {
   std::map<PanelKey, int> slots;
   for (int i = 0; i < int(arrangeSlots.size()); ++i)
-    if (arrangeSlots[i].key.kind == PanelKey::Param)
-      slots.emplace(arrangeSlots[i].key, i);
+    if (arrangeSlots[i].key.isParam())
+      slots.emplace(arrangeSlots[i].key.source(), i);
   for (auto& label : controlLabels) {
     if (label.targets.size() != 1 || label.targets.front().kind != 0) continue;
     const auto& k = label.targets.front();
@@ -162,6 +226,27 @@ bool hitsCaption(const ControlLabel& label, Vec pos) const {
          pos.x <= std::min(knob.getRight(), r.getRight());
 }
 
+bool customParamDrag() const {
+  return customization.custom.active && arrangeFrom >= 0 &&
+         pressedCaption.empty() && arrangeSlots[arrangeFrom].key.isParam();
+}
+bool acceptsDrop(PanelKey to) const {
+  auto from = arrangeSlots[arrangeFrom].key;
+  return from.sameList(to) ||
+         (customParamDrag() && (to.isParam() || to.kind == PanelKey::Block));
+}
+void moveCustom(PanelKey from, PanelKey to, Drop drop, bool create = false) {
+  if (!customization.custom.active) return;
+  auto next = customization.custom;
+  if (create) to = PanelKey(next.add().id, PanelKey::Block);
+  if (!next.move(from, to, drop)) return;
+  auto* action = beginAction(create ? "create Beekapoo block"
+                                    : "rearrange Beekapoo blocks");
+  customization.custom = std::move(next);
+  layoutControls();
+  saveGroup();
+  finishAction(action);
+}
 void aimArrangement(Vec pos) {
   if (!pressedCaption.empty() &&
       (pos - captionPress).norm() * getAbsoluteZoom() > 4.f)
@@ -183,6 +268,7 @@ void aimArrangement(Vec pos) {
     arrangeOver = controlLabels[hoveredCaption].paramSlot;
     return;
   }
+  if (customParamDrag() && newBlockBox().contains(pos)) return;
   // Allow near misses around small jacks without crossing a section boundary.
   float nearest = 18.f;
   for (int i = int(arrangeSlots.size()) - 1; i >= 0; --i) {
@@ -195,20 +281,28 @@ void aimArrangement(Vec pos) {
       float dy =
           std::max(0.f, std::abs(pos.y - center.y) - slot.box.size.y * .5f);
       float distance = std::hypot(dx, dy);
-      if (distance >= nearest ||
-          !arrangeSlots[arrangeFrom].key.sameList(slot.key))
-        continue;
+      if (distance >= nearest || !acceptsDrop(slot.key)) continue;
       nearest = distance;
       arrangeOver = i;
       continue;
     }
-    if (arrangeFrom >= 0 && !arrangeSlots[arrangeFrom].key.sameList(slot.key)) {
+    if (arrangeFrom >= 0 && !acceptsDrop(slot.key)) {
       if (slot.key.kind != PanelKey::Block &&
           arrangeSlots[arrangeFrom].key.kind != PanelKey::Block) {
         arrangeOver = -1;
         return;
       }
       continue;
+    }
+    if (customParamDrag() && slot.key.kind == PanelKey::Block) {
+      if (arrangeOver < 0 &&
+          customization.custom.owner(arrangeSlots[arrangeFrom].key) !=
+              slot.key.module) {
+        arrangeOver = i;
+        placement = Drop::After;
+        return;
+      }
+      break;
     }
     arrangeOver = i;
     break;
@@ -229,9 +323,17 @@ void aimArrangement(Vec pos) {
 void dropArrangement(Vec pos) {
   if (arrangeFrom < 0) return;
   aimArrangement(pos);
-  if (arrangeOver >= 0) {
+  if (customParamDrag() && newBlockBox().contains(pos)) {
+    moveCustom(arrangeSlots[arrangeFrom].key, {}, Drop::After, true);
+  } else if (arrangeOver >= 0) {
     auto from = arrangeSlots[arrangeFrom].key;
     auto to = arrangeSlots[arrangeOver].key;
+    if (customization.custom.active &&
+        (from.isParam() || from.kind == PanelKey::Block)) {
+      moveCustom(from, to, placement);
+      cancelPanelDrag();
+      return;
+    }
     std::vector<PanelKey> visible;
     for (auto& slot : arrangeSlots)
       if (slot.key.sameList(from)) visible.push_back(slot.key);
@@ -249,10 +351,86 @@ void dropArrangement(Vec pos) {
   cancelPanelDrag();
 }
 
+int controlSize(LabelKey key) const { return customization.sizeFor(key); }
+void setControlSize(const std::vector<LabelKey>& keys, int size) {
+  if (size < AutoSize || size > HugeSize) return;
+  GroupHistory* action = nullptr;
+  for (auto key : keys) {
+    if (key.kind != 0 || controlSize(key) == size || !find(key.module))
+      continue;
+    if (!action) action = beginAction("resize Beekapoo control");
+    if (size == AutoSize)
+      customization.sizes.erase(key);
+    else
+      customization.sizes[key] = size;
+  }
+  if (!action) return;
+  layoutControls();
+  saveGroup();
+  finishAction(action);
+}
+void appendSizeMenu(ui::Menu* menu, LabelKey key) {
+  WeakPtr<Beekapoo> live = this;
+  menu->addChild(createSubmenuItem(
+      "Size", controlSizeName(controlSize(key)), [live, key](ui::Menu* sub) {
+        for (int i = AutoSize; i <= HugeSize; ++i) {
+          if (i == SmallSize) sub->addChild(new ui::MenuSeparator);
+          sub->addChild(createCheckMenuItem(
+              controlSizeName(i), "",
+              [live, key, i] { return live && live->controlSize(key) == i; },
+              [live, key, i] {
+                if (live) live->setControlSize({key}, i);
+              }));
+        }
+      }));
+}
+void editEmptyBlock(int64_t id = -1) {
+  auto& custom = customization.custom;
+  if (!custom.active) return;
+  auto* block = custom.find(id);
+  if (id >= 0 && (!block || !block->placeholder)) return;
+  auto* action = beginAction(id < 0 ? "add empty Beekapoo block"
+                                    : "remove empty Beekapoo block");
+  if (id < 0)
+    custom.add().placeholder = true;
+  else {
+    block->placeholder = false;
+    custom.prune();
+  }
+  layoutControls();
+  saveGroup();
+  finishAction(action);
+}
 void arrangeButton(const ButtonEvent& e) {
   if (e.button == GLFW_MOUSE_BUTTON_RIGHT && e.action == GLFW_PRESS) {
     cancelPanelDrag();
-    appendArrangeMenu(createMenu());
+    aimArrangement(e.pos);
+    auto* menu = createMenu();
+    if (arrangeOver >= 0 && arrangeSlots[arrangeOver].key.isParam()) {
+      auto k = arrangeSlots[arrangeOver].key;
+      appendSizeMenu(menu, {k.module, 0, k.index});
+    }
+    if (customization.custom.active && arrangeOver >= 0 &&
+        arrangeSlots[arrangeOver].key.isParam()) {
+      auto key = arrangeSlots[arrangeOver].key;
+      WeakPtr<Beekapoo> live = this;
+      menu->addChild(createMenuItem("Move to new block", "", [live, key] {
+        if (live) live->moveCustom(key, {}, Drop::After, true);
+      }));
+    }
+    if (customization.custom.active && arrangeOver >= 0 &&
+        arrangeSlots[arrangeOver].key.kind == PanelKey::Block) {
+      auto id = arrangeSlots[arrangeOver].key.module;
+      auto* b = customization.custom.find(id);
+      if (b && b->placeholder) {
+        WeakPtr<Beekapoo> live = this;
+        menu->addChild(createMenuItem("Remove empty block", "", [live, id] {
+          if (live) live->editEmptyBlock(id);
+        }));
+      }
+    }
+    appendArrangeMenu(menu);
+    appendArrangementMenu(menu);
   } else if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
     if (e.action == GLFW_RELEASE) {
       if (!pressedCaption.empty() &&
@@ -265,7 +443,9 @@ void arrangeButton(const ButtonEvent& e) {
         pressedCaption.clear();
       }
     } else if (e.action == GLFW_PRESS) {
-      if (arrangeEditBox().contains(e.pos))
+      if (customization.custom.active && newBlockBox().contains(e.pos))
+        editEmptyBlock();
+      else if (arrangeEditBox().contains(e.pos))
         editSubpatch();
       else if (modeDoneBox().contains(e.pos))
         toggleArrange();
