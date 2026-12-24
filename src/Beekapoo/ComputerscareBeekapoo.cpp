@@ -1030,6 +1030,7 @@ struct SelectionLogo : ActionButton {
 // Preserve native switch callbacks. Other parameter widgets can implement
 // clicks or menus instead of switch gestures; cycle their quantity directly.
 struct ExposedSwitch : app::Switch {
+  FaceKind faceKind = Generated;
   bool held = false;
   int faceNumber = -1;
   int faceModuleOrdinal = 0;
@@ -1073,6 +1074,26 @@ struct ExposedSwitch : app::Switch {
     }
     NVGcontext* labelContext = nullptr;
     void draw(const DrawArgs& args) override {
+      auto kind = control->faceKind;
+      if (kind != Generated && kind != Warped && !control->multipleOptions()) {
+        auto* vg = args.vg;
+        nvgSave(vg);
+        nvgScale(vg, box.size.x / 24, box.size.y / 24);
+        paintControlFace(vg, kind, 0, isPressed());
+        if (control->faceNumber >= 0) {
+          nvgFontFaceId(vg, computerscare::type::handle());
+          nvgFontSize(vg, 7);
+          nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+          nvgBeginPath(vg);
+          nvgCircle(vg, 4, 4, 4);
+          nvgFillColor(vg, nvgRGB(25, 25, 25));
+          nvgFill(vg);
+          nvgFillColor(vg, nvgRGB(255, 255, 255));
+          nvgText(vg, 4, 4, label().c_str(), nullptr);
+        }
+        nvgRestore(vg);
+        return;
+      }
       labelContext = args.vg;
       LetteredFace::draw(args);
       labelContext = nullptr;
@@ -1186,6 +1207,9 @@ struct ExposedSwitch : app::Switch {
         face->borderWidth = style.border;
         face->cornerOffsets = style.corners;
         face->box.size = style.size;
+        if (faceKind != Generated && faceKind != Warped && !multipleOptions())
+          face->box.size = Vec(22, 22);
+        if (faceKind == Warped) face->faceColor = nvgRGB(32, 190, 162);
         face->box.pos = (Vec(25, 24) - face->box.size) * .5f;
         face->textSize = momentary ? 18 : 12;
       }
@@ -1814,7 +1838,9 @@ struct Beekapoo : app::ModuleWidget {
       box.size.x = 215;
     }
   };
+#include "Beekapoo/panel/BeekapooStyleActions.hpp"
   void appendLabelsMenu(ui::Menu* menu) {
+    appendLooksMenu(menu);
     WeakPtr<Beekapoo> live = this;
     menu->addChild(createSubmenuItem("Labels", "", [live](ui::Menu* sub) {
       if (!live) return;
@@ -2672,7 +2698,8 @@ struct Beekapoo : app::ModuleWidget {
   void saveGroup() {
     auto* m = getModule<Module>();
     if (!m) return;
-    if (!customization.sizes.empty() || !customization.custom.blocks.empty() ||
+    if (!customization.looks.overrides.empty() ||
+        !customization.sizes.empty() || !customization.custom.blocks.empty() ||
         !customization.labels.empty() || !customization.order.saved.empty()) {
       std::set<int64_t> ids;
       for (const auto& member : members) ids.insert(member.id);
@@ -3399,6 +3426,11 @@ struct Beekapoo : app::ModuleWidget {
     for (size_t i = 0; i < active.size(); ++i) {
       auto* q = static_cast<app::ParamWidget*>(active[i]);
       int choice = controlSize({q->module->id, 0, q->paramId});
+      LabelKey lookKey{q->module->id, 0, q->paramId};
+      if (auto* knob = dynamic_cast<ParametricKnob*>(q))
+        knob->chooseFace(customization.looks.style(lookKey, false).kind);
+      if (auto* button = dynamic_cast<ExposedSwitch*>(q))
+        button->faceKind = customization.looks.style(lookKey, true).kind;
       metadata[i].manualSize = choice != AutoSize;
       metadata[i].preferred = sizeRatio(choice);
       metadata[i].scale =
@@ -3565,6 +3597,7 @@ struct Beekapoo : app::ModuleWidget {
       ++captionModuleCounts[key][parameter->module->id];
       auto* button = dynamic_cast<ExposedSwitch*>(active[cell.index]);
       captionNeeded[key] = captionNeeded[key] || !button ||
+                           button->faceKind != Generated ||
                            !button->momentary || button->faceNumber >= 0;
       captionHasKnob[key] = captionHasKnob[key] || !button;
     }

@@ -115,13 +115,13 @@ void testBeekArrange(const std::string& output, float scale, Add add,
         tab(GLFW_MOD_SHIFT);
         require(editor->field->getSelectedText() == "Custom", "Shift Tab returns and selects");
         widget::Widget stage;
-        stage.box.size = Vec(610,650);
+        stage.box.size = Vec(610,850);
         auto* parent = owner->parent;
         auto* scene = editor->parent;
         auto origin = owner->box.pos;
         parent->removeChild(owner);
         scene->removeChild(editor);
-        owner->box.pos = Vec(140,250);
+        owner->box.pos = Vec(140,450);
         stage.addChild(owner);
         stage.addChild(editor);
         editor->step();
@@ -156,7 +156,14 @@ void testBeekArrange(const std::string& output, float scale, Add add,
         editor->onHover(hover);
         require(editor->hoverBox.contains(hover.pos) && editor->field->text=="Level",
                 "Preview a second label without changing the active edit");
+        editor->step();
+        require(editor->choices.size()>=5,"Control style choices are available");
+        editor->choices[2]->action();
+        editor->step();
+        require(!owner->customization.looks.get(editor->keys.front()).face.empty() &&
+            APP->event->getSelectedWidget()==editor->field,"Choosing a style keeps focus");
         capture(&stage,output+"/rename-tab.png",scale,false);
+        editor->choices[0]->action();
         stage.removeChild(editor);
         stage.removeChild(owner);
         owner->box.pos = origin;
@@ -628,6 +635,20 @@ void testBeekArrange(const std::string& output, float scale, Add add,
   require(baseline.size() == 24 && owner->parameters.size() == 21,
           "Six visible blocks with 21 params");
   capturePanel("blocks-before");
+  owner->chooseStyle({},false,"bouman");
+  owner->chooseStyle({},true,"sherels");
+  int knobs=0,buttons=0;
+  for(auto& p:owner->parameters){
+    beekapoo::LabelKey k{p.id,0,p.paramId};
+    bool sw=owner->switchKey(k);
+    auto& styles=beekapoo::faceCatalog(sw);
+    int& next=sw?buttons:knobs;
+    if(next<int(styles.size())-1)
+      owner->chooseStyle({k},sw,styles[++next].id);
+  }
+  require(baseline==frames(),"Style changes preserve block positions");
+  capturePanel("style-gallery");
+  owner->changeLooks([](beekapoo::PanelLooks& c){c=beekapoo::PanelLooks{};});
   auto fifth=sources[4]->module->id;
   beekapoo::LabelKey sizedKey{fifth,0,0};
   owner->toggleArrange();

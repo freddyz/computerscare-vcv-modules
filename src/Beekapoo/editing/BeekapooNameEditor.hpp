@@ -27,6 +27,19 @@ struct BeekNameEditor : ui::MenuOverlay {
       ui::TextField::onSelectKey(e);
     }
   };
+  struct Choice : ActionButton {
+    FaceKind sample = Generated;
+    int swatch = -1;
+    void draw(const DrawArgs& args) override {
+      ActionButton::draw(args);
+      if (sample != Generated && sample != Warped) {
+        nvgSave(args.vg);
+        nvgTranslate(args.vg, (box.size.x - 24) * .5f, (box.size.y - 24) * .5f);
+        paintControlFace(args.vg, sample, -.63f, true);
+        nvgRestore(args.vg);
+      }
+    }
+  };
   struct Panel : widget::OpaqueWidget {
     BeekNameEditor* editor;
     phlooper::WarpedBlock* frame;
@@ -68,6 +81,8 @@ struct BeekNameEditor : ui::MenuOverlay {
                                                : nvgRGB(70, 70, 70));
           nvgStroke(args.vg);
         }
+        for (auto& h : editor->headings)
+          nvgText(args.vg, 16, h.second, h.first.c_str(), nullptr);
         nvgTextBox(args.vg, 16, editor->saveButton->box.getBottom() + 10,
                    box.size.x - 36, navigationHint(), nullptr);
       }
@@ -85,6 +100,73 @@ struct BeekNameEditor : ui::MenuOverlay {
   ActionButton *saveButton, *cancelButton, *resetButton;
   std::array<ActionButton*, HugeSize + 1> sizeButtons{};
   bool sizing() const { return !keys.empty() && keys.front().kind == 0; }
+  std::vector<Choice*> choices;
+  std::vector<std::pair<std::string, float>> headings;
+  void rememberRanks() {
+    if (!tabRanks.empty()) return;
+    for (auto index : readingOrder())
+      for (auto k : owner->controlLabels[index].targets)
+        tabRanks[k] = tabRanks.size();
+  }
+  float options(float top, float width) {
+    headings.clear();
+    size_t used = 0;
+    float start = top;
+    auto row = [&](std::string title, int count, float height = 28.f) {
+      headings.emplace_back(title, top + 3);
+      top += 21;
+      float y = top;
+      top += height + 6;
+      return [&, count, height, y](int i, std::string name, bool selected,
+                                   std::function<void()> apply) -> Choice* {
+        if (used == choices.size()) {
+          auto* c = new Choice;
+          c->configure(40, 28, 1.4f, .8f, .5f, 1200 + used);
+          c->textSize = 14;
+          panel->addChild(c);
+          choices.push_back(c);
+        }
+        auto* c = choices[used++];
+        c->visible = true;
+        float step = (width - 32) / count;
+        c->box = Rect(16 + i * step, y, step - 5, height);
+        c->faceColor =
+            selected ? COLOR_COMPUTERSCARE_GREEN : saveButton->faceColor;
+        c->textColor = selected ? nvgRGB(10, 17, 14) : saveButton->textColor;
+        c->sample = Generated;
+        c->text = name;
+        c->help = [name] { return name; };
+        c->action = [this, apply] {
+          if (!owner) return;
+          rememberRanks();
+          apply();
+          APP->event->setSelectedWidget(field);
+        };
+        return c;
+      };
+    };
+    auto& looks = owner->customization.looks;
+    if (sizing()) {
+      bool sw = owner->switchKey(keys.front());
+      auto& styles = faceCatalog(sw);
+      auto& face = looks.get(keys.front()).face;
+      auto add = row(std::string(sw ? "Switch" : "Knob") + " style    /    " +
+                         looks.style(keys.front(), sw).title,
+                     styles.size() + 1, 34);
+      add(0, "Panel", face.empty(),
+          [this, sw] { owner->chooseStyle(keys, sw, ""); });
+      int i = 1;
+      for (auto& s : styles) {
+        std::string id = s.id;
+        auto* c = add(i++, s.title, face == id,
+                      [this, sw, id] { owner->chooseStyle(keys, sw, id); });
+        c->sample = s.kind;
+        if (s.kind != Generated && s.kind != Warped) c->text = "";
+      }
+    }
+    for (size_t i = used; i < choices.size(); ++i) choices[i]->visible = false;
+    return top - start;
+  }
   bool dark = false, closed = false, focused = false;
 
   explicit BeekNameEditor(Beekapoo* module) : owner(module) {
@@ -301,7 +383,8 @@ struct BeekNameEditor : ui::MenuOverlay {
       fieldTop = std::max(fieldTop, top + height + 10);
     }
     const float sizeRowHeight = sizing() ? 54.f : 0.f;
-    Vec size(width, fieldTop + 103.f + sizeRowHeight);
+    float optionsHeight = options(fieldTop + 55 + sizeRowHeight, width);
+    Vec size(width, fieldTop + 103.f + sizeRowHeight + optionsHeight);
     if (!keys.empty()) {
       nvgFontSize(vg, 14);
       nvgTextBoxBounds(vg, 0, 0, width - 36, panel->navigationHint(), nullptr,
@@ -346,7 +429,7 @@ struct BeekNameEditor : ui::MenuOverlay {
       b->faceColor = chosen ? COLOR_COMPUTERSCARE_GREEN : saveButton->faceColor;
       b->textColor = chosen ? nvgRGB(16, 20, 18) : saveButton->textColor;
     }
-    fieldTop += sizeRowHeight;
+    fieldTop += sizeRowHeight + optionsHeight;
     float buttonWidth = resetButton->visible
                             ? std::min(96.f, (width - 53) * 96.f / 422.f)
                             : std::min(96.f, (width - 44) * .5f);
@@ -475,6 +558,14 @@ struct BeekNameEditor : ui::MenuOverlay {
         return;
       }
     }
+    if (owner && e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT)
+      for (auto* b : choices)
+        if (b->visible && b->box.contains(e.pos - panel->box.pos)) {
+          auto apply = b->action;
+          apply();
+          e.consume(field);
+          return;
+        }
     if (owner && sizing() && e.action == GLFW_PRESS &&
         e.button == GLFW_MOUSE_BUTTON_LEFT) {
       for (auto* b : sizeButtons)

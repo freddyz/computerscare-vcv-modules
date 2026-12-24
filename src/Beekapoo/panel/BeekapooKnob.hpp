@@ -2,6 +2,7 @@
 #include <array>
 #include <cstdint>
 
+#include "Beekapoo/drawing/BeekapooFaces.hpp"
 #include "Beekapoo/drawing/BeekapooKnobMarks.hpp"
 #include "Beekapoo/panel/BeekapooIdentity.hpp"
 #include "Beekapoo/panel/BeekapooParamLayout.hpp"
@@ -143,6 +144,13 @@ struct ParametricKnob : app::Knob {
   std::array<float, 64> pointerRadii{};
   std::array<Vec, 64> ridgePoints{};
   float circleRadius = 0;
+  FaceKind faceKind = Generated;
+  void chooseFace(FaceKind next) {
+    if (next != faceKind) {
+      faceKind = next;
+      faceBuffer->setDirty();
+    }
+  }
   bool normalizedSize = false;
   widget::FramebufferWidget* faceBuffer;
   std::string identity;
@@ -541,64 +549,69 @@ struct ParametricKnob : app::Knob {
       nvgStroke(vg);
     }
     nvgSave(vg);
-    nvgTranslate(vg, 12, 11.5f);
-    nvgRotate(vg, angle);
-    nvgTranslate(vg, -12, -11.5f);
-    drawFace(args, angle);
-    // The cached body and pointer rotate together; scale marks and numbers
-    // stay upright. The normalized profile fits at every angle.
-    angle = 0;
-    Vec direction(std::sin(angle), -std::cos(angle));
-    float index = std::fmod(angle + 2.f * M_PI, 2.f * M_PI) *
-                  pointerRadii.size() / (2.f * M_PI);
-    int lower = int(index) % pointerRadii.size();
-    float edge =
-        pointerRadii[lower] + (pointerRadii[(lower + 1) % pointerRadii.size()] -
-                               pointerRadii[lower]) *
-                                  (index - int(index));
-    float length = edge * (.76f + style.ripple * .55f);
-    Vec center(12, 11.5f),
-        end =
-            center + direction * std::max(1.5f, length - style.pointer * .35f);
-    const auto ink = style.indicatorColor(dark);
-    nvgStrokeColor(args.vg, ink);
-    nvgLineCap(args.vg, NVG_ROUND);
-    if (mark.kind != KnobMark::Original) {
-      float transform[6];
-      nvgCurrentTransform(vg, transform);
-      float pixels = 24.f * std::sqrt(transform[0] * transform[0] +
-                                      transform[1] * transform[1]);
-      drawKnobMark(vg, mark, pointerRadii, ink, style.color(0, dark), pixels);
-    } else if (snap) {
-      nvgBeginPath(args.vg);
-      nvgCircle(args.vg, end.x, end.y, 1.45f);
-      nvgFillColor(args.vg, ink);
-      nvgFill(args.vg);
-    } else {
-      Vec start = center + direction * (.4f + style.pointer * .25f);
-      nvgBeginPath(vg);
-      if (style.indicator < 2) {
-        nvgLineCap(vg, style.indicator == 0 ? NVG_BUTT : NVG_ROUND);
-        nvgMoveTo(vg, start.x, start.y);
-        nvgLineTo(vg, end.x, end.y);
-        nvgStrokeWidth(vg, style.pointer);
-        nvgStroke(vg);
+    if (faceKind != Generated)
+      paintControlFace(vg, faceKind, angle);
+    else {
+      nvgTranslate(vg, 12, 11.5f);
+      nvgRotate(vg, angle);
+      nvgTranslate(vg, -12, -11.5f);
+      drawFace(args, angle);
+      // The cached body and pointer rotate together; scale marks and numbers
+      // stay upright. The normalized profile fits at every angle.
+      angle = 0;
+      Vec direction(std::sin(angle), -std::cos(angle));
+      float index = std::fmod(angle + 2.f * M_PI, 2.f * M_PI) *
+                    pointerRadii.size() / (2.f * M_PI);
+      int lower = int(index) % pointerRadii.size();
+      float edge = pointerRadii[lower] +
+                   (pointerRadii[(lower + 1) % pointerRadii.size()] -
+                    pointerRadii[lower]) *
+                       (index - int(index));
+      float length = edge * (.76f + style.ripple * .55f);
+      Vec center(12, 11.5f),
+          end = center +
+                direction * std::max(1.5f, length - style.pointer * .35f);
+      const auto ink = style.indicatorColor(dark);
+      nvgStrokeColor(args.vg, ink);
+      nvgLineCap(args.vg, NVG_ROUND);
+      if (mark.kind != KnobMark::Original) {
+        float transform[6];
+        nvgCurrentTransform(vg, transform);
+        float pixels = 24.f * std::sqrt(transform[0] * transform[0] +
+                                        transform[1] * transform[1]);
+        drawKnobMark(vg, mark, pointerRadii, ink, style.color(0, dark), pixels);
+      } else if (snap) {
+        nvgBeginPath(args.vg);
+        nvgCircle(args.vg, end.x, end.y, 1.45f);
+        nvgFillColor(args.vg, ink);
+        nvgFill(args.vg);
       } else {
-        float half = style.pointer * .85f;
-        nvgMoveTo(vg, start.x - half, start.y);
-        nvgLineTo(vg, start.x + half,
-                  start.y + (style.indicator == 3 ? .5f : 0));
-        if (style.indicator == 3) nvgLineTo(vg, end.x + half * .6f, end.y + 1);
-        nvgLineTo(vg, end.x, end.y);
-        nvgClosePath(vg);
-        nvgFillColor(vg, ink);
-        nvgFill(vg);
-      }
-      if (style.tipDot) {
+        Vec start = center + direction * (.4f + style.pointer * .25f);
         nvgBeginPath(vg);
-        nvgCircle(vg, end.x, end.y, .7f + style.pointer * .3f);
-        nvgFillColor(vg, ink);
-        nvgFill(vg);
+        if (style.indicator < 2) {
+          nvgLineCap(vg, style.indicator == 0 ? NVG_BUTT : NVG_ROUND);
+          nvgMoveTo(vg, start.x, start.y);
+          nvgLineTo(vg, end.x, end.y);
+          nvgStrokeWidth(vg, style.pointer);
+          nvgStroke(vg);
+        } else {
+          float half = style.pointer * .85f;
+          nvgMoveTo(vg, start.x - half, start.y);
+          nvgLineTo(vg, start.x + half,
+                    start.y + (style.indicator == 3 ? .5f : 0));
+          if (style.indicator == 3)
+            nvgLineTo(vg, end.x + half * .6f, end.y + 1);
+          nvgLineTo(vg, end.x, end.y);
+          nvgClosePath(vg);
+          nvgFillColor(vg, ink);
+          nvgFill(vg);
+        }
+        if (style.tipDot) {
+          nvgBeginPath(vg);
+          nvgCircle(vg, end.x, end.y, .7f + style.pointer * .3f);
+          nvgFillColor(vg, ink);
+          nvgFill(vg);
+        }
       }
     }
     nvgRestore(vg);

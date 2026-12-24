@@ -1,6 +1,7 @@
 #pragma once
 #include "BeekapooCustomLabels.hpp"
 #include "BeekapooCustomLayout.hpp"
+#include "BeekapooLooks.hpp"
 
 namespace beekapoo {
 // Only presentation overrides live here. Keep the existing flat patch keys.
@@ -16,6 +17,7 @@ inline float sizeRatio(int i) {
   return ratios[i];
 }
 struct PanelCustomization {
+  PanelLooks looks;
   int moduleLabelSize = 13;
   int paramLabelSize = 11;
   std::map<LabelKey, int> sizes;
@@ -28,6 +30,7 @@ struct PanelCustomization {
   CustomLayout custom;
 
   void read(json_t* group) {
+    looks.read(group);
     sizes.clear();
     auto readSize = [&](const char* name, int fallback) {
       auto n = json_integer_value(json_object_get(group, name));
@@ -54,6 +57,7 @@ struct PanelCustomization {
     json_object_set_new(group, "moduleLabelSize",
                         json_integer(moduleLabelSize));
     json_object_set_new(group, "paramLabelSize", json_integer(paramLabelSize));
+    looks.write(group);
     order.write(group);
     custom.write(group);
     if (!sizes.empty()) {
@@ -71,8 +75,13 @@ struct PanelCustomization {
   // Merged containers have disjoint member IDs. Keep the destination lists
   // first and append each source's saved lists in their original order.
   void append(const PanelCustomization& source) {
+    for (auto& o : source.looks.overrides)
+      if (o.first.kind != customHeadingLabel) looks.overrides.insert(o);
     for (auto& b : source.custom.blocks) {
       auto& copy = custom.add(b.title);
+      auto style = source.looks.get({b.id, customHeadingLabel, 0});
+      if (!style.empty())
+        looks.overrides[{copy.id, customHeadingLabel, 0}] = style;
       copy.placeholder = b.placeholder;
       copy.name = b.name;
       copy.params = b.params;
@@ -85,6 +94,12 @@ struct PanelCustomization {
 
   template <class Keep>
   void retainMembers(Keep keep) {
+    for (auto it = looks.overrides.begin(); it != looks.overrides.end();)
+      if (it->first.kind == customHeadingLabel ? !custom.find(it->first.module)
+                                               : !keep(it->first.module))
+        it = looks.overrides.erase(it);
+      else
+        ++it;
     for (auto it = sizes.begin(); it != sizes.end();)
       if (!keep(it->first.module))
         it = sizes.erase(it);

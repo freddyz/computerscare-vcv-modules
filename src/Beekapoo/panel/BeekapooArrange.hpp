@@ -108,6 +108,12 @@ int panelArrangement() const {
 }
 void seedCustomBlocks() {
   auto& custom = customization.custom;
+  for (auto it = customization.looks.overrides.begin();
+       it != customization.looks.overrides.end();)
+    if (it->first.kind == customHeadingLabel)
+      it = customization.looks.overrides.erase(it);
+    else
+      ++it;
   custom = CustomLayout{};
   std::vector<widget::Widget*> knobs;
   std::map<widget::Widget*, PanelKey> keys;
