@@ -320,11 +320,15 @@ inline std::vector<ParamCell> rowParams(
                   [](const ParamLayoutItem& item) { return item.manualSize; });
   bool fitted = false;
   float fittedLabelScale = 1;
-  // Preserve the roomy layout first, then try smaller captions while keeping
-  // the same usable knob sizes. Only the final fallback omits labels.
-  for (float labelScale : {1.f, .8f, .6f}) {
-    float minimum = width < 90 || labelScale < 1 ? 32.f : 36.f;
-    for (int base = sized ? int(manualUnit) : 64; base >= 16; base -= 2) {
+  // For manual sizes, try every caption allowance and row break before
+  // shrinking the controls. Auto retains its preference for full captions.
+  float gap = sized ? 4.f : 6.f;
+  const float scales[] = {1.f, .8f, .6f};
+  for (int pass = 0; pass < (sized ? 19 : 3); ++pass) {
+    for (int trial = 0; trial < (sized ? 3 : 25); ++trial) {
+      float labelScale = scales[sized ? trial : pass];
+      float minimum = width < 90 || labelScale < 1 ? 32.f : 36.f;
+      int base = 64 - 2 * trial;
       diameters.clear();
       footprints.clear();
       for (int index : order) {
@@ -332,10 +336,13 @@ inline std::vector<ParamCell> rowParams(
         float size = std::min(
             width - 2, std::max(minimum, std::min(64.f, base * variation)));
         if (sized) {
-          float ratio = items[index].preferred;
-          float requested =
-              base * (items[index].manualSize ? ratio : variation);
-          size = std::min(width - 2, std::max(16.f, requested));
+          float ratio =
+              items[index].manualSize ? items[index].preferred : variation;
+          // Compress the range toward a usable minimum instead of clamping
+          // Small, Medium and Large to the same diameter.
+          float target = manualUnit * ratio;
+          size =
+              std::min(width - 2, 14.f + (target - 14.f) * (20 - pass) / 20.f);
         }
         diameters.push_back(size);
         const auto& text =
@@ -369,7 +376,7 @@ inline std::vector<ParamCell> rowParams(
         float occupied = 0, tallest = 0;
         float captionSpace = 0;
         for (int end = begin; end < count; ++end) {
-          occupied += footprints[end] + (end > begin ? 6 : 0);
+          occupied += footprints[end] + (end > begin ? gap : 0);
           if (occupied > width + .01f) break;
           tallest = std::max(tallest, diameters[end]);
           if (last[key(order[end])] == end) {
@@ -419,15 +426,15 @@ inline std::vector<ParamCell> rowParams(
   if (!fitted) {
     auto cells = compactParams(items, width, height, byModule);
     if (sized && !cells.empty()) {
-      float peak = 1, limit = INFINITY;
+      // The same compact cell should give the same result regardless
+      // of the sizes of its neighbours. Reserve the full cell for Huge.
+      float limit = INFINITY;
+      for (const auto& c : cells) limit = std::min(limit, c.diameter);
+      float minimum = std::min(14.f, limit);
+      float fraction = (limit - minimum) / (manualUnit * 3.f - minimum);
       for (auto& c : cells) {
-        peak = std::max(peak, items[c.index].preferred);
-        limit = std::min(limit, c.diameter);
-      }
-      for (auto& c : cells) {
-        c.diameter =
-            std::min(limit, std::max(16.f, std::min(manualUnit, limit / peak) *
-                                               items[c.index].preferred));
+        float target = manualUnit * items[c.index].preferred;
+        c.diameter = minimum + fraction * (target - minimum);
         if (c.fixedCaption) c.captionY = c.y + c.diameter * .5f + 2;
       }
     }
@@ -435,21 +442,36 @@ inline std::vector<ParamCell> rowParams(
   }
   std::vector<ParamCell> cells;
   float y = 0;
+  float spare = height;
+  for (const auto& row : rows) spare -= row.height;
+  float extraHeight =
+      sized ? std::min(14.f, std::max(0.f, spare) / rows.size()) : 0.f;
   for (const auto& row : rows) {
     if (y + row.height > height + .01f) break;
-    float x = (width - row.width) * .5f;
+    // Let captions wrap into unused space, particularly below smaller
+    // neighbours of a large knob. Keep the controls centred in their cells.
+    float extraWidth = sized ? std::min(20.f, std::max(0.f, width - row.width) /
+                                                  (row.end - row.begin))
+                             : 0.f;
+    float x = (width - row.width - extraWidth * (row.end - row.begin)) * .5f;
     for (int column = row.begin; column < row.end; ++column) {
-      float center = x + footprints[column] * .5f;
-      float before = column == row.begin ? 0 : x - 3;
-      float after = column + 1 == row.end ? width : x + footprints[column] + 3;
+      float span = footprints[column] + extraWidth;
+      float center = x + span * .5f;
+      float before = column == row.begin ? 0 : x - gap / 2;
+      float after = column + 1 == row.end ? width : x + span + gap / 2;
       float captionWidth =
           std::max(8.f, 2 * std::min(center - before, after - center) - 2);
-      cells.push_back({order[column], center, y + row.controlHeight * .5f,
-                       diameters[column], captionWidth, fittedLabelScale,
-                       std::max(0.f, row.height - row.controlHeight - 6)});
-      x += footprints[column] + 6;
+      cells.push_back(
+          {order[column], center, y + row.controlHeight * .5f,
+           diameters[column], captionWidth, fittedLabelScale,
+           std::max(0.f,
+                    row.height - row.controlHeight - 6 + extraHeight +
+                        (sized && counts[key(order[column])] == 1
+                             ? (row.controlHeight - diameters[column]) * .5f
+                             : 0.f))});
+      x += span + gap;
     }
-    y += row.height;
+    y += row.height + extraHeight;
   }
   return cells;
 }

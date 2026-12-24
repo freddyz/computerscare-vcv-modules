@@ -394,10 +394,15 @@ void testBeekResizeSkins(const std::string& output,float scale,Add add,Require r
   }
   std::puts("Resize skins: full source identity, continuous/snap knobs and switches, narrow/wide/back, both themes and unchanged source values passed");
 }
+#include "beekapoo-size-fuzz.hpp"
 // Real Rack widget/text measurement at several compact widths, using long
 // names found in the library checkout rather than short synthetic labels.
 template<class Add,class Require>
 void renderBeekLabels(const std::string& output,float scale,Add add,Require require) {
+  if (std::getenv("BEEKAPOO_SIZE_FUZZ")) {
+    fuzzBeekSizes(output,scale,add,require);
+    return;
+  }
   testBeekGroupedNumbers(output,scale,add,require);
   testBeekButtonNumbers(output,scale,add,require);
   testBeekNumberNamespaces(output,scale,add,require);

@@ -92,7 +92,10 @@ void layoutGroupedControls(
       auto* p = static_cast<app::ParamWidget*>(item);
       if (!p->module) continue;
       float ratio = sizeRatio(controlSize({p->module->id, 0, p->paramId}));
-      c.extraWeight += ratio * ratio - 1.f;
+      // Allow for the fixed cost of the caption and the minimum hit area.
+      // Full area weighting would starve neighbours of a Huge control.
+      c.extraWeight +=
+          customization.custom.active ? ratio * ratio - 1.f : ratio - 1.f;
     }
     c.inputs = g.inputs.size();
     c.outputs = g.outputs.size();
@@ -178,7 +181,15 @@ void layoutGroupedControls(
     auto& prior = previousModuleFaces[groupPortsByModule ? 1 : 0];
     std::vector<ModuleGroupRect> hints;
     for (auto& g : groups) hints.push_back(prior[g.id]);
-    cells = moduleGroupLayout(minimumCounts, body.size.x, body.size.y, hints);
+    // With barely room for the controls and their captions, use the
+    // minimum footprint. Giving a large control more area here can cost
+    // an entire row of labels in the next block.
+    float room = body.size.x * body.size.y / std::max<size_t>(1, knobs.size());
+    float preference = clamp((room - 3000.f) / 3000.f, 0.f, 1.f);
+    for (auto& c : counts) c.extraWeight *= preference;
+    cells = moduleGroupLayout(counts, body.size.x, body.size.y, hints);
+    if (cells.empty())
+      cells = moduleGroupLayout(minimumCounts, body.size.x, body.size.y, hints);
     prior.clear();
     for (size_t i = 0; i < cells.size(); ++i) prior[groups[i].id] = cells[i];
   }
