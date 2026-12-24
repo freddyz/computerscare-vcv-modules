@@ -287,17 +287,19 @@ void layoutGroupedControls(
     auto* custom =
         customization.custom.active ? customization.custom.find(g.id) : nullptr;
     LabelKey title{g.id, custom ? customHeadingLabel : moduleHeadingLabel, 0};
-    controlLabels.push_back(
-        {Vec(inner.getCenter().x, inner.pos.y), inner.size.x,
-         controlLabel(title, custom ? custom->title : memberName(g.id)), false,
-         NVG_ALIGN_CENTER, float(customization.moduleLabelSize), titleHeight,
-         true,
-         custom ? !custom->name.empty()
-                : bool(customization.labels.count(title))});
-    controlLabels.back().targets = {title};
-    if (!custom) controlLabels.back().abbreviation = memberName(g.id, true);
-    inner.pos.y += titleHeight + 2;
-    inner.size.y = std::max(0.f, inner.size.y - titleHeight - 2);
+    if (!customization.looks.get(title).hidden) {
+      controlLabels.push_back(
+          {Vec(inner.getCenter().x, inner.pos.y), inner.size.x,
+           controlLabel(title, custom ? custom->title : memberName(g.id)),
+           false, NVG_ALIGN_CENTER, float(customization.moduleLabelSize),
+           titleHeight, true,
+           custom ? !custom->name.empty()
+                  : bool(customization.labels.count(title))});
+      controlLabels.back().targets = {title};
+      if (!custom) controlLabels.back().abbreviation = memberName(g.id, true);
+      inner.pos.y += titleHeight + 2;
+      inner.size.y = std::max(0.f, inner.size.y - titleHeight - 2);
+    }
     groupedSections[0].push_back({region, region, g.id});
     if (!g.params.empty())
       layoutMappedParameters(g.params, names, inner.pos.y, inner.getBottom(),

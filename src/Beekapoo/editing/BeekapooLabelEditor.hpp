@@ -79,6 +79,18 @@ void Beekapoo::appendLabelMenu(ui::Menu* menu, LabelKey key, bool grouped) {
     menu->addChild(createMenuItem("Rename control group", "", [live, key] {
       if (live) live->editControlLabel(key, true);
     }));
+  menu->addChild(createCheckMenuItem(
+      "Show label", "",
+      [live, key] {
+        return live && !live->customization.looks.get(key).hidden;
+      },
+      [live, key] {
+        if (live)
+          live->changeLooks([&](PanelLooks& c) {
+            auto& h = c.overrides[key].hidden;
+            h = !h;
+          });
+      }));
   appendModuleRename(menu, key.module);
   menu->addChild(createMenuItem(
       "Clear custom name", "",

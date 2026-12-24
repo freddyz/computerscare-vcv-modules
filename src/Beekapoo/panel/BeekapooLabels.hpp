@@ -8,6 +8,7 @@
 
 #include "Beekapoo/panel/BeekapooIdentity.hpp"
 namespace beekapoo {
+enum CaptionMode { Natural, Separate, Numbered, Plain };
 struct LabelAlias {
   const char* full;
   const char* shortName;

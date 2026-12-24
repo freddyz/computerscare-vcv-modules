@@ -1,6 +1,7 @@
 #pragma once
 #include "BeekapooCustomLabels.hpp"
 #include "BeekapooCustomLayout.hpp"
+#include "BeekapooLabels.hpp"
 
 namespace beekapoo {
 // Keep named style IDs in patch data. The renderer may grow additional
@@ -42,7 +43,7 @@ inline const FaceSpec& faceSpec(bool button, const std::string& id) {
     if (id == s.id) return s;
   return faceCatalog(button).front();
 }
-enum CaptionMode { Natural, Separate, Numbered, Plain };
+
 inline const char* captionName(int mode) {
   static const char* names[] = {"Auto", "Individual", "Numbered", "Unnumbered"};
   return names[mode];

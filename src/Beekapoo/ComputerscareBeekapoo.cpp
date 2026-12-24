@@ -1847,6 +1847,32 @@ struct Beekapoo : app::ModuleWidget {
       for (bool heading : {true, false})
         sub->addChild(new LabelSizeSlider(live.get(), heading));
       sub->addChild(new ui::MenuSeparator);
+      sub->addChild(createSubmenuItem(
+          "Repeated controls", captionName(live->customization.looks.grouping),
+          [live](ui::Menu* m) {
+            for (int i = 0; i <= Plain; i++)
+              m->addChild(createCheckMenuItem(
+                  captionName(i), "",
+                  [live, i] {
+                    return live && live->customization.looks.grouping == i;
+                  },
+                  [live, i] {
+                    if (live)
+                      live->changeLooks([&](PanelLooks& c) { c.grouping = i; });
+                  }));
+            m->addChild(createMenuItem("Clear group overrides", "", [live] {
+              if (live)
+                live->changeLooks([](PanelLooks& c) {
+                  for (auto& o : c.overrides) o.second.grouping = -1;
+                });
+            }));
+          }));
+      sub->addChild(createMenuItem("Show hidden labels", "", [live] {
+        if (live)
+          live->changeLooks([](PanelLooks& c) {
+            for (auto& o : c.overrides) o.second.hidden = false;
+          });
+      }));
       auto& c = live->customization;
       bool empty = c.labels.empty() &&
                    std::none_of(c.custom.blocks.begin(), c.custom.blocks.end(),
@@ -3433,6 +3459,8 @@ struct Beekapoo : app::ModuleWidget {
         knob->chooseFace(customization.looks.style(lookKey, false).kind);
       if (auto* button = dynamic_cast<ExposedSwitch*>(q))
         button->faceKind = customization.looks.style(lookKey, true).kind;
+      metadata[i].hideLabel = customization.looks.get(lookKey).hidden;
+      metadata[i].captionMode = customization.looks.mode(lookKey);
       metadata[i].manualSize = choice != AutoSize;
       metadata[i].preferred = sizeRatio(choice);
       metadata[i].scale =
@@ -3498,6 +3526,9 @@ struct Beekapoo : app::ModuleWidget {
       signature += ":" + std::to_string(memberOrdinal(k.module)) + "," +
                    std::to_string(k.index) + "," +
                    std::to_string(controlSize({k.module, 0, k.index}));
+      if (metadata[i].hideLabel || metadata[i].captionMode)
+        signature += "l" + std::to_string(metadata[i].captionMode) +
+                     (metadata[i].hideLabel ? "h" : "v");
     }
     if (plan.key != signature || plan.cells.size() != active.size()) {
       plan.cells =
@@ -3598,7 +3629,10 @@ struct Beekapoo : app::ModuleWidget {
       captionModules[key].emplace(parameter->module->id, 0);
       ++captionModuleCounts[key][parameter->module->id];
       auto* button = dynamic_cast<ExposedSwitch*>(active[cell.index]);
-      captionNeeded[key] = captionNeeded[key] || !button ||
+      int mode = metadata[cell.index].captionMode;
+      if (button && (mode == Separate || mode == Plain))
+        button->faceNumber = -1;
+      captionNeeded[key] = captionNeeded[key] || mode || !button ||
                            button->faceKind != Generated ||
                            !button->momentary || button->faceNumber >= 0;
       captionHasKnob[key] = captionHasKnob[key] || !button;
@@ -3646,11 +3680,19 @@ struct Beekapoo : app::ModuleWidget {
                                                               : localOrdinal)
                 : 0;
         knob->setGroupedNumber(
-            captionCounts[captionKey(cell)] > 1, ordinal,
+            metadata[cell.index].captionMode != Plain &&
+                captionCounts[captionKey(cell)] > 1,
+            ordinal,
             (knob->numberedLabel || repeatedWithinModule) ? moduleOrdinal : 0);
       }
-      if (auto* button = dynamic_cast<ExposedSwitch*>(item))
-        button->faceModuleOrdinal = moduleOrdinal;
+      if (auto* button = dynamic_cast<ExposedSwitch*>(item)) {
+        auto mode = metadata[cell.index].captionMode;
+        button->faceModuleOrdinal = mode == Plain ? 0 : moduleOrdinal;
+        if (mode == Numbered && button->faceNumber < 0 &&
+            captionCounts[captionKey(cell)] > 1 && !button->multipleOptions())
+          button->faceNumber =
+              ++localOrdinals[{captionKey(cell), parameter->module->id}];
+      }
       if (auto* visual = dynamic_cast<ParamVisual*>(item))
         visual->setVisualSize(cell.diameter);
       Vec center(inset + cell.x, top + 5 + cell.y);
@@ -3684,7 +3726,9 @@ struct Beekapoo : app::ModuleWidget {
         cell.labelHeight = std::max(8.f, space - 2.f);
         cell.fixedCaption = false;
       }
-      if (!captionNeeded[key] || cell.labelWidth <= 0) continue;
+      if (metadata[cell.index].hideLabel || !captionNeeded[key] ||
+          cell.labelWidth <= 0)
+        continue;
       auto label = metadata[cell.index].label;
       auto* button = dynamic_cast<ExposedSwitch*>(active[cell.index]);
       bool numberedButton = button && button->faceNumber >= 0;
@@ -3696,7 +3740,9 @@ struct Beekapoo : app::ModuleWidget {
                                  ":"
                            : "") +
           paramFamily(metadata[cell.index].label);
-      if (numberedButton) label = paramFamilyCaption(label);
+      if (numberedButton ||
+          (metadata[cell.index].captionMode == Plain && captionCounts[key] > 1))
+        label = paramFamilyCaption(label);
       Vec center(inset + cell.x, top + 5 + cell.y);
       bool buttonsOnly = !captionHasKnob[key];
       if (cell.block >= 0) {
@@ -3774,11 +3820,18 @@ struct Beekapoo : app::ModuleWidget {
     auto& plan = geometry().nextPorts();
     auto signature = PanelGeometry::area(region.size.x, region.size.y) +
                      (output ? "o" : "i");
+    std::set<widget::Widget*> hiddenPorts;
     for (auto* item : items)
       for (const auto& p : ports)
-        if (p.face == item)
+        if (p.face == item) {
+          if (customization.looks.get({p.id, p.input ? 1 : 2, p.portId})
+                  .hidden) {
+            hiddenPorts.insert(item);
+            signature += "h";
+          }
           signature += ":" + std::to_string(memberOrdinal(p.id)) + "," +
                        std::to_string(p.portId);
+        }
     bool reuse = plan.key == signature && plan.cells.size() == items.size();
     if (!reuse) {
       plan.key = signature;
@@ -3793,6 +3846,10 @@ struct Beekapoo : app::ModuleWidget {
                                     (i / columns) * cellH);
       if (!reuse) {
         auto cell = planPortCell(cellW, cellH, !output, allowLarge);
+        if (hiddenPorts.count(face)) {
+          cell.label.h = 0;
+          cell.jack.y = (cellH - cell.jack.h) * .5f;
+        }
         for (auto* rect : {&cell.jack, &cell.label}) {
           rect->x += origin.x - region.pos.x;
           rect->y += origin.y - region.pos.y;

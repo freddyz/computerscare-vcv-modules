@@ -337,6 +337,10 @@ inline std::vector<ParamCell> sizedParams(
 inline std::vector<ParamCell> layoutParams(
     const std::vector<ParamLayoutItem>& items, float width, float height,
     bool byModule, const std::vector<std::pair<float, float>>& previous = {}) {
+  if (std::any_of(items.begin(), items.end(), [](const ParamLayoutItem& i) {
+        return i.hideLabel || i.captionMode;
+      }))
+    return rowParams(items, width, height, byModule);
   // Packing independent family rectangles can change reading order.
   if (std::any_of(items.begin(), items.end(),
                   [](const ParamLayoutItem& item) { return item.manualSize; }))

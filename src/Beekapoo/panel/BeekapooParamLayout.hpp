@@ -15,7 +15,8 @@ struct ParamLayoutItem {
   int module;
   float scale;
   float preferred = 1;
-  bool manualSize = false;
+  bool manualSize = false, hideLabel = false;
+  int captionMode = 0;
   float captionWidth = 0;
   ParamLayoutItem(std::string text, int source, float weight = 1)
       : label(std::move(text)), module(source), scale(weight) {}
@@ -192,6 +193,10 @@ inline std::vector<std::string> paramCaptionKeys(
   std::string previous;
   for (size_t i = 0; i < items.size(); ++i) {
     auto family = paramFamily(items[i].label);
+    if (items[i].hideLabel || items[i].captionMode == Separate)
+      family += ":solo:" + std::to_string(i);
+    else if (items[i].captionMode)
+      family += ":mode:" + std::to_string(items[i].captionMode);
     if (!byModule)
       keys.push_back(family);
     else if (i && items[i].module == items[i - 1].module && family == previous)
@@ -351,6 +356,7 @@ inline std::vector<ParamCell> rowParams(
         if (caption <= 0)
           for (const auto& word : labelWords(text))
             caption = std::max(caption, float(word.size()) * 7.f + 4);
+        if (items[index].hideLabel) caption = 0;
         footprints.push_back(std::max(
             size, std::min(width, caption * labelScale) / counts[key(index)]));
       }
@@ -379,7 +385,7 @@ inline std::vector<ParamCell> rowParams(
           occupied += footprints[end] + (end > begin ? gap : 0);
           if (occupied > width + .01f) break;
           tallest = std::max(tallest, diameters[end]);
-          if (last[key(order[end])] == end) {
+          if (!items[order[end]].hideLabel && last[key(order[end])] == end) {
             int words = 0;
             const auto& text = labelScale < 1 ? compactLabels[order[end]]
                                               : items[order[end]].label;

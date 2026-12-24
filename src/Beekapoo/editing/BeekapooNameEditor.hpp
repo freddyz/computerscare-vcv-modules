@@ -192,6 +192,28 @@ struct BeekNameEditor : ui::MenuOverlay {
         c->swatch = rgb;
       }
     }
+    if (!keys.empty()) {
+      auto key = keys.front();
+      auto visibility = row("Label", 2, 24);
+      for (int i = 0; i < 2; i++)
+        visibility(i, i ? "Hide" : "Show", looks.get(key).hidden == bool(i),
+                   [this, i] {
+                     owner->changeLooks([&](PanelLooks& c) {
+                       for (auto k : keys) c.overrides[k].hidden = i;
+                     });
+                   });
+      if (sizing()) {
+        auto group = row("Repeated controls", 5, 25);
+        for (int i = -1; i <= Plain; i++)
+          group(i + 1, i < 0 ? "Panel" : captionName(i),
+                looks.get(key).grouping == i, [this, key, i] {
+                  auto family = owner->labelTargets(key, true);
+                  owner->changeLooks([&](PanelLooks& c) {
+                    for (auto k : family) c.overrides[k].grouping = i;
+                  });
+                });
+      }
+    }
     for (size_t i = used; i < choices.size(); ++i) choices[i]->visible = false;
     return top - start;
   }
@@ -351,7 +373,16 @@ struct BeekNameEditor : ui::MenuOverlay {
     if (order.empty()) return;
     if (reverse) std::reverse(order.begin(), order.end());
     auto it = std::find(order.begin(), order.end(), owner->editingCaption());
-    if (it == order.end() || ++it == order.end()) it = order.begin();
+    if (it == order.end() && !keys.empty() && tabRanks.count(keys.front())) {
+      auto rank = tabRanks.at(keys.front());
+      it = std::find_if(order.begin(), order.end(), [&](int i) {
+        auto r = tabRanks.find(labels[i].targets.front());
+        return r != tabRanks.end() &&
+               (reverse ? r->second < rank : r->second > rank);
+      });
+    } else if (it != order.end())
+      ++it;
+    if (it == order.end()) it = order.begin();
     switchCaption(labels[*it].targets);
   }
   void restoreFocus() {

@@ -418,6 +418,23 @@ void arrangeButton(const ButtonEvent& e) {
       auto k = arrangeSlots[arrangeOver].key;
       appendSizeMenu(menu, {k.module, 0, k.index});
     }
+    if (arrangeOver >= 0) {
+      auto k = arrangeSlots[arrangeOver].key;
+      if (k.isParam() || k.kind == PanelKey::Block) {
+        WeakPtr<Beekapoo> live = this;
+        LabelKey target{
+            k.module,
+            k.isParam() ? 0
+                        : (customization.custom.active ? customHeadingLabel
+                                                       : moduleHeadingLabel),
+            k.isParam() ? k.index : 0};
+        menu->addChild(createMenuItem(
+            k.isParam() ? "Customize control" : "Customize block", "",
+            [live, target] {
+              if (live) live->editCaption({target});
+            }));
+      }
+    }
     if (customization.custom.active && arrangeOver >= 0 &&
         arrangeSlots[arrangeOver].key.isParam()) {
       auto key = arrangeSlots[arrangeOver].key;
