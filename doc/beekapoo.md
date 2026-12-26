@@ -24,7 +24,7 @@ In Edit mode, turn on **Expose** and click a param or jack to toggle its exposur
 
 Use **+** to expose another control, **−** to remove one, and dice to re-roll the exposed controls. Patched jacks stay exposed.
 
-Use **Clear exposed...** in the three-dot menu to clear **Params**, **Inputs**, **Outputs**, or **Everything**. Patched jacks stay exposed.
+Use **Clear exposed...** in the three-dot menu to clear **Params**, **Inputs**, **Outputs**, or **Everything**. Jacks patched on the front panel stay exposed. Clearing a jack leaves its internal cables connected.
 
 Use **Lock exposure** in the three-dot menu to hide the front-panel section controls that appear on hover. You can still expose controls in Edit mode.
 

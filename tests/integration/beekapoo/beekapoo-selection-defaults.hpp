@@ -147,14 +147,14 @@ void testBeekSelectionDefaults(const std::string& output, float scale, Add add,
       if (prefs.startEmpty) {
         require(owner->parameters.empty(),
                 "Empty-start selection has no exposed parameters");
-        require(owner->ports.size() == size_t(scenario == 3 ? 3
-                                              : connected   ? 2
-                                                            : 0),
-                "Empty-start selection retains boundary ports and "
-                "already-patched exposures");
+        // In scenario 3 the old owner's output now feeds another member.
+        // The cable stays live, but its old panel jack is no longer needed.
+        require(owner->ports.size() == size_t(connected ? 2 : 0),
+                "Empty-start selection retains only boundary ports");
         for (const auto& p : owner->ports)
-          require(p.portId == 0 && !owner->canClearExposure(p),
-                  "Every retained jack must actually be patched");
+          require(p.id == (p.input ? aId : bId) && p.portId == 0 &&
+                      !owner->canClearExposure(p),
+                  "Every retained jack must face the outside module");
       } else {
         require(!owner->parameters.empty() && owner->ports.size() >= 2,
                 "Disabled preference retains randomized default exposures");

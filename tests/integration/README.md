@@ -122,6 +122,18 @@ and Undo/Redo, then renders the hover strips at four widths in light/dark.
 native duplication with and without cables, stacked inputs, panel loopbacks,
 hidden bridge plugs, Undo/Redo and repair of old phantom connections.
 
+`BEEKAPOO_COPY_MAPPINGS=1 scripts/test-rack.sh beekapoo` checks selection
+paste and duplicate with a mapper inside or outside the container. It checks
+the serialized slot, live ParamHandle, original binding and Undo/Redo.
+Set `BEEKAPOO_MINDMELD_DIR` to a MindMeldModular plugin directory containing
+`plugin.json` and `plugin.dylib` to use PatchMaster instead of the fixture.
+The runner loads a test copy of the binary and uses the original assets.
+
+`BEEKAPOO_CLEAR_EXPOSURES=1 scripts/test-rack.sh beekapoo` compares Everything
+with clearing each category. It expects external and panel loopback cables
+to keep their jacks, and internal wiring to survive without requiring an
+exposed jack. It checks visible faces, saved port counts and Undo/Redo.
+
 `BEEKAPOO_CONTEXT_CHECKS=1 scripts/test-rack.sh beekapoo --no-build`
 checks graphics cleanup and recreation for all exposed jack sizes, then tests
 window-before-scene shutdown with collapsed, expanded and editing subpatches,

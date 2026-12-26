@@ -84,6 +84,8 @@ inline void routeBeekInput(beekapoo::Beekapoo* owner, beekapoo::Beekapoo::Port& 
 #include "beekapoo-files.hpp"
 #include "beekapoo-audio-import.hpp"
 #include "beekapoo-generator.hpp"
+#include "beekapoo-copy-mappings.hpp"
+#include "beekapoo-clear-exposures.hpp"
 #include "beekapoo-combine.hpp"
 #include "beekapoo-inputs.hpp"
 #include "beekapoo-context.hpp"
@@ -311,6 +313,12 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     auto* m=model->createModule();APP->engine->addModule(m);
     auto* w=model->createModuleWidget(m);w->box.pos=pos;rack->addModule(w);return w;
   };
+  if(std::getenv("BEEKAPOO_CLEAR_EXPOSURES")) {
+    testBeekClearExposures(gainModel,add,require);return;
+  }
+  if(std::getenv("BEEKAPOO_COPY_MAPPINGS")) {
+    testBeekCopyMappings(gainModel,mapperModel,add,require);return;
+  }
   if(std::getenv("BEEKAPOO_HIDDEN_HEADER_EXAMPLES")) {
     auto* vg=APP->window->vg;nvgSave(vg);
     nvgFontFaceId(vg,computerscare::type::handle(computerscare::type::Face::Display));
