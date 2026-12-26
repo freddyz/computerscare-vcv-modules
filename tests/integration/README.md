@@ -128,6 +128,8 @@ the serialized slot, live ParamHandle, original binding and Undo/Redo.
 Set `BEEKAPOO_MINDMELD_DIR` to a MindMeldModular plugin directory containing
 `plugin.json` and `plugin.dylib` to use PatchMaster instead of the fixture.
 The runner loads a test copy of the binary and uses the original assets.
+It also pastes five PatchMasters twice and checks all 31 mappings to 13
+stand-in modules, including target identity, slot, parameter and range.
 
 `BEEKAPOO_CLEAR_EXPOSURES=1 scripts/test-rack.sh beekapoo` compares Everything
 with clearing each category. It expects external and panel loopback cables

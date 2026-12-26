@@ -30,9 +30,11 @@ Use **Lock exposure** in the three-dot menu to hide the front-panel section cont
 
 Right-click an exposed param or jack and choose **Rename control** to change its front-panel label. In a layout grouped by module, the param and jack menus also offer **Rename module** on the front panel and in Edit mode.
 
-## MIDI Mapping
+## Use with modules that map parameters
 
-Existing MIDI maps keep working after modulizing. Exposed knobs and buttons control the original params.
+Existing mappings keep working when you move a module into Beekapoo. You can leave the mapping module outside and keep the mapped params hidden.
+
+To copy or duplicate the setup, select the mapping module and Beekapoo together. With MindMeld PatchMaster, the copied controls map to the copied Subpatch. Other mapping modules may need to be remapped.
 
 ## Front Panel
 

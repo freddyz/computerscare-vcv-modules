@@ -22,7 +22,9 @@ struct ScopedGroupCopyPolicy {
     return result;
   }
   explicit ScopedGroupCopyPolicy(bool cables)
-      : ScopedGroupCopyPolicy(selected(), cables) {}
+      : ScopedGroupCopyPolicy(selected(), cables) {
+    captureSelectionMappings();
+  }
   ScopedGroupCopyPolicy(const std::vector<Beekapoo*>& owners, bool cables) {
     // Capture all owners before removing any cable widgets; each snapshot
     // must see the full graph, including panel self-patches and stacked inputs.

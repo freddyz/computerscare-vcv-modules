@@ -1,5 +1,6 @@
 # 2.4.7
 
+- **Beekapoo** — Preserve PatchMaster mappings on copy and duplicate. Fix clearing internally wired jacks.
 - Separate previews from integration tests.
 
 # 2.4.6

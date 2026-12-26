@@ -43,17 +43,20 @@ json_t* Beekapoo::portableContents(bool external) {
   json_object_set_new(result, "cables", cables);
   return result;
 }
+#include "Beekapoo/patch/BeekapooSelectionMappings.hpp"
 // Locate the native add action so undo/redo treats the hidden contents as part
 // of that same duplicate/paste operation, rather than leaving orphan modules.
 inline bool attachContainedHistory(history::Action* action, int64_t id,
                                    std::vector<history::Action*>& additions,
-                                   json_t* current) {
+                                   json_t* current, json_t* contents,
+                                   const std::map<int64_t, int64_t>& ids) {
   auto* batch = dynamic_cast<history::ComplexAction*>(action);
   if (!batch) return false;
   for (size_t i = 0; i < batch->actions.size(); ++i) {
     auto* add = dynamic_cast<history::ModuleAdd*>(batch->actions[i]);
     if (add && !dynamic_cast<history::ModuleRemove*>(add) &&
         add->moduleId == id) {
+      restoreSelectionMappings(batch, add, contents, ids);
       json_decref(add->moduleJ);
       add->moduleJ = json_incref(current);
       batch->actions.insert(batch->actions.begin() + i, additions.begin(),
@@ -61,7 +64,8 @@ inline bool attachContainedHistory(history::Action* action, int64_t id,
       additions.clear();
       return true;
     }
-    if (attachContainedHistory(batch->actions[i], id, additions, current))
+    if (attachContainedHistory(batch->actions[i], id, additions, current,
+                               contents, ids))
       return true;
   }
   return false;
@@ -628,7 +632,7 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
     } else if (state->actionIndex > 0 &&
                size_t(state->actionIndex) <= state->actions.size()) {
       attachContainedHistory(state->actions[state->actionIndex - 1], module->id,
-                             history, current);
+                             history, current, contents, ids);
     }
     for (auto* action : history) delete action;
     return true;

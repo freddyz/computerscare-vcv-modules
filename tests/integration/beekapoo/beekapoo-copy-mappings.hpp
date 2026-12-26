@@ -36,9 +36,13 @@ void testBeekCopyMappings(plugin::Model* gain, plugin::Model* mapper, Add add,
   });
   if (library) mapper = plugin::getModel("MindMeldModular", "PatchMaster");
   require(mapper, "Missing mapper model");
+  auto* previousRoot = APP->event->rootWidget;
+  DEFER({ APP->event->rootWidget = previousRoot; });
+  APP->event->rootWidget = APP->scene;
+  beekapoo::installRackHooks();
   int failures = 0;
   for (bool inside : {true, false})
-    for (bool duplicate : {false, true}) {
+    for (int command : {0, 1, 2, 3}) {
       rack->clear();
       APP->history->clear();
       auto* target = add(gain, Vec());
@@ -64,7 +68,15 @@ void testBeekCopyMappings(plugin::Model* gain, plugin::Model* mapper, Add add,
       rack->deselectAll();
       rack->select(host, true);
       if (!inside) rack->select(controller, true);
-      if (duplicate)
+      if (command >= 2) {
+        int mods = RACK_MOD_CTRL | (command == 3 ? GLFW_MOD_SHIFT : 0);
+        APP->event->setSelectedWidget(nullptr);
+        APP->event->setHoveredWidget(rack);
+        require(
+            APP->event->handleKey(Vec(40, 80), GLFW_KEY_D, 0, GLFW_PRESS, mods),
+            "Duplicate shortcut was not handled");
+        APP->event->handleKey(Vec(40, 80), GLFW_KEY_D, 0, GLFW_RELEASE, mods);
+      } else if (command == 1)
         beekapoo::duplicateBeekapooSelection(false);
       else {
         auto* selection = beekapoo::portableBeekapooSelection();
@@ -99,8 +111,11 @@ void testBeekCopyMappings(plugin::Model* gain, plugin::Model* mapper, Add add,
                 handle && handle->module == child;
       std::fprintf(stderr, "%s %s %s mapping: %s (slot %lld)\n",
                    mapper->slug.c_str(), inside ? "internal" : "external",
-                   duplicate ? "duplicate" : "paste", ok ? "OK" : "LOST",
-                   (long long)json_integer_value(id));
+                   command == 0   ? "paste"
+                   : command == 1 ? "duplicate"
+                   : command == 2 ? "Cmd+D"
+                                  : "Cmd+Shift+D",
+                   ok ? "OK" : "LOST", (long long)json_integer_value(id));
       json_decref(state);
       require(APP->engine->getParamHandle(target->module->id, 0) == original &&
                   original->module == target->module,
@@ -125,4 +140,131 @@ void testBeekCopyMappings(plugin::Model* gain, plugin::Model* mapper, Add add,
       }
     }
   require(!failures, "Copied mapper must point to the copied member");
+  if (!library) return;
+
+  // Match the Buchla report's five controller layouts using stand-in DSP
+  // targets. A spare parameter identifies each target across ID changes.
+  rack->clear();
+  APP->history->clear();
+  struct Link {
+    int slot, target, param;
+  };
+  const std::vector<std::vector<Link>> links = {
+      {{0, 0, 2},
+       {1, 1, 0},
+       {4, 0, 0},
+       {8, 0, 1},
+       {12, 2, 7},
+       {16, 2, 8},
+       {20, 1, 2}},
+      {{0, 3, 2},
+       {1, 1, 1},
+       {4, 3, 0},
+       {8, 3, 1},
+       {12, 4, 7},
+       {16, 4, 8},
+       {20, 3, 3}},
+      {{0, 5, 0}, {4, 6, 1}, {5, 7, 1}},
+      {{0, 8, 2},
+       {1, 9, 1},
+       {4, 8, 0},
+       {8, 8, 1},
+       {12, 10, 7},
+       {16, 10, 8},
+       {20, 8, 3}},
+      {{0, 11, 2},
+       {1, 9, 0},
+       {4, 11, 0},
+       {8, 11, 1},
+       {12, 12, 7},
+       {16, 12, 8},
+       {20, 9, 2}}};
+  std::vector<app::ModuleWidget*> targets, controllers;
+  rack->deselectAll();
+  for (int i = 0; i < 13; i++) {
+    auto* w = add(gain, Vec(i * 150, 0));
+    w->module->params[23].setValue(i / 16.f);
+    targets.push_back(w);
+    rack->select(w, true);
+  }
+  auto* host = static_cast<Host*>(add(modelBeekapooPreview, Vec(2100, 0)));
+  host->collapse();
+  host->step();
+  rack->deselectAll();
+  rack->select(host, true);
+  for (size_t i = 0; i < links.size(); i++) {
+    auto* w = add(mapper, Vec(300 * i, 380));
+    auto* state = APP->engine->moduleToJson(w->module);
+    DEFER({ json_decref(state); });
+    for (auto link : links[i]) {
+      auto* slot = json_array_get(beekapoo::mappingSlots(state), link.slot);
+      require(slot, "Missing PatchMaster slot");
+      json_object_set_new(slot, "moduleId",
+                          json_integer(targets[link.target]->module->id));
+      json_object_set_new(slot, "paramId", json_integer(link.param));
+      json_object_set_new(slot, "rangeMin", json_real(.125));
+      json_object_set_new(slot, "rangeMax", json_real(.875));
+    }
+    APP->engine->moduleFromJson(w->module, state);
+    controllers.push_back(w);
+    rack->select(w, true);
+  }
+  auto* selection = beekapoo::portableBeekapooSelection();
+  DEFER({ json_decref(selection); });
+  std::set<int64_t> previous;
+  for (int pass = 0; pass < 3; pass++) {
+    // In an empty rack the old IDs are unclaimed. The controller then
+    // retains those IDs instead of clearing the slots during deserialization.
+    if (pass == 2) {
+      rack->clear();
+      APP->history->clear();
+      host = nullptr;
+    }
+    auto* fragment = json_deep_copy(selection);
+    rack->pasteJsonAction(fragment);
+    json_decref(fragment);
+    APP->event->setDraggedWidget(nullptr, GLFW_MOUSE_BUTTON_LEFT);
+    Host* copy = nullptr;
+    std::map<float, app::ModuleWidget*> pasted;
+    for (auto* w : rack->getSelected()) {
+      if (w->module->model == mapper) pasted[w->box.pos.x] = w;
+      if (auto* h = dynamic_cast<Host*>(w)) copy = h;
+    }
+    require(copy && copy != host && pasted.size() == links.size(),
+            "Expected five copied mappers and one host");
+    copy->step();
+    require(copy->members.size() == targets.size(),
+            "All mapped modules copied");
+    for (auto& m : copy->members)
+      require(previous.insert(m.id).second, "Repeated paste reused a child");
+    size_t i = 0;
+    for (auto& item : pasted) {
+      auto* state = APP->engine->moduleToJson(item.second->module);
+      DEFER({ json_decref(state); });
+      for (auto link : links[i]) {
+        auto* slot = json_array_get(beekapoo::mappingSlots(state), link.slot);
+        auto* target = APP->engine->getModule(
+            json_integer_value(json_object_get(slot, "moduleId")));
+        require(target && copy->contains(target) &&
+                    target->params[23].getValue() == link.target / 16.f &&
+                    json_integer_value(json_object_get(slot, "paramId")) ==
+                        link.param &&
+                    APP->engine->getParamHandle(target->id, link.param),
+                "Wrong copied controller, slot or target");
+        require(
+            json_number_value(json_object_get(slot, "rangeMin")) == .125 &&
+                json_number_value(json_object_get(slot, "rangeMax")) == .875,
+            "Mapping range changed");
+        if (host)
+          require(APP->engine->getParamHandle(targets[link.target]->module->id,
+                                              link.param),
+                  "Lost source binding");
+      }
+      ++i;
+    }
+  }
+  std::puts(
+      "PatchMaster: repeated and fresh-patch pastes of 5 controllers, 31 "
+      "mappings, 13 "
+      "targets and ranges passed");
 }
