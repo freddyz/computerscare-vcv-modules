@@ -62,9 +62,12 @@ struct PortableSelectionScope {
   };
   std::vector<Group> groups;
   std::vector<Wire> wires;
-  PortableSelectionScope() {
+  PortableSelectionScope()
+      : PortableSelectionScope(ScopedGroupCopyPolicy::selected()) {
+    captureSelectionMappings();
+  }
+  explicit PortableSelectionScope(const std::vector<Beekapoo*>& owners) {
     auto* rack = APP->scene->rack;
-    auto owners = ScopedGroupCopyPolicy::selected();
     std::set<engine::Module*> selected;
     for (auto* w : rack->getSelected()) selected.insert(w->module);
     try {
