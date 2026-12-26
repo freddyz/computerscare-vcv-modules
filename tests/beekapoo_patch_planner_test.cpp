@@ -530,7 +530,8 @@ int main() {
     }
   }
   assert(beekapoo::abbreviatedLabel("Cutoff frequency")=="Cutoff Freq");
-  assert(beekapoo::abbreviatedLabel("Pulse width modulation")=="PW");
+  assert(beekapoo::abbreviatedLabel("Pulse width")=="PW");
+  assert(beekapoo::abbreviatedLabel("Pulse width modulation")=="PWM");
   assert(beekapoo::abbreviatedLabel("Channel 3 frequency")=="Ch3 Freq");
   assert(beekapoo::abbreviatedLabel("High pass filter")=="HP");
   assert(beekapoo::abbreviatedLabel("Highpass filter")=="HP");

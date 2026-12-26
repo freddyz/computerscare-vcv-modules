@@ -7,6 +7,135 @@ void testBeekArrange(const std::string& output, float scale, Add add,
   rack->clear();
   APP->history->clear();
   auto* a = add(gainModel, Vec());
+  // One patch and unchanged values across the entire theme catalog.
+  {
+    auto* panel = static_cast<beekapoo::Beekapoo*>(
+        add(modelBeekapooPreview, Vec(420, 0)));
+    auto* source = a->module;
+    panel->chooseFinish({}, beekapoo::DarkFinish);
+    auto* emptySettings =
+        json_deep_copy(panel->getModule<beekapoo::Module>()->group);
+    require(emptySettings, "Empty panel keeps appearance settings");
+    panel->restore(emptySettings);
+    json_decref(emptySettings);
+    require(panel->customization.looks.finish == beekapoo::DarkFinish,
+            "Restore empty panel finish");
+    panel->chooseFinish({}, beekapoo::AutoFinish);
+    rack->select(a, true);
+    panel->collapse();
+    auto* state = panel->getModule<beekapoo::Module>();
+    state->hideControls.store(true);
+    state->panelTheme.store(1);
+    const int ids[] = {0, 4, 6, 7, 1, 2};
+    const int sizes[] = {4, 3, 2, 1, 2, 2};
+    const float values[] = {1.32f, 1.32f, 1.32f, 1.32f, 0, 1};
+    for (int i = 0; i < 6; ++i) {
+      int id = ids[i];
+      if (i < 4)
+        source->getParamQuantity(id)->name =
+            beekapoo::controlSizeName(sizes[i]);
+      source->params[id].setValue(values[i]);
+      panel->exposeParameter(source->id, id);
+      panel->customization.sizes[{source->id, 0, id}] = sizes[i];
+    }
+    panel->expose(a, a->getInput(0));
+    panel->expose(a, a->getOutput(0));
+    panel->requestedWidth = 180;
+    panel->setPanelArrangement(1);
+    panel->step();
+    struct ThemeRow : widget::Widget {
+      const char* title;
+      NVGcolor background, foreground;
+      beekapoo::ParametricKnob* knobs[4]{};
+      void draw(const DrawArgs& args) override {
+        auto* v = args.vg;
+        nvgBeginPath(v);
+        nvgRect(v, 0, 0, box.size.x, box.size.y);
+        nvgFillColor(v, background);
+        nvgFill(v);
+        nvgFontFaceId(v, computerscare::type::handle());
+        nvgFontSize(v, 20);
+        nvgFillColor(v, foreground);
+        nvgTextAlign(v, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+        nvgText(v, 18, 60, title, nullptr);
+        const float centers[] = {176, 290, 378, 454};
+        for (int i = 0; i < 4; i++) {
+          auto* k = knobs[i];
+          float d = k->box.size.x;
+          nvgSave(v);
+          nvgTranslate(v, centers[i] - d / 2, 60 - d / 2);
+          nvgScale(v, d / 24, d / 24);
+          k->drawControl(args);
+          nvgRestore(v);
+        }
+      }
+    } row;
+    row.box.size = Vec(500, 120);
+    std::map<int, Rect> positions;
+    for (auto& theme : beekapoo::faceCatalog()) {
+      panel->chooseStyle({}, theme.id);
+      for (auto& p : panel->parameters) {
+        auto key = beekapoo::LabelKey{p.id, 0, p.paramId};
+        auto* knob = dynamic_cast<beekapoo::ParametricKnob*>(p.knob);
+        auto* sw = dynamic_cast<beekapoo::ExposedSwitch*>(p.knob);
+        require((knob && knob->faceKind == theme.kind &&
+                 knob->faceSize == panel->controlSize(key)) ||
+                    (sw && sw->faceKind == theme.kind &&
+                     sw->faceSize == panel->controlSize(key)),
+                "Theme and size reach the live control");
+        if (knob) row.knobs[4 - knob->faceSize] = knob;
+        auto prev = positions.emplace(p.paramId, p.knob->box);
+        require(prev.first->second.pos.equals(p.knob->box.pos) &&
+                    prev.first->second.size.equals(p.knob->box.size),
+                "Style preserves placement");
+      }
+      row.title = theme.title;
+      for (auto* knob : row.knobs) require(knob, "Missing knob size");
+      for (bool dark : {false, true}) {
+        state->panelTheme.store(dark ? 2 : 1);
+        panel->applyTheme(true);
+        row.background = panel->memberFrames.front()->faceColor;
+        row.foreground = dark ? nvgRGB(236, 236, 236) : nvgRGB(41, 41, 41);
+        for (auto* knob : row.knobs)
+          require(knob->dark == dark, "Knob follows panel contrast");
+        capture(
+            &row,
+            output + (dark ? "/dark-row-" : "/light-row-") + theme.id + ".png",
+            scale, false);
+        auto* parent = panel->parent;
+        auto origin = panel->box.pos;
+        parent->removeChild(panel);
+        panel->box.pos = Vec();
+        capture(panel,
+                output + (dark ? "/dark-panel-" : "/light-panel-") + theme.id +
+                    ".png",
+                scale, false);
+        panel->box.pos = origin;
+        parent->addChild(panel);
+      }
+    }
+    beekapoo::LabelKey gain{source->id, 0, 0};
+    beekapoo::LabelKey header{source->id, beekapoo::moduleHeadingLabel, 0};
+    panel->changeLooks([&](beekapoo::PanelLooks& c){c.overrides[header].color=0xf0f0f0;});
+    require(!row.knobs[0]->lightFinish(),"Auto responds to a light block on a dark panel");
+    panel->setPanelArrangement(0);
+    require(row.knobs[0]->lightFinish(),"Flat view restores panel contrast");
+    panel->setPanelArrangement(1);
+    panel->chooseFinish({},beekapoo::LightFinish);
+    panel->chooseFinish({gain},beekapoo::DarkFinish);
+    require(!row.knobs[0]->lightFinish() && row.knobs[1]->lightFinish(),"Individual finish wins");
+    panel->chooseFinish({gain},beekapoo::PanelFinish);
+    require(row.knobs[0]->lightFinish(),"Panel follows the current default");
+    APP->history->undo();
+    panel->step();
+    require(panel->customization.looks.knobFinish(gain)==beekapoo::DarkFinish,"Undo finish override");
+    require(positions.size()==6 && positions[0].size.x>positions[4].size.x &&
+            positions[4].size.x>positions[6].size.x && positions[6].size.x>positions[7].size.x,
+            "Theme gallery shows four distinct sizes");
+    rack->clear();
+    APP->history->clear();
+    a = add(gainModel, Vec());
+  }
   auto* b = add(gainModel, Vec(150, 0));
   auto* owner =
       static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview, Vec(420, 0)));
@@ -644,16 +773,15 @@ void testBeekArrange(const std::string& output, float scale, Add add,
   require(baseline.size() == 24 && owner->parameters.size() == 21,
           "Six visible blocks with 21 params");
   capturePanel("blocks-before");
-  owner->chooseStyle({},false,"bouman");
-  owner->chooseStyle({},true,"sherels");
+  owner->chooseStyle({},"bouman");
   int knobs=0,buttons=0;
   for(auto& p:owner->parameters){
     beekapoo::LabelKey k{p.id,0,p.paramId};
     bool sw=owner->switchKey(k);
-    auto& styles=beekapoo::faceCatalog(sw);
+    auto& styles=beekapoo::faceCatalog();
     int& next=sw?buttons:knobs;
     if(next<int(styles.size())-1)
-      owner->chooseStyle({k},sw,styles[++next].id);
+      owner->chooseStyle({k},styles[++next].id);
   }
   require(baseline==frames(),"Style changes preserve block positions");
   capturePanel("style-gallery");

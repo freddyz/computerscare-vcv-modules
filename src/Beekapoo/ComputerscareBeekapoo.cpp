@@ -1031,6 +1031,7 @@ struct SelectionLogo : ActionButton {
 // clicks or menus instead of switch gestures; cycle their quantity directly.
 struct ExposedSwitch : app::Switch {
   FaceKind faceKind = Generated;
+  int faceSize = 0;
   bool held = false;
   int faceNumber = -1;
   int faceModuleOrdinal = 0;
@@ -1044,7 +1045,9 @@ struct ExposedSwitch : app::Switch {
   WeakPtr<app::ParamWidget> source;
   struct Face : LetteredFace {
     ExposedSwitch* control;
+    bool darkBackground = false;
     void setColors(const ControlStyle& skin, bool dark, NVGcolor background) {
+      darkBackground = dark;
       faceColor = skin.color(0, dark);
       updateContrast(background);
     }
@@ -1075,11 +1078,12 @@ struct ExposedSwitch : app::Switch {
     NVGcontext* labelContext = nullptr;
     void draw(const DrawArgs& args) override {
       auto kind = control->faceKind;
-      if (kind != Generated && kind != Warped && !control->multipleOptions()) {
+      if (kind != Generated && !control->multipleOptions()) {
         auto* vg = args.vg;
         nvgSave(vg);
         nvgScale(vg, box.size.x / 24, box.size.y / 24);
-        paintControlFace(vg, kind, 0, isPressed());
+        paintControlFace(vg, kind, 0, control->faceSize, darkBackground, true,
+                         isPressed());
         if (control->faceNumber >= 0) {
           nvgFontFaceId(vg, computerscare::type::handle());
           nvgFontSize(vg, 7);
@@ -1207,9 +1211,9 @@ struct ExposedSwitch : app::Switch {
         face->borderWidth = style.border;
         face->cornerOffsets = style.corners;
         face->box.size = style.size;
-        if (faceKind != Generated && faceKind != Warped && !multipleOptions())
+        if (faceKind != Generated && !multipleOptions())
           face->box.size = Vec(22, 22);
-        if (faceKind == Warped) face->faceColor = nvgRGB(32, 190, 162);
+
         face->box.pos = (Vec(25, 24) - face->box.size) * .5f;
         face->textSize = momentary ? 18 : 12;
       }
@@ -2734,7 +2738,7 @@ struct Beekapoo : app::ModuleWidget {
       customization.retainMembers([&](int64_t id) { return ids.count(id); });
     }
     if (members.empty() && !editSession && generation.version == 0 &&
-        !arrangeByModule) {
+        !arrangeByModule && !customization.looks.hasPanelSettings()) {
       m->publishSequence(SequenceBank());
       m->saveGroup(nullptr);
       return;
@@ -3455,10 +3459,15 @@ struct Beekapoo : app::ModuleWidget {
       auto* q = static_cast<app::ParamWidget*>(active[i]);
       int choice = controlSize({q->module->id, 0, q->paramId});
       LabelKey lookKey{q->module->id, 0, q->paramId};
-      if (auto* knob = dynamic_cast<ParametricKnob*>(q))
-        knob->chooseFace(customization.looks.style(lookKey, false).kind);
-      if (auto* button = dynamic_cast<ExposedSwitch*>(q))
-        button->faceKind = customization.looks.style(lookKey, true).kind;
+      if (auto* knob = dynamic_cast<ParametricKnob*>(q)) {
+        knob->chooseFace(customization.looks.style(lookKey).kind, choice,
+                         customization.looks.knobFinish(lookKey));
+        if (!region) knob->setDark(darkPanel());
+      }
+      if (auto* button = dynamic_cast<ExposedSwitch*>(q)) {
+        button->faceKind = customization.looks.style(lookKey).kind;
+        button->faceSize = choice;
+      }
       metadata[i].hideLabel = customization.looks.get(lookKey).hidden;
       metadata[i].captionMode = customization.looks.mode(lookKey);
       metadata[i].manualSize = choice != AutoSize;
@@ -4286,6 +4295,7 @@ struct Beekapoo : app::ModuleWidget {
     if (!json_is_array(list)) return;
     if (json_array_size(list) == 0) {
       endAbstraction();
+      customization.looks.read(root);
       generation =
           GenerationRecord::fromJson(json_object_get(root, "generation"));
       if (auto* editing = json_object_get(root, "editing")) {

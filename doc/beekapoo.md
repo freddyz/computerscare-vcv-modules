@@ -55,7 +55,8 @@ Click a label to rename it. Outside Arrange/Rename, right-click a param or jack 
 
 ### Panel appearance
 
-- **Control styles** sets the knobs and switches for the whole panel. Pick a style in the rename dialog to override it. **Panel** follows the panel setting.
+- **Control styles > Theme** sets matching knobs and switches for the whole panel. Each theme has small, medium, large and huge variants. **Auto** uses the generated artwork. Pick a style in the rename dialog to override it. **Panel** follows the panel setting.
+- **Control styles > Knob finish** sets the panel default. **Auto** contrasts with the block behind each knob. Choose **Light** or **Dark** to keep a finish. Override it in the knob’s menu or rename dialog. **Panel** follows the default.
 - **Labels > Repeated controls** sets how matching params share a label. Choose **Individual** for separate labels or **Unnumbered** to drop the numbers. You can change this for one group in the dialog.
 - **Hide** frees the label space. **Labels > Show hidden labels** brings them back.
 - Click a block heading in Arrange/Rename to pick a color. To edit the six **Custom** colors, enter a hex color under **Control styles > Custom palette** and press **Enter**. Existing blocks keep their colors.

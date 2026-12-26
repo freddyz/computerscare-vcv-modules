@@ -22,6 +22,11 @@ void fuzzBeekSizes(const std::string& output, float scale, Add add,
     for (auto* w : sources) rack->select(w, true);
     panel->collapse();
     panel->setPanelArrangement(1);
+    panel->customization.looks.theme = "podein";
+    if (n % 2) {
+      for (auto* w : sources)
+        if (!w->getInputs().empty()) panel->expose(w, w->getInputs().front());
+    }
     int index = 0;
     for (auto* w : sources) {
       auto params = w->getParams();
@@ -91,6 +96,7 @@ void fuzzBeekSizes(const std::string& output, float scale, Add add,
               "Missing exposed control");
       check(b);
     }
+    for (auto& port : panel->ports) check(port.face->box);
     for (auto& l : panel->controlLabels) {
       if (!l.readable) {
         std::printf("UNREADABLE %d %s\n", 100 + n, l.text.c_str());
@@ -110,6 +116,8 @@ void fuzzBeekSizes(const std::string& output, float scale, Add add,
         panel->box.size.x / 15, index, panel->customization.moduleLabelSize,
         panel->customization.paramLabelSize, int(panel->controlLabels.size()),
         missing, tiny, overlap, outside);
+    require(!missing, "Unreadable control label");
+    require(!overlap, "Overlapping controls or labels");
     require(!outside, "Control or text outside panel");
     auto geometry = [&] {
       std::vector<Rect> result;
@@ -160,15 +168,16 @@ void fuzzBeekSizes(const std::string& output, float scale, Add add,
     std::mt19937 style(3000 + n);
     auto& looks = panel->customization.looks;
     looks.grouping = n % 4;
-    looks.knob = beekapoo::faceCatalog(false)[n % 8].id;
-    looks.button = beekapoo::faceCatalog(true)[n % 5].id;
+    looks.finish = n % 3;
+    const auto& themes = beekapoo::faceCatalog();
+    looks.theme = themes[n % themes.size()].id;
     looks.customPalette[3] = 0x154000 + n;
     for (auto& p : panel->parameters) {
       auto& o = looks.overrides[{p.id, 0, p.paramId}];
+      o.finish = (n + p.paramId) % 4 - 1;
       o.hidden = style() % 5 == 0;
       o.grouping = int(style() % 5) - 1;
-      auto& faces =
-          beekapoo::faceCatalog(panel->switchKey({p.id, 0, p.paramId}));
+      auto& faces = themes;
       if (style() % 2) o.face = faces[style() % faces.size()].id;
     }
     for (auto& p : panel->ports)
@@ -209,7 +218,13 @@ void fuzzBeekSizes(const std::string& output, float scale, Add add,
     saved = json_deep_copy(panel->getModule<beekapoo::Module>()->group);
     panel->restore(saved);
     json_decref(saved);
-    require(looks.customPalette[3] == 0x154000 + n && looks.grouping == n % 4,
+    require(looks.finish == n % 3, "Panel finish survives reload");
+    for (auto& p : panel->parameters)
+      require(looks.get({p.id, 0, p.paramId}).finish == (n + p.paramId) % 4 - 1,
+              "Individual finish survives reload");
+    require(looks.theme == themes[n % themes.size()].id &&
+                looks.customPalette[3] == 0x154000 + n &&
+                looks.grouping == n % 4,
             "Palette and labels round trip");
     for (int view : {0, 3, 2, 1}) {
       panel->setPanelArrangement(view);

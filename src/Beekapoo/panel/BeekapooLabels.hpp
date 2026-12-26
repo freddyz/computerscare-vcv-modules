@@ -150,7 +150,7 @@ inline const std::vector<LabelAlias>& labelAliases() {
       {"frequency", "Freq", "Fq"},
       {"cutoff frequency", "Cutoff Freq", "Cutoff"},
       {"cutoff frequence", "Cutoff Freq", "Cutoff"},
-      {"pulse width modulation", "PW"},
+      {"pulse width modulation", "PWM"},
       {"pulse width", "PW"},
       {"high pass filter", "HP"},
       {"highpass filter", "HP"},
@@ -358,9 +358,9 @@ inline std::vector<std::string> labelAlternatives(const std::string& full,
   add(consonants);
   std::string initials;
   const std::vector<std::string> keep = {
-      "FM",  "AM",  "PM",  "PW",  "RM",  "CV",  "LFO",  "VCO", "VCA",
-      "EOC", "EOR", "EOA", "EOF", "EOD", "S&H", "T&H",  "LP",  "HP",
-      "BP",  "AP",  "Hz",  "ms",  "dB",  "BPM", "V/Oct"};
+      "FM",  "AM",  "PM",  "PW",  "PWM", "RM",  "CV",  "LFO",  "VCO",
+      "VCA", "EOC", "EOR", "EOA", "EOF", "EOD", "S&H", "T&H",  "LP",
+      "HP",  "BP",  "AP",  "Hz",  "ms",  "dB",  "BPM", "V/Oct"};
   for (size_t start = 0; start < tight.size();) {
     size_t end = tight.find(' ', start);
     if (end == std::string::npos) end = tight.size();

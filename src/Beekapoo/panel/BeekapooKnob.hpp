@@ -145,8 +145,15 @@ struct ParametricKnob : app::Knob {
   std::array<Vec, 64> ridgePoints{};
   float circleRadius = 0;
   FaceKind faceKind = Generated;
-  void chooseFace(FaceKind next) {
-    if (next != faceKind) {
+  int faceSize = 0;
+  int finish = AutoFinish;
+  bool lightFinish() const {
+    return finish == AutoFinish ? dark : finish == LightFinish;
+  }
+  void chooseFace(FaceKind next, int size, int nextFinish) {
+    if (next != faceKind || size != faceSize || finish != nextFinish) {
+      finish = nextFinish;
+      faceSize = size;
       faceKind = next;
       faceBuffer->setDirty();
     }
@@ -392,6 +399,15 @@ struct ParametricKnob : app::Knob {
     }
     nvgClosePath(vg);
   }
+  NVGcolor generatedColor(float shade) const {
+    if (finish == AutoFinish) return style.color(shade, dark);
+    float l = clamp((lightFinish() ? .83f : .21f) + shade, .03f, .98f);
+    return nvgRGBf(l, l, l);
+  }
+  NVGcolor generatedInk() const {
+    if (finish == AutoFinish) return style.indicatorColor(dark);
+    return lightFinish() ? nvgRGB(20, 20, 20) : nvgRGB(243, 243, 243);
+  }
   void drawFace(const DrawArgs& args, float angle) {
     auto* vg = args.vg;
     // The face is already rotated. Convert panel-space depth and lighting
@@ -428,7 +444,7 @@ struct ParametricKnob : app::Knob {
         }
       }
       nvgClosePath(vg);
-      nvgFillColor(vg, style.color(-.27f, dark));
+      nvgFillColor(vg, generatedColor(-.27f));
       nvgFill(vg);
       nvgStrokeColor(vg, dark ? nvgRGB(120, 120, 120) : nvgRGB(29, 29, 29));
       nvgStrokeWidth(vg, .8f);
@@ -439,8 +455,8 @@ struct ParametricKnob : app::Knob {
     Vec lightEnd = center + local(Vec(18, 20) - center);
     nvgFillPaint(vg, nvgLinearGradient(
                          vg, lightStart.x, lightStart.y, lightEnd.x, lightEnd.y,
-                         style.color(style.shape == 6 ? .04f : .09f, dark),
-                         style.color(style.shape == 6 ? -.02f : -.05f, dark)));
+                         generatedColor(style.shape == 6 ? .04f : .09f),
+                         generatedColor(style.shape == 6 ? -.02f : -.05f)));
     nvgFill(vg);
     nvgStrokeColor(vg, nvgRGB(32, 32, 32));
     nvgStrokeWidth(vg, .8f);
@@ -462,11 +478,11 @@ struct ParametricKnob : app::Knob {
       }
       nvgLineCap(vg, NVG_ROUND);
       nvgStrokeWidth(vg, mark.width);
-      nvgStrokeColor(vg, style.indicatorColor(dark));
+      nvgStrokeColor(vg, generatedInk());
     }
     nvgStroke(vg);
     if (style.shape == 6 && style.border && mark.kind == KnobMark::Original) {
-      auto ink = style.indicatorColor(dark);
+      auto ink = generatedInk();
       nvgStrokeColor(vg, nvgTransRGBAf(ink, style.border == 3 ? .5f : .42f));
       nvgStrokeWidth(vg, style.borderWidth);
       nvgBeginPath(vg);
@@ -550,7 +566,8 @@ struct ParametricKnob : app::Knob {
     }
     nvgSave(vg);
     if (faceKind != Generated)
-      paintControlFace(vg, faceKind, angle);
+      paintControlFace(vg, faceKind, angle, faceSize, dark, false, false,
+                       finish);
     else {
       nvgTranslate(vg, 12, 11.5f);
       nvgRotate(vg, angle);
@@ -571,7 +588,7 @@ struct ParametricKnob : app::Knob {
       Vec center(12, 11.5f),
           end = center +
                 direction * std::max(1.5f, length - style.pointer * .35f);
-      const auto ink = style.indicatorColor(dark);
+      const auto ink = generatedInk();
       nvgStrokeColor(args.vg, ink);
       nvgLineCap(args.vg, NVG_ROUND);
       if (mark.kind != KnobMark::Original) {
@@ -579,7 +596,7 @@ struct ParametricKnob : app::Knob {
         nvgCurrentTransform(vg, transform);
         float pixels = 24.f * std::sqrt(transform[0] * transform[0] +
                                         transform[1] * transform[1]);
-        drawKnobMark(vg, mark, pointerRadii, ink, style.color(0, dark), pixels);
+        drawKnobMark(vg, mark, pointerRadii, ink, generatedColor(0), pixels);
       } else if (snap) {
         nvgBeginPath(args.vg);
         nvgCircle(args.vg, end.x, end.y, 1.45f);

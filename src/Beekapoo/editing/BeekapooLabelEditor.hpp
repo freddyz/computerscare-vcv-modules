@@ -70,7 +70,7 @@ void Beekapoo::appendLabelMenu(ui::Menu* menu, LabelKey key, bool grouped) {
   menu->addChild(new ui::MenuSeparator);
   if (key.kind == 0) {
     appendSizeMenu(menu, key);
-    appendFaceChoices(menu, switchKey(key), {key});
+    appendFaceChoices(menu, {key});
   }
   menu->addChild(createMenuItem("Rename control", "", [live, key] {
     if (live) live->editControlLabel(key, false);

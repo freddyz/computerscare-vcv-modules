@@ -12,35 +12,53 @@ void changeLooks(std::function<void(PanelLooks&)> apply) {
   saveGroup();
   finishAction(action);
 }
-void chooseStyle(const std::vector<LabelKey>& keys, bool button,
-                 std::string id) {
+void chooseStyle(const std::vector<LabelKey>& keys, std::string id) {
   changeLooks([&](PanelLooks& looks) {
     if (keys.empty())
-      (button ? looks.button : looks.knob) = id;
+      looks.theme = id;
     else
       for (auto k : keys)
-        if (k.kind == 0 && switchKey(k) == button) looks.overrides[k].face = id;
+        if (k.kind == 0) looks.overrides[k].face = id;
   });
 }
-void appendFaceChoices(ui::Menu* menu, bool button,
-                       std::vector<LabelKey> keys = {}) {
+void chooseFinish(const std::vector<LabelKey>& keys, int mode) {
+  changeLooks([&](PanelLooks& c) {
+    if (keys.empty())
+      c.finish = mode;
+    else
+      for (auto key : keys)
+        if (key.kind == 0 && !switchKey(key)) c.overrides[key].finish = mode;
+  });
+}
+void appendFaceChoices(ui::Menu* menu, std::vector<LabelKey> keys = {}) {
   WeakPtr<Beekapoo> live = this;
   auto& look = customization.looks;
-  std::string current = keys.empty() ? (button ? look.button : look.knob)
-                                     : look.get(keys.front()).face;
+  std::string current = keys.empty() ? look.theme : look.get(keys.front()).face;
   menu->addChild(createSubmenuItem(
-      keys.empty() ? (button ? "Switches" : "Knobs") : "Style",
-      current.empty() ? "Panel" : faceSpec(button, current).title,
-      [live, keys, button, current](ui::Menu* sub) {
+      keys.empty() ? "Theme" : "Style",
+      current.empty() ? "Panel" : faceSpec(current).title,
+      [live, keys, current](ui::Menu* sub) {
         auto add = [&](const char* name, std::string id) {
           sub->addChild(createCheckMenuItem(
               name, "", [id, current] { return id == current; },
-              [live, keys, button, id] {
-                if (live) live->chooseStyle(keys, button, id);
+              [live, keys, id] {
+                if (live) live->chooseStyle(keys, id);
               }));
         };
         if (!keys.empty()) add("Panel", "");
-        for (auto& s : faceCatalog(button)) add(s.title, s.id);
+        for (auto& s : faceCatalog()) add(s.title, s.id);
+      }));
+  if (!keys.empty() && switchKey(keys.front())) return;
+  int finish = keys.empty() ? look.finish : look.get(keys.front()).finish;
+  menu->addChild(createSubmenuItem(
+      "Knob finish", finishName(finish), [live, keys, finish](ui::Menu* sub) {
+        for (int i = keys.empty() ? AutoFinish : PanelFinish; i <= DarkFinish;
+             i++)
+          sub->addChild(createCheckMenuItem(
+              finishName(i), "", [i, finish] { return i == finish; },
+              [live, keys, i] {
+                if (live) live->chooseFinish(keys, i);
+              }));
       }));
 }
 struct PaletteInput : ui::TextField {
@@ -61,8 +79,7 @@ void appendLooksMenu(ui::Menu* menu) {
   WeakPtr<Beekapoo> live = this;
   menu->addChild(createSubmenuItem("Control styles", "", [live](ui::Menu* sub) {
     if (!live) return;
-    live->appendFaceChoices(sub, false);
-    live->appendFaceChoices(sub, true);
+    live->appendFaceChoices(sub);
     sub->addChild(createSubmenuItem("Custom palette", "", [live](ui::Menu* m) {
       if (!live) return;
       m->addChild(createMenuLabel("#RRGGBB  [Enter] to save"));
@@ -80,7 +97,10 @@ void appendLooksMenu(ui::Menu* menu) {
     sub->addChild(createMenuItem("Clear individual styles", "", [live] {
       if (live)
         live->changeLooks([](PanelLooks& c) {
-          for (auto& x : c.overrides) x.second.face.clear();
+          for (auto& x : c.overrides) {
+            x.second.face.clear();
+            x.second.finish = PanelFinish;
+          }
         });
     }));
   }));

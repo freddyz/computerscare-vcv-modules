@@ -29,6 +29,8 @@ struct BeekNameEditor : ui::MenuOverlay {
   };
   struct Choice : ActionButton {
     FaceKind sample = Generated;
+    bool switchPreview = false;
+    int finish = AutoFinish;
     int swatch = -1;
     void draw(const DrawArgs& args) override {
       ActionButton::draw(args);
@@ -38,10 +40,11 @@ struct BeekNameEditor : ui::MenuOverlay {
         nvgFillColor(args.vg, faceRGB(swatch));
         nvgFill(args.vg);
       }
-      if (sample != Generated && sample != Warped) {
+      if (sample != Generated) {
         nvgSave(args.vg);
         nvgTranslate(args.vg, (box.size.x - 24) * .5f, (box.size.y - 24) * .5f);
-        paintControlFace(args.vg, sample, -.63f, true);
+        paintControlFace(args.vg, sample, -.63f, 2, darkFace(faceColor),
+                         switchPreview, true, finish);
         nvgRestore(args.vg);
       }
     }
@@ -88,7 +91,7 @@ struct BeekNameEditor : ui::MenuOverlay {
           nvgStroke(args.vg);
         }
         for (auto& h : editor->headings)
-          nvgText(args.vg, 16, h.second, h.first.c_str(), nullptr);
+          nvgText(args.vg, h.second.x, h.second.y, h.first.c_str(), nullptr);
         nvgTextBox(args.vg, 16, editor->saveButton->box.getBottom() + 10,
                    box.size.x - 36, navigationHint(), nullptr);
       }
@@ -107,7 +110,7 @@ struct BeekNameEditor : ui::MenuOverlay {
   std::array<ActionButton*, HugeSize + 1> sizeButtons{};
   bool sizing() const { return !keys.empty() && keys.front().kind == 0; }
   std::vector<Choice*> choices;
-  std::vector<std::pair<std::string, float>> headings;
+  std::vector<std::pair<std::string, Vec>> headings;
   void rememberRanks() {
     if (!tabRanks.empty()) return;
     for (auto index : readingOrder())
@@ -120,7 +123,7 @@ struct BeekNameEditor : ui::MenuOverlay {
     size_t used = 0;
     float start = top;
     auto row = [&](std::string title, int count, float height = 28.f) {
-      headings.emplace_back(title, top + 3);
+      headings.emplace_back(title, Vec(16, top + 3));
       top += 21;
       float y = top;
       top += height + 6;
@@ -156,20 +159,21 @@ struct BeekNameEditor : ui::MenuOverlay {
     auto& looks = owner->customization.looks;
     if (sizing()) {
       bool sw = owner->switchKey(keys.front());
-      auto& styles = faceCatalog(sw);
+      auto& styles = faceCatalog();
       auto& face = looks.get(keys.front()).face;
       auto add = row(std::string(sw ? "Switch" : "Knob") + " style    /    " +
-                         looks.style(keys.front(), sw).title,
+                         looks.style(keys.front()).title,
                      styles.size() + 1, 34);
-      add(0, "Panel", face.empty(),
-          [this, sw] { owner->chooseStyle(keys, sw, ""); });
+      add(0, "Panel", face.empty(), [this] { owner->chooseStyle(keys, ""); });
       int i = 1;
       for (auto& s : styles) {
         std::string id = s.id;
         auto* c = add(i++, s.title, face == id,
-                      [this, sw, id] { owner->chooseStyle(keys, sw, id); });
+                      [this, id] { owner->chooseStyle(keys, id); });
         c->sample = s.kind;
-        if (s.kind != Generated && s.kind != Warped) c->text = "";
+        c->switchPreview = sw;
+        c->finish = looks.knobFinish(keys.front());
+        if (s.kind != Generated) c->text = "";
       }
     }
     if (!keys.empty() && keys.front().kind >= moduleHeadingLabel) {
@@ -201,10 +205,19 @@ struct BeekNameEditor : ui::MenuOverlay {
     }
     if (!keys.empty()) {
       auto key = keys.front();
-      auto visibility = row("Label", 2, 24);
+      bool knob = sizing() && !owner->switchKey(key);
+      float headingY = top + 3;
+      auto visibility = row(knob ? "Knob finish" : "Label", knob ? 6 : 2, 24);
+      if (knob) {
+        headings.emplace_back("Label",
+                              Vec(16 + 4 * (width - 32) / 6, headingY));
+        for (int i = PanelFinish; i <= DarkFinish; i++)
+          visibility(i + 1, finishName(i), looks.get(key).finish == i,
+                     [this, i] { owner->chooseFinish(keys, i); });
+      }
       for (int i = 0; i < 2; i++)
-        visibility(i, i ? "Hide" : "Show", looks.get(key).hidden == bool(i),
-                   [this, i] {
+        visibility((knob ? 4 : 0) + i, i ? "Hide" : "Show",
+                   looks.get(key).hidden == bool(i), [this, i] {
                      owner->changeLooks([&](PanelLooks& c) {
                        for (auto k : keys) c.overrides[k].hidden = i;
                      });
