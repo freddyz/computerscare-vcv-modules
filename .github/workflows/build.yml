@@ -30,9 +30,29 @@ defaults:
     shell: bash
 
 jobs:
+  check-version:
+    name: Check release tag
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          sparse-checkout: plugin.json
+          sparse-checkout-cone-mode: false
+      - name: Check plugin version matches tag
+        run: |
+          version=$(jq -er '.version' plugin.json)
+          if [[ "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Tag '$GITHUB_REF_NAME' does not match plugin.json. Expected 'v$version'."
+            exit 1
+          fi
+
+  # A skipped tag check is expected on branches and pull requests.
   validate:
+    needs: check-version
+    if: ${{ !cancelled() && !failure() }}
     name: Validate
-    timeout-minutes: 2
+    timeout-minutes: 5
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
@@ -70,6 +90,8 @@ jobs:
   # Win and Linux use the rack-plugin-toolchain container, which cross-compiles against
   # a fixed older glibc (avoiding GLIBC compatibility issues) and a consistent MinGW toolchain.
   build:
+    needs: check-version
+    if: ${{ !cancelled() && !failure() }}
     name: ${{ matrix.platform }}
     runs-on: ubuntu-24.04
     container:
@@ -104,6 +126,8 @@ jobs:
           name: ${{ steps.version.outputs.artifact-prefix }}-${{ matrix.platform }}
 
   build-mac:
+    needs: check-version
+    if: ${{ !cancelled() && !failure() }}
     name: Mac
     runs-on: macos-latest
     env:
@@ -202,14 +226,6 @@ jobs:
       - name: Set build version
         id: version
         uses: ./.github/actions/build-version
-
-      - name: Check plugin version matches tag
-        run: |
-          pluginversion=`jq -r '.version' plugin.json`
-          if [ "v$pluginversion" != "${{ github.ref_name }}" ]; then
-            echo "Plugin version 'v$pluginversion' doesn't match tag '${{ github.ref_name }}'"
-            exit 1
-          fi
 
       - uses: actions/download-artifact@v8
         with:
