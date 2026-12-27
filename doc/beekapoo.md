@@ -30,7 +30,7 @@ In Edit mode, turn on **Expose** and click a param or jack to toggle its exposur
 
 Use **+** to expose another control, **−** to remove one, and dice to re-roll the exposed controls. Re-rolling a module block keeps the same number of controls from that module. Patched jacks stay in their slots during a re-roll.
 
-Use **Clear exposed...** in the three-dot menu to clear **Params**, **Inputs**, **Outputs**, or **Everything**. Patched jacks stay exposed.
+Use **Clear exposed...** in the three-dot menu to clear **Params**, **Inputs**, **Outputs**, or **Everything**. Jacks patched on the front panel stay exposed. Clearing a jack leaves its internal cables connected.
 
 Use **Lock exposure** in the three-dot menu to hide the front-panel section controls that appear on hover. You can still expose controls in Edit mode.
 
@@ -81,9 +81,11 @@ Adding or removing a param leaves the other blocks in place when there’s room.
 
 Switching views keeps your blocks. **Reset custom layout** replaces them with a fresh copy of **Parameters by module**. **Reset panel order** restores automatic ordering in the other three views.
 
-## MIDI Mapping
+## Use with modules that map parameters
 
-Existing MIDI maps keep working after modulizing. Exposed knobs and buttons control the original params.
+Existing mappings keep working when you move a module into Beekapoo. You can leave the mapping module outside and keep the mapped params hidden.
+
+To copy or duplicate the setup, select the mapping module and Beekapoo together. With MindMeld PatchMaster, the copied controls map to the copied Subpatch. Other mapping modules may need to be remapped.
 
 ## Front Panel
 

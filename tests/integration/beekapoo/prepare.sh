@@ -30,3 +30,9 @@ if [[ -n "${BEEKAPOO_AUDIBLE_RULES:-}" ]]; then
     install_name_tool -id audible-preview.dylib "$AUDIBLE_COPY"
   fi
 fi
+if [[ -n "${BEEKAPOO_COPY_MAPPINGS:-}" && -n "${BEEKAPOO_MINDMELD_DIR:-}" ]]; then
+  copy="$BUILD_DIR/mindmeld-preview.dylib"
+  cp "$BEEKAPOO_MINDMELD_DIR/plugin.dylib" "$copy"
+  install_name_tool -id mm.dylib "$copy"
+  codesign --force --sign - "$copy"
+fi
