@@ -575,9 +575,11 @@ void checkSettings(const std::string& output, float scale) {
   };
   navigate(GLFW_KEY_UP);
   require(browser->selected->stem == "patchx3-dog4", "Keyboard navigation");
-  scene->box.size = Vec(1440, 960);
+  require(browser->currentPath == APP->patch->path,
+          "Header keeps the open patch path when selection moves");
+  scene->box.size = Vec(1600, 1080);
   browser->step();
-  require(browser->panel->box.size == Vec(1320, 896),
+  require(browser->panel->box.size == Vec(1440, 980),
           "Browser expands on large displays");
   auto clickHeader = [&](cssettings::VersionBrowser::Heading* heading) {
     widget::EventContext ctx;
