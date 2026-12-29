@@ -5,6 +5,7 @@
     "format:check": "prettier --check \"**/*.{md,json,yml,yaml}\""
   },
   "devDependencies": {
+    "markdown-it": "^15.2.2",
     "prettier": "^3.8.3"
   }
 }

@@ -46,7 +46,7 @@ Regenerate screenshots whenever requested; do not serve older captures. The comp
 
 For jack-style comparisons, browser previews also support `mely-porge`, `voly-pector`, and `laundry-soup`.
 
-Group and menu captures use a hidden GLFW window for native window dimensions. Use `scripts/preview-module.sh groups` to render the current family, basic polyphonic utilities, advanced polyphonic utilities, and visualization modules. The family is checked against all non-hidden entries in `plugin.json`. The utility groups use real offline patches and Rack cables. Portaloof processes a fresh capture of the displayed modules. No audio device or existing patch is opened. Generated files stay in `build/previews/groups/`; copy approved documentation images into `doc/images/`.
+Group and menu captures use a hidden GLFW window for native window dimensions. Use `scripts/preview-module.sh groups` to render the current family, basic polyphonic utilities, advanced polyphonic utilities, and visualization modules. The family is checked against all non-hidden entries in `plugin.json`. The utility groups use real offline patches and Rack cables. Portaloof processes a fresh capture of the displayed modules. No audio device or existing patch is opened. Generated files stay in `build/previews/groups/`; copy approved manual images into `manual/images/`.
 
 For interaction tests, window recreation, stress cases and benchmarks see
 [Rack integration tests](../../tests/integration/README.md). For example,

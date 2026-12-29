@@ -4,6 +4,7 @@ node_modules
 .DS_Store
 plugin.*
 !plugin.json
+!/manual/plugin.md
 a.out
 *.swp
 *.swo

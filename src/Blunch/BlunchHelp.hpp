@@ -1,4 +1,5 @@
-// Generated from doc/blunch.md by scripts/generate-blunch-help.py.
+// Generated from manual/computerscare-blunch.md by
+// scripts/generate-blunch-help.py.
 // clang-format off
 #pragma once
 #include "../components/TerminalSettings.hpp"

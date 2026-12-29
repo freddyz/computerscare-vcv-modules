@@ -54,6 +54,10 @@ synthesis = ["Bogaudio"]
 
 `vcv dev` (also `vcvmon`) builds source plugins and Rack, launches dev Rack and watches computerscare. Use `vcv pause`, `vcv resume`, `vcv rebuild`, `vcv status` or `vcv logs` from another terminal. Logs append to `vcvmon.log` in the Rack checkout unless `VCVMON_DEV_LOG` is set. `vcv build`, `vcv check` and `vcv preview blunch` run the corresponding project scripts.
 
+Run `npm ci` once with Node 22 or newer. `vcv docs` serves the manual index on localhost and opens a browser. Use `vcv docs blunch` to open a module directly, or add `--no-open` to print the URL without launching a browser. Save a page or image in `manual/` to reload the preview. Missing local links, heading targets and images appear in red. External URLs are not checked. Press Ctrl+C to stop.
+
+The preview approximates VCV Library typography and heading IDs. Run `node --test tests/docs-preview.test.mjs` to check the preview server.
+
 Space pauses/resumes automatic rebuilds, R rebuilds without changing the pause state, and Q quits the watcher and its Rack session. A failed build leaves the current Rack session running. Edits made during a build are picked up on the next scan.
 
 Rack sessions launched by the watcher show a small **vcvmon** toolbar in the upper right after Rack's UI starts, including with an empty patch. It shows Watching, Paused, Changes queued, Building, or Build failed. **Pause/Resume** controls automatic rebuilding; **Rebuild** builds and restarts Rack. The controls do not affect audio transport. Normal Rack launches do not show the toolbar.

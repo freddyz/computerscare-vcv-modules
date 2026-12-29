@@ -19,7 +19,9 @@ SOURCES += $(wildcard src/BlunchLanguage/*.cpp)
 
 # Add files to the ZIP package when running `make dist`
 # The compiled plugin is automatically added.
-DISTRIBUTABLES += $(wildcard LICENSE*) res presets doc/images/computerscare-1.4-all-modules.jpg doc/images/all-computerscare-modules-v1.jpg doc/images/all-computerscare-modules.jpg doc/images/computerscare-poly-utilities.jpg
+DISTRIBUTABLES += $(wildcard LICENSE*) res presets manual
+# Portaloof runtime images
+DISTRIBUTABLES += doc/images/computerscare-1.4-all-modules.jpg doc/images/all-computerscare-modules-v1.jpg doc/images/all-computerscare-modules.jpg doc/images/computerscare-poly-utilities.jpg
 
 # Include the VCV Rack plugin Makefile framework
 include $(RACK_DIR)/plugin.mk
@@ -28,4 +30,9 @@ include $(RACK_DIR)/plugin.mk
 # ARCH_WIN is defined by plugin.mk, so this must come after the include.
 ifdef ARCH_WIN
 LDFLAGS += -lopengl32
+endif
+
+# Keep AppleDouble metadata out of the SDK's tar archive.
+ifdef ARCH_MAC
+dist: export COPYFILE_DISABLE = 1
 endif
