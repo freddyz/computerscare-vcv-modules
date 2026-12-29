@@ -14,7 +14,20 @@ vcv () {
 	local action=${1:-help}
 	(( $# )) && shift
 	case $action in
-		dev) (( $# == 0 )) || { print -u2 "Usage: vcv dev"; return 1; }; _vcvmon_dev ;;
+		dev)
+			if (( $# == 0 )); then
+				_vcvmon_dev
+			elif (( $# == 1 )) && [[ $1 == --once ]]; then
+				_vcvmon_build_dev && _vcv_open_dev
+			else
+				print -u2 'Usage: vcv dev [--once]'
+				return 1
+			fi
+			;;
+		open)
+			(( $# == 0 )) || { print -u2 'Usage: vcv open'; return 1; }
+			_vcv_open_dev
+			;;
 		mon) vcvmon "$@" ;;
 		dist) _vcv_dist "$@" ;;
 		plugins) _vcv_plugins "$@" ;;
@@ -37,6 +50,8 @@ vcv () {
 		preview) (cd "$VCVMON_REPO" && scripts/preview-module.sh "$@") ;;
 		help|-h|--help)
 			print -r -- 'vcv dev                       Build, launch and watch dev Rack
+vcv dev --once                Build and open dev Rack without watching
+vcv open                      Open existing dev Rack without building or watching
 vcv dist [latest|VERSION]     Install once and open Rack (default: local build)
 vcv plugins [list|reset]      List plugins or disable CLI-managed links
 vcv plugins on|off NAME...    Enable or disable dev plugins
@@ -63,7 +78,9 @@ vcvmon () {
 
 _vcv_complete () {
 	if (( CURRENT == 2 )); then
-		compadd dev dist plugins preset pause resume rebuild status logs build check preview help
+		compadd dev open dist plugins preset pause resume rebuild status logs build check preview help
+	elif [[ $words[2] == dev && CURRENT -eq 3 ]]; then
+		compadd -- --once
 	elif [[ $words[2] == plugins && CURRENT -eq 3 ]]; then
 		compadd list on off reset build
 	elif [[ $words[2] == plugins || $words[2] == preset ]]; then

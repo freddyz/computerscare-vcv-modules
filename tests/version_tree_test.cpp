@@ -15,6 +15,15 @@ int main() {
   assert(family("my-project009-Blue5-nightfall2")=="my-project");
   assert(family("patch-fox3")=="patch-fox");
   assert(family("patch-fox3", {"patch"})=="patch");
+  assert(!hasRelatedPatch("take", {"take","taken","takeoff2"}));
+  assert(hasRelatedPatch("take", {"take","take-blue"}));
+  assert(!hasRelatedPatch("take-blue", {"take-blue","take-red"}));
+  assert(hasRelatedPatch("take-blue", {"take","take-blue","take-red"}));
+  assert(!hasRelatedPatch("123", {"123","456"}));
+  for (const auto& sep : separators()) {
+    assert(hasRelatedPatch("song"+sep+"001", {"song"+sep+"002-dub"}));
+    assert(!hasRelatedPatch("song"+sep+"001", {"songs"+sep+"002"}));
+  }
   VersionTree custom;
   custom.known={"patch"};
   auto* nested=custom.add("patch-morning3-nightfall2");

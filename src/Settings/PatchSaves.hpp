@@ -6,6 +6,7 @@
 #include <stdexcept>
 
 #include "../PatchSaveNaming.hpp"
+#include "SaveBadge.hpp"
 #include "Settings.hpp"
 #include "VersionFolders.hpp"
 
@@ -18,31 +19,11 @@ struct PatchSaves {
   struct SaveTargets {
     std::string version, branch;
   };
-  void writeJson(const std::string& path, json_t* value) {
-    std::string temporary = path + ".tmp";
-    int result = json_dump_file(value, temporary.c_str(), JSON_INDENT(2));
-    json_decref(value);
-    if (result != 0 || !system::rename(temporary, path)) {
-      system::remove(temporary);
-      throw std::runtime_error("Could not write " + path);
-    }
-  }
   void prepare(const VersionFolders& folders) {
     const auto& directory = folders.destination;
     if (!system::isDirectory(directory) &&
         !system::createDirectories(directory))
       throw std::runtime_error("Could not create patch folder: " + directory);
-    if (prefs.naming.location != Project || directory == folders.versions)
-      return;
-    auto path = system::join(directory, folderMarker());
-    if (system::exists(path)) {
-      if (originalFilename(directory).empty())
-        throw std::runtime_error("Unrecognized patch-folder marker: " + path);
-      return;
-    }
-    auto* marker = json_pack("{s:i,s:s}", "computerscarePatchFolder", 1,
-                             "initialFile", folders.initial.c_str());
-    writeJson(path, marker);
   }
   SaveTargets plan(const VersionFolders& folders, const std::string& source,
                    const std::string& word = "") {
@@ -88,7 +69,6 @@ struct PatchSaves {
     osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, message.c_str());
   }
   void appendMenu(ui::Menu* menu) {
-    menu->addChild(createMenuLabel("Patch saves"));
     const auto source = APP->patch->path;
     menu->addChild(createMenuLabel(
         "Current patch: " + (source.empty() ? std::string("Unsaved")
@@ -106,30 +86,23 @@ struct PatchSaves {
                                     : targets.branch.empty()
                                         ? "Name too long"
                                         : system::getFilename(targets.branch),
-                                    [this] { savePatch(true); }));
+                                    [this] { clickBranch(); }));
     } catch (const std::exception& error) {
       menu->addChild(createMenuLabel(error.what()));
     }
-    menu->addChild(createMenuItem("Save named branch…", "Shift+click Branch",
+    menu->addChild(createMenuItem("Save named branch…",
+                                  prefs.hint(NamedBranch, "Shift+click Branch"),
                                   [] { showBranchEditor(false); }));
     menu->addChild(createMenuItem(
-        "Save snapshot", "Keep current patch",
+        "Save snapshot", prefs.hint(Snapshot, "Keep current patch"),
         [this] { savePatch(false, true); }, source.empty()));
-    menu->addChild(createMenuItem(
-        "Browse versions…", prefs.shortcuts ? shortcutName(GLFW_KEY_V) : "",
-        showVersions, source.empty()));
     menu->addChild(new MenuSeparator);
-    menu->addChild(createSubmenuItem("Versioning preferences", "",
-                                     appendVersionPreferences));
-    appendPreferences(menu);
+    menu->addChild(createMenuItem("Browse versions…", prefs.hint(Browse),
+                                  showVersions, source.empty()));
     if (!APP->patch->path.empty()) {
       try {
         std::string directory =
             VersionFolders(source, prefs.naming.location).destination;
-        menu->addChild(createMenuLabel(
-            std::string(system::isDirectory(directory) ? "Folder: "
-                                                       : "Create folder: ") +
-            system::getFilename(directory)));
         menu->addChild(createMenuItem(
             revealLabel(), "",
             [directory, source]() {
@@ -146,6 +119,7 @@ struct PatchSaves {
         menu->addChild(createMenuLabel(error.what()));
       }
     }
+    appendPreferences(menu);
   }
   void writePatch(bool branch, bool snapshot, const std::string& word = "") {
     const std::string source = APP->patch->path;
@@ -174,10 +148,16 @@ struct PatchSaves {
       APP->patch->path = target;
       APP->patch->pushRecentPath(target);
     }
+    confirmSave(branch, snapshot);
+  }
+  void clickBranch() {
+    if (APP->window->getMods() & GLFW_MOD_SHIFT)
+      showBranchEditor(false);
+    else
+      savePatch(true);
   }
   void savePatch(bool branch, bool snapshot = false) {
-    if (branch &&
-        (prefs.naming.prompt || (APP->window->getMods() & GLFW_MOD_SHIFT))) {
+    if (branch && prefs.naming.prompt) {
       showBranchEditor(false);
       return;
     }

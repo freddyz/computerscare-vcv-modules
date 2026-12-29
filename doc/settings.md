@@ -9,7 +9,7 @@ Add **Settings** from the module browser. Click **Version** or **Branch** to sav
 
 ## Versioning preferences
 
-By default, saving a version of `take.vcv` creates `take/take1.vcv`. Further saves stay in that folder. Open **… → Versioning preferences** to preview the next filenames and destination.
+By default, saving a version of `take.vcv` creates `take/take1.vcv`. Settings reuses a matching project folder. If you rename it, keep at least two related patches together so Settings can recognize the folder. Open **… → Versioning** to preview the next filenames and destination.
 
 - **Save location** offers **Patch folder**, **Alongside current patch**, or a shared **Versions subfolder**. Switching locations leaves existing files in place. Settings looks in the current folder, the original folder and nearby patch and Versions folders for related files.
 - **Version separator** and **Minimum digits** set the number format. Choose `-v` and three digits to get `Buchla281-v001.vcv`. Existing separators and wider padding carry forward.
@@ -19,20 +19,21 @@ By default, saving a version of `take.vcv` creates `take/take1.vcv`. Further sav
 
 Click **…** or right-click Settings to preview both filenames and change preferences. These settings apply across patches, even after you remove the module.
 
-- **Toolbar** shows the save controls in the upper right. Hover over either save button to preview its filename. Use the double chevrons to expand or collapse the toolbar.
-- **Show computerscare logo in menu bar** adds a shortcut to this menu beside Help.
-- **Enable save shortcuts** turns on **Cmd+Option+S** for Version and **Cmd+Option+B** for Branch on Mac. Use **Ctrl+Alt** on Windows and Linux. Choose a different letter for either action in its shortcut submenu.
-- **Create Beekapoo in Rack menus** controls the selection menu entry shared with [Beekapoo](beekapoo.md).
+- **Keyboard shortcuts** lets you enable shortcuts and change each letter. The defaults are **S** for Version, **B** for Branch, **N** for Named branch, **P** for Snapshot and **V** for Browse versions.
+- **Keyboard shortcuts → Modifier keys** applies to all five shortcuts. The default is **Cmd+Option** on Mac or **Ctrl+Alt** on Windows and Linux. If a choice conflicts with Rack, change the indicated letter first. For example, reassign Version from **S** before choosing **Cmd+Shift** or **Ctrl+Shift**, which Rack uses with **S** for Save As.
+- **Interface → Show save confirmations** briefly shows a badge in the upper left after a version, branch or snapshot is saved.
+- **Interface** controls the toolbar and the computerscare logo beside Help. Click the camera to save a snapshot. Use the double chevrons to expand or collapse the toolbar.
+- **Beekapoo** controls whether **Create Beekapoo** appears in Rack’s selection menu. See [Beekapoo](beekapoo.md).
 
 The toolbar, logo and shortcuts start off. To restore hidden controls, add Settings again.
 
 ## Browse versions
 
-Click **Versions** in the toolbar or **Browse versions…** in Settings or the logo menu. With shortcuts enabled, press **Cmd+Option+V** on Mac or **Ctrl+Alt+V** on Windows and Linux.
+Click **Versions** in the toolbar or **Browse versions…** in Settings or the logo menu.
 
 **Tree** groups related files by name. For example, `patchx3-dog5` appears under `patchx3` → `patchx3-dog`. The numbers show save order within a branch. They can't tell you which earlier file you edited. Missing intermediate files appear as groups you can expand.
 
-You can use your own branch words. `take2-blue` belongs to `take2` even if that file is missing. For an unnumbered name like `take-blue`, Settings looks for `take.vcv` or a patch folder that names it as the original.
+You can use your own branch words. `take2-blue` belongs to `take2` even if that file is missing. For an unnumbered name like `take-blue`, Settings looks for `take.vcv` or a containing folder named `take`.
 
 **Recent** lists the same files by modification time, newest first. Use the search field to find a filename across branches. **Created** and **Modified** come from the filesystem, so copying a file can change its creation date. A dash means the date is unavailable.
 

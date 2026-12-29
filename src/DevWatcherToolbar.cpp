@@ -87,6 +87,13 @@ struct WatcherButton : ui::Button {
           nvgLineTo(vg, x - direction * 2.f, 4.5f);
         }
         nvgStroke(vg);
+      } else if (icon == 9) {
+        nvgRoundedRect(vg, -7, -4, 14, 9, 1.5f);
+        nvgCircle(vg, 0, .5f, 2.75f);
+        nvgStroke(vg);
+        nvgBeginPath(vg);
+        nvgRect(vg, -3, -6, 6, 2);
+        nvgFill(vg);
       } else if (icon == 8) {
         nvgMoveTo(vg, -4, -5);
         nvgLineTo(vg, -4, 5);
@@ -128,6 +135,7 @@ struct WatcherToolbar : widget::OpaqueWidget {
   WatcherButton* rebuild = nullptr;
   WatcherButton* saveNext = nullptr;
   WatcherButton* saveBranch = nullptr;
+  WatcherButton* snapshot = nullptr;
   WatcherButton* versions = nullptr;
   WatcherButton *options = nullptr, *sizeToggle = nullptr;
   bool minimal = false;
@@ -154,11 +162,20 @@ struct WatcherToolbar : widget::OpaqueWidget {
     saveBranch = new WatcherButton;
     saveBranch->text = "Save branch";
     saveBranch->box = Rect(Vec(468, 4), Vec(92, 20));
-    saveBranch->action = []() { cssettings::saves().savePatch(true); };
+    saveBranch->action = []() { cssettings::saves().clickBranch(); };
     saveBranch->tooltip = []() {
       return cssettings::saves().saveTooltip(true);
     };
     addChild(saveBranch);
+    snapshot = new WatcherButton;
+    snapshot->text = "Save snapshot";
+    snapshot->icon = 9;
+    snapshot->action = [] { cssettings::saves().savePatch(false, true); };
+    snapshot->tooltip = [] {
+      return "Save snapshot (keep current patch)\n" +
+             cssettings::saves().saveTooltip(false);
+    };
+    addChild(snapshot);
     versions = new WatcherButton;
     versions->text = "Versions";
     versions->action = cssettings::showVersions;
@@ -178,21 +195,24 @@ struct WatcherToolbar : widget::OpaqueWidget {
   }
   void layout() {
     bool dev = !control.empty();
+    snapshot->visible = !minimal;
+    snapshot->box = Rect(Vec(dev ? 565 : 201, 4), Vec(24, 20));
+    snapshot->clearTip();
     versions->visible = !dev || !minimal;
-    versions->box = Rect(Vec(dev ? 565 : (minimal ? 52 : 201), 4),
+    versions->box = Rect(Vec(dev ? 594 : (minimal ? 52 : 230), 4),
                          Vec(minimal ? 20 : 78, 20));
     versions->icon = minimal ? 8 : 0;
     versions->clearTip();
-    options->box = Rect(Vec(648, 4), Vec(62, 20));
+    options->box = Rect(Vec(677, 4), Vec(62, 20));
     pause->visible = rebuild->visible = dev;
-    box.size = Vec(dev ? (minimal ? 118 : 746) : (minimal ? 124 : 382), 28);
+    box.size = Vec(dev ? (minimal ? 118 : 775) : (minimal ? 124 : 411), 28);
     pause->box = Rect(Vec(minimal ? 22 : 205, 4), Vec(minimal ? 20 : 75, 20));
     rebuild->box = Rect(Vec(minimal ? 46 : 285, 4), Vec(minimal ? 20 : 78, 20));
     rebuild->icon = minimal ? 6 : 0;
     rebuild->clearTip();
     saveNext->box =
         Rect(Vec(minimal ? 70 : 368, 4), Vec(minimal ? 20 : 95, 20));
-    sizeToggle->box = Rect(Vec(minimal ? 94 : 718, 4), Vec(20, 20));
+    sizeToggle->box = Rect(Vec(minimal ? 94 : 747, 4), Vec(20, 20));
     sizeToggle->icon = minimal ? 5 : 4;
     sizeToggle->text = minimal ? "Expand toolbar" : "Minimize toolbar";
     sizeToggle->clearTip();
@@ -209,9 +229,9 @@ struct WatcherToolbar : widget::OpaqueWidget {
       saveBranch->box =
           Rect(Vec(minimal ? 28 : 104, 4), Vec(minimal ? 20 : 92, 20));
       options->box =
-          Rect(Vec(minimal ? 76 : 284, 4), Vec(minimal ? 20 : 62, 20));
+          Rect(Vec(minimal ? 76 : 313, 4), Vec(minimal ? 20 : 62, 20));
       options->text = minimal ? "…" : "Options";
-      sizeToggle->box.pos.x = minimal ? 100 : 354;
+      sizeToggle->box.pos.x = minimal ? 100 : 383;
       saveBranch->icon = minimal ? 7 : 0;
     }
     if (parent)
@@ -239,6 +259,7 @@ struct WatcherToolbar : widget::OpaqueWidget {
     if (parent)
       box.pos =
           Vec(std::max(4.f, parent->box.size.x - box.size.x - 10.f), 34.f);
+    snapshot->enabled = !APP->patch->path.empty();
     double now = system::getTime();
     if (minimal != cssettings::prefs.minimal) {
       minimal = cssettings::prefs.minimal;
@@ -311,6 +332,14 @@ void retryAfterUiStartup() {
 }
 #endif
 }  // namespace
+float cssettings::belowVersionToolbar(float rightEdge) {
+  auto it = toolbars.find(APP->scene);
+  if (it == toolbars.end()) return 0;
+  auto* bar = it->second.get();
+  if (!bar || !bar->visible || !bar->parent || rightEdge < bar->box.pos.x)
+    return 0;
+  return bar->box.getBottom() + 6;
+}
 void installDevWatcherToolbar() {
   // Plugin init runs before Rack creates its UI. Never cache an initially
   // absent environment or a detached widget forever.

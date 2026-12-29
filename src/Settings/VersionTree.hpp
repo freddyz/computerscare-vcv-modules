@@ -23,6 +23,13 @@ inline std::string family(std::string stem, const PatchStems& known = {}) {
     stem = parent;
   }
 }
+inline bool hasRelatedPatch(const std::string& stem, const PatchStems& known) {
+  auto root = family(stem, known);
+  if (root.empty()) return false;
+  for (const auto& other : known)
+    if (other != stem && family(other, known) == root) return true;
+  return false;
+}
 struct Version {
   std::string stem, path;
   std::time_t created = 0, modified = 0;

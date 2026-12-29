@@ -27,26 +27,26 @@ void appendVersionPreferences(ui::Menu* menu) {
               locations[i], "", [i] { return prefs.naming.location == i; },
               [i] { prefs.naming.location = i; }));
       }));
+  auto first = std::string(prefs.naming.digits - 1, '0') + "1";
   menu->addChild(createSubmenuItem(
-      "Version separator", "take" + prefs.naming.separator + "1",
-      [](ui::Menu* sub) {
+      "Version separator", "take" + prefs.naming.separator + first,
+      [first](ui::Menu* sub) {
         for (auto sep : separators())
           sub->addChild(createCheckMenuItem(
               sep.empty()  ? "None"
               : sep == " " ? "Space"
                            : sep,
-              "take" + sep + "1",
+              "take" + sep + first,
               [sep] { return prefs.naming.separator == sep; },
               [sep] { prefs.naming.separator = sep; }));
       }));
-  menu->addChild(createSubmenuItem(
-      "Minimum digits", std::to_string(prefs.naming.digits), [](ui::Menu* sub) {
-        for (int i = 1; i <= 4; i++)
-          sub->addChild(createCheckMenuItem(
-              std::string(i - 1, '0') + "1", "",
-              [i] { return prefs.naming.digits == i; },
-              [i] { prefs.naming.digits = i; }));
-      }));
+  menu->addChild(createSubmenuItem("Minimum digits", first, [](ui::Menu* sub) {
+    for (int i = 1; i <= 4; i++)
+      sub->addChild(createCheckMenuItem(
+          std::string(i - 1, '0') + "1", "",
+          [i] { return prefs.naming.digits == i; },
+          [i] { prefs.naming.digits = i; }));
+  }));
   menu->addChild(createSubmenuItem(
       "Branch names",
       prefs.naming.prompt      ? "Always ask"
@@ -125,34 +125,69 @@ void addToggle(ui::Menu* menu, const std::string& name, bool& option) {
         installDevWatcherToolbar();
       }));
 }
-constexpr int mods = RACK_MOD_CTRL | GLFW_MOD_ALT;
-void appendPreferences(ui::Menu* menu) {
-  addToggle(menu, "Show version toolbar", prefs.toolbar);
-  addToggle(menu, "Compact toolbar", prefs.minimal);
-  addToggle(menu, "Show computerscare logo in menu bar", prefs.logo);
-  addToggle(menu, "Enable save shortcuts", prefs.shortcuts);
-  for (bool branch : {false, true}) {
-    int& key = branch ? prefs.branchKey : prefs.versionKey;
-    menu->addChild(createSubmenuItem(
-        branch ? "Branch shortcut" : "Version shortcut", shortcutName(key),
-        [branch, &key](ui::Menu* sub) {
+constexpr const char* keyFields[ShortcutCount] = {
+    "versionKey", "branchKey", "namedBranchKey", "snapshotKey", "browseKey"};
+void appendShortcuts(ui::Menu* menu) {
+  addToggle(menu, "Enable shortcuts", prefs.shortcuts);
+  menu->addChild(createSubmenuItem(
+      "Modifier keys", prefs.modifiers.label, [](ui::Menu* sub) {
+        for (auto choice : modifierChoices) {
+          auto conflict = prefs.conflict(choice);
+          sub->addChild(createCheckMenuItem(
+              choice.label, conflict,
+              [choice] { return prefs.modifiers.mask == choice.mask; },
+              [choice] { prefs.modifiers = choice; }, !conflict.empty()));
+        }
+      }));
+  menu->addChild(new MenuSeparator);
+  const char* names[ShortcutCount] = {"Save version", "Save branch",
+                                      "Save named branch", "Save snapshot",
+                                      "Browse versions"};
+  for (int i = 0; i < ShortcutCount; i++) {
+    menu->addChild(
+        createSubmenuItem(names[i], prefs.binding(i), [i](ui::Menu* sub) {
           for (int k = GLFW_KEY_A; k <= GLFW_KEY_Z; k++) {
+            bool taken = prefs.keys[i] != k &&
+                         std::find(prefs.keys.begin(), prefs.keys.end(), k) !=
+                             prefs.keys.end();
+            auto* conflict = rackConflict(prefs.modifiers.mask, k);
             sub->addChild(createCheckMenuItem(
-                shortcutName(k), "", [&key, k] { return key == k; },
-                [&key, k] { key = k; },
-                k == GLFW_KEY_V ||
-                    k == (branch ? prefs.versionKey : prefs.branchKey)));
+                shortcutName(prefs.modifiers, k),
+                conflict ? std::string("Rack: ") + conflict
+                : taken  ? "In use"
+                         : "",
+                [i, k] { return prefs.keys[i] == k; },
+                [i, k] { prefs.keys[i] = k; }, taken || conflict));
           }
         }));
   }
-  menu->addChild(createCheckMenuItem(
-      "Create Beekapoo in Rack menus", "",
-      [] { return beekapoo::preferences().showCreateBeekapoo; },
-      [] {
-        auto& p = beekapoo::preferences();
-        p.showCreateBeekapoo = !p.showCreateBeekapoo;
-        p.save();
-      }));
+  menu->addChild(new MenuSeparator);
+  menu->addChild(createMenuItem("Restore defaults", "", [] {
+    prefs.keys = defaultKeys;
+    prefs.modifiers = modifierChoices[0];
+  }));
+}
+void appendPreferences(ui::Menu* menu) {
+  menu->addChild(new MenuSeparator);
+  menu->addChild(createSubmenuItem("Versioning", "", appendVersionPreferences));
+  menu->addChild(createSubmenuItem("Keyboard shortcuts", "", appendShortcuts));
+  menu->addChild(createSubmenuItem("Interface", "", [](ui::Menu* sub) {
+    addToggle(sub, "Show save confirmations", prefs.confirmations);
+    addToggle(sub, "Show version toolbar", prefs.toolbar);
+    addToggle(sub, "Compact toolbar", prefs.minimal);
+    addToggle(sub, "Show logo in menu bar", prefs.logo);
+  }));
+  menu->addChild(new MenuSeparator);
+  menu->addChild(createSubmenuItem("Beekapoo", "", [](ui::Menu* sub) {
+    sub->addChild(createCheckMenuItem(
+        "Create Beekapoo in Rack menus", "",
+        [] { return beekapoo::preferences().showCreateBeekapoo; },
+        [] {
+          auto& p = beekapoo::preferences();
+          p.showCreateBeekapoo = !p.showCreateBeekapoo;
+          p.save();
+        }));
+  }));
 }
 
 struct LogoButton : ui::Button {
@@ -208,9 +243,13 @@ struct Tools : widget::Widget {
     if (!prefs.shortcuts || e.action != GLFW_PRESS ||
         APP->scene->browser->isVisible())
       return;
-    bool branch = matchesLetter(e, prefs.branchKey, mods);
-    bool browse = matchesLetter(e, GLFW_KEY_V, mods);
-    if (!browse && !branch && !matchesLetter(e, prefs.versionKey, mods)) return;
+    auto key = std::find_if(prefs.keys.begin(), prefs.keys.end(), [&](int k) {
+      return matchesLetter(e, k, prefs.modifiers.mask);
+    });
+    if (key == prefs.keys.end()) return;
+    auto command = static_cast<Shortcut>(key - prefs.keys.begin());
+    if ((command == Snapshot || command == Browse) && APP->patch->path.empty())
+      return;
     if (auto* selected = APP->event->getSelectedWidget()) {
       if (dynamic_cast<ui::TextField*>(selected) ||
           selected->getAncestorOfType<ui::TextField>())
@@ -219,10 +258,25 @@ struct Tools : widget::Widget {
     for (auto* w : APP->scene->children)
       if (w->isVisible() && dynamic_cast<ui::MenuOverlay*>(w)) return;
     e.consume(this);
-    if (browse)
-      showVersions();
-    else
-      saves().savePatch(branch);
+    switch (command) {
+      case SaveVersion:
+        saves().savePatch(false);
+        break;
+      case SaveBranch:
+        saves().savePatch(true);
+        break;
+      case NamedBranch:
+        showBranchEditor(false);
+        break;
+      case Snapshot:
+        saves().savePatch(false, true);
+        break;
+      case Browse:
+        showVersions();
+        break;
+      default:
+        break;
+    }
   }
 };
 static WeakPtr<Tools> tools;
@@ -303,8 +357,10 @@ struct PanelButton : phlooper::WarpedDropdown {
       installDevWatcherToolbar();
     } else if (action == OPTIONS)
       saves().appendMenu(createMenu());
+    else if (action == BRANCH)
+      saves().clickBranch();
     else
-      saves().savePatch(action == BRANCH);
+      saves().savePatch(false);
   }
 };
 struct SettingsWidget : app::ModuleWidget {
@@ -349,12 +405,17 @@ json_t* settingsToJson() {
       APP->event)
     installDevWatcherToolbar();
 #endif
-  auto* root = json_pack("{s:b,s:b,s:b,s:b,s:b,s:i,s:i,s:b}", "versionToolbar",
+  auto* root = json_pack("{s:b,s:b,s:b,s:b,s:b,s:b}", "versionToolbar",
                          prefs.toolbar, "menuLogo", prefs.logo, "saveShortcuts",
                          prefs.shortcuts, "minimalToolbar", prefs.minimal,
                          "folderMode", prefs.naming.location != Alongside,
-                         "versionKey", prefs.versionKey, "branchKey",
-                         prefs.branchKey, "recentVersions", prefs.recent);
+                         "recentVersions", prefs.recent);
+  json_object_set_new(root, "saveConfirmations",
+                      json_boolean(prefs.confirmations));
+  json_object_set_new(root, "shortcutModifiers",
+                      json_string(prefs.modifiers.id));
+  for (int i = 0; i < ShortcutCount; i++)
+    json_object_set_new(root, keyFields[i], json_integer(prefs.keys[i]));
   auto& n = prefs.naming;
   std::string words;
   for (auto& w : n.custom) words += w + "\n";
@@ -376,6 +437,7 @@ void settingsFromJson(json_t* root) {
   flag("versionToolbar", prefs.toolbar);
   flag("menuLogo", prefs.logo);
   flag("saveShortcuts", prefs.shortcuts);
+  flag("saveConfirmations", prefs.confirmations);
   flag("minimalToolbar", prefs.minimal);
   auto& n = prefs.naming;
   if (json_is_boolean(json_object_get(root, "folderMode")))
@@ -402,16 +464,26 @@ void settingsFromJson(json_t* root) {
     n.useCustom =
         !n.custom.empty() && json_is_true(json_object_get(data, "useCustom"));
   }
-  auto key = [root](const char* name, int fallback) {
-    auto v = json_integer_value(json_object_get(root, name));
-    return v != GLFW_KEY_V && v >= GLFW_KEY_A && v <= GLFW_KEY_Z ? int(v)
-                                                                 : fallback;
-  };
-  prefs.versionKey = key("versionKey", GLFW_KEY_S);
-  prefs.branchKey = key("branchKey", GLFW_KEY_B);
-  if (prefs.versionKey == prefs.branchKey) {
-    prefs.versionKey = GLFW_KEY_S;
-    prefs.branchKey = GLFW_KEY_B;
+  // Keep existing assignments even when they use a new action's default.
+  prefs.keys.fill(0);
+  for (int i = 0; i < ShortcutCount; i++) {
+    auto k = json_integer_value(json_object_get(root, keyFields[i]));
+    if (k >= GLFW_KEY_A && k <= GLFW_KEY_Z &&
+        std::find(prefs.keys.begin(), prefs.keys.end(), k) == prefs.keys.end())
+      prefs.keys[i] = int(k);
   }
+  for (auto& k : prefs.keys)
+    if (!k)
+      for (int candidate : defaultKeys)
+        if (std::find(prefs.keys.begin(), prefs.keys.end(), candidate) ==
+            prefs.keys.end()) {
+          k = candidate;
+          break;
+        }
+  prefs.modifiers = modifierChoices[0];
+  if (auto* id = json_string_value(json_object_get(root, "shortcutModifiers")))
+    for (auto choice : modifierChoices)
+      if (std::string(id) == choice.id && prefs.conflict(choice).empty())
+        prefs.modifiers = choice;
   installDevWatcherToolbar();
 }

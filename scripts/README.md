@@ -52,7 +52,7 @@ synthesis = ["Bogaudio"]
 
 ## Development watcher
 
-`vcv dev` (also `vcvmon`) builds source plugins and Rack, launches dev Rack and watches computerscare. Use `vcv pause`, `vcv resume`, `vcv rebuild`, `vcv status` or `vcv logs` from another terminal. Logs append to `vcvmon.log` in the Rack checkout unless `VCVMON_DEV_LOG` is set. `vcv build`, `vcv check` and `vcv preview blunch` run the corresponding project scripts.
+`vcv dev` (also `vcvmon`) builds source plugins and Rack, launches dev Rack and watches computerscare. `vcv dev --once` builds and opens dev Rack without watching. `vcv open` launches the existing dev build immediately. Both return to the shell and leave Rack running. Use `vcv pause`, `vcv resume`, `vcv rebuild`, `vcv status` or `vcv logs` from another terminal. Logs append to `vcvmon.log` in the Rack checkout unless `VCVMON_DEV_LOG` is set. `vcv build`, `vcv check` and `vcv preview blunch` run the corresponding project scripts.
 
 Space pauses/resumes automatic rebuilds, R rebuilds without changing the pause state, and Q quits the watcher and its Rack session. A failed build leaves the current Rack session running. Edits made during a build are picked up on the next scan.
 

@@ -8,6 +8,7 @@ print '' > "$local_root/sdk/plugin.mk"
 print '#!/bin/zsh\nprint "launched:$VCVMON_CONTROL" >> "$VCVMON_TEST_LOG"' > "$local_root/Rack.app/Contents/MacOS/Rack"
 chmod +x "$local_root/Rack.app/Contents/MacOS/Rack"
 cp "$local_root/Rack.app/Contents/MacOS/Rack" "$local_root/dev/Rack"
+print '[[ "$PWD" -ef "${0:A:h}" && "$*" == -d ]] || exit 1' >> "$local_root/dev/Rack"
 print 'print -u2 "development Rack message"' >> "$local_root/dev/Rack"
 export VCVMON_TEST_LOG="$local_root/log"
 VCVMON_REPO="$local_root/repo"
@@ -60,8 +61,30 @@ fail_build=1
 if vcv dist > "$local_root/fail-log" 2>&1; then exit 1; fi
 [[ ! -f "$local_root/log" ]]
 [[ $(cat "$local_root/fail-log") == *'BUILD FAILED'* ]]
+if vcv dev --once; then exit 1; fi
+[[ ! -e "$VCVMON_RACK/vcvmon.log" ]]
 fail_build=0
 rm "$local_root/make-log"
+# A one-shot launch must ignore even an inherited watcher control path.
+export VCVMON_CONTROL=stale
+VCVMON_DEV_LOG="$local_root/one shot.log"
+if vcv dev --once extra 2>/dev/null || vcv open extra 2>/dev/null; then exit 1; fi
+if VCVMON_RACK="$local_root/missing" vcv open 2>/dev/null; then exit 1; fi
+vcv open
+[[ ! -e "$local_root/make-log" ]]
+vcv dev --once
+[[ $(<"$local_root/make-log") == "$expected" ]]
+for attempt in {1..50}; do
+  [[ $(rg -c '^development Rack message$' "$VCVMON_DEV_LOG") == 2 ]] && break
+  sleep .05
+done
+[[ $(rg -c '^development Rack message$' "$VCVMON_DEV_LOG") == 2 ]]
+[[ $(<"$local_root/log") == $'launched:\nlaunched:' ]]
+[[ ! -e "$VCVMON_PAUSE.lock" && ! -e "$VCVMON_PAUSE.status" ]]
+[[ "$VCVMON_CONTROL" == stale ]]
+unset VCVMON_CONTROL VCVMON_DEV_LOG
+rm "$local_root/log" "$local_root/make-log"
+print 'vcv open and dev --once launch dev Rack without watcher state; build and argument checks passed'
 vcv dev > "$local_root/dev-log" 2>&1
 sleep .1
 [[ $(cat "$local_root/make-log") == "$expected" ]]

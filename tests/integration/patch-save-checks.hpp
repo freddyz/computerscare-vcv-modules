@@ -18,7 +18,7 @@ void checkPatchSaves(rack::widget::Widget*& toolbar,Capture capture) {
   auto close=[](ui::Menu* menu){auto* overlay=menu->parent;APP->scene->removeChild(overlay);delete overlay;};
   auto location=[&](const char* name){
     auto* menu=options();
-    std::unique_ptr<ui::Menu> preferences(findItem(menu,"Versioning preferences")->createChildMenu());
+    std::unique_ptr<ui::Menu> preferences(findItem(menu,"Versioning")->createChildMenu());
     std::unique_ptr<ui::Menu> choices(findItem(preferences.get(),"Save location")->createChildMenu());
     event::Action action;findItem(choices.get(),name)->onAction(action);close(menu);
   };
@@ -69,7 +69,10 @@ void checkPatchSaves(rack::widget::Widget*& toolbar,Capture capture) {
   click("Save version");require(system::getFilename(APP->patch->path)==branch+"2.vcv","Numbered branch increments its trailing number");
   std::ifstream original(system::join(scratch,"patchxyz.vcv"));std::string untouched;original>>untouched;require(untouched=="original","Original opened file is untouched");
   source("test1.vcv");click("Save version");require(APP->patch->path==system::join(scratch,"test1/test2.vcv"),"An opened numbered patch retains its complete folder name");
-  // Reopen a generated file independently: marker alone prevents nesting.
+  for(auto& file:system::getEntries(folder))
+    require(computerscare::patch_saves::patchFile(system::getFilename(file)),"Project saves must create only .vcv files");
+  require(!system::exists(system::join(folder,".computerscare-patch-folder.json")),"Saving versions and branches never writes a hidden marker");
+  // Reopen a generated file independently using only the folder name.
   APP->patch->path=system::join(folder,"patchxyz1.vcv");click("Save version");
   require(APP->patch->path==system::join(folder,"patchxyz3.vcv"),"Reopened generated file uses highest sibling number and existing folder");
   std::string moved=system::join(scratch,"moved-patchxyz");

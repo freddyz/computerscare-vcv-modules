@@ -16,6 +16,15 @@ void checkSettings(const std::string& output, float scale) {
             if (b->text == "Save version") return child;
     return nullptr;
   };
+  auto badge = [&]() -> cssettings::SaveBadge* {
+    cssettings::SaveBadge* found = nullptr;
+    for (auto* child : scene->children)
+      if (auto* b = dynamic_cast<cssettings::SaveBadge*>(child)) {
+        require(!found, "Save confirmations must never stack");
+        found = b;
+      }
+    return found;
+  };
   require(!findToolbar(), "Default is opt-in");
   // Exercise the real controls before removing the module.
   {
@@ -43,10 +52,15 @@ void checkSettings(const std::string& output, float scale) {
         asset::user("control" + std::to_string(random::u32()) + "a.vcv");
     press(100);
     require(system::exists(APP->patch->path), "Version button did not save");
+    auto* initialBadge = badge();
+    require(initialBadge && initialBadge->title == "Version saved",
+            "Panel confirms version even with toolbar and logo off");
     auto version = APP->patch->path;
     press(155);
     require(APP->patch->path != version && system::exists(APP->patch->path),
             "Branch button did not save");
+    require(badge() == initialBadge && badge()->title == "Branch saved",
+            "Rapid saves replace the badge");
     press(245);
     require(findToolbar(), "Toolbar button did not enable toolbar");
     press(300);
@@ -104,6 +118,8 @@ void checkSettings(const std::string& output, float scale) {
                 "Public toolbar exposes dev controls");
   render(toolbar, "02-toolbar.png");
   checkPatchSaves(toolbar, render);
+  require(badge() && badge()->title == "Version saved",
+          "Toolbar uses the shared confirmation");
   {
     using namespace cssettings;
     auto previous = APP->patch->path;
@@ -134,6 +150,13 @@ void checkSettings(const std::string& output, float scale) {
     require(system::exists(snapshot) && APP->patch->path == source &&
                 saved == APP->history->savedIndex && !APP->history->isSaved(),
             "Snapshot must preserve the open path and unsaved changes");
+    require(badge()->title == "Snapshot saved",
+            "Snapshot badge identifies the action");
+    badge()->step();
+    require(badge()->box.getRight() < toolbar->box.pos.x ||
+                badge()->box.pos.y > toolbar->box.getBottom(),
+            "Badge clears the expanded toolbar");
+    render(badge(), "10-snapshot.png");
     auto unpack = path("inspect");
     system::createDirectories(unpack);
     system::unarchiveToDirectory(snapshot, unpack);
@@ -166,7 +189,7 @@ void checkSettings(const std::string& output, float scale) {
             "Loose numbered file finds existing project");
     require(saves().saveTargets(path("drone/bass.vcv")).version ==
                 path("drone/bass/bass-v001.vcv"),
-            "Unrelated patch ignores other project's marker");
+            "Unrelated patch starts its own project");
     // Exercise every source and destination with the highest number in a
     // different directory. Planning must never touch a file.
     std::ofstream(path("drone-v009.vcv")) << "loose";
@@ -186,12 +209,59 @@ void checkSettings(const std::string& output, float scale) {
       }
     }
     n.location = Project;
-    auto bad = path("broken");
-    system::createDirectories(bad);
-    std::ofstream(system::join(bad, folderMarker()))
-        << R"({"computerscarePatchFolder":1,"initialFile":"../escape.vcv"})";
-    require(originalFilename(bad).empty(),
-            "Folder markers cannot reference parent paths");
+    auto checkFolder = [&](const char* sourceName, const char* expected) {
+      auto result = VersionFolders(path(sourceName), Project).destination;
+      require(result == path(expected),
+              ("From " + std::string(sourceName) + " expected " +
+               path(expected) + ", got " + result)
+                  .c_str());
+    };
+    system::createDirectories(path("renamed"));
+    std::ofstream(path("renamed/take1.vcv")) << "one";
+    std::ofstream(path("renamed/take2.wav")) << "sample";
+    checkFolder("renamed/take1.vcv", "renamed/take1");
+    std::ofstream(path("renamed/take2-blue.vcv")) << "two";
+    checkFolder("renamed/take1.vcv", "renamed");
+    checkFolder("renamed/take2-blue.vcv", "renamed");
+    checkFolder("renamed/taken.vcv", "renamed/taken");
+    checkFolder("take1/take2.vcv", "take1");
+    checkFolder("take/take-blue.vcv", "take");
+    require(saves().saveTargets(path("take/take-blue.vcv"), "red").branch ==
+                path("take/take-red.vcv"),
+            "Folder name alone establishes an unnumbered branch parent");
+    checkFolder("Versions/drone-v003.vcv", "drone");
+    auto legacy = path("renamed/.computerscare-patch-folder.json");
+    std::ofstream(legacy)
+        << R"({"computerscarePatchFolder":1,"initialFile":"bass.vcv"})";
+    checkFolder("renamed/bass.vcv", "renamed/bass");
+    require(system::exists(legacy), "Old metadata is left untouched");
+    for (int width = 1; width <= 4; ++width) {
+      n.digits = width;
+      ui::Menu menu;
+      appendVersionPreferences(&menu);
+      for (auto* row : menu.children) row->step();
+      auto suffix = std::string(width - 1, '0') + "1";
+      bool found = false;
+      for (auto* child : menu.children) {
+        auto* item = dynamic_cast<ui::MenuItem*>(child);
+        if (!item || item->text != "Version separator") continue;
+        found = true;
+        require(item->rightText.find("take-v" + suffix) != std::string::npos,
+                "Parent menu reflects current number format");
+        std::unique_ptr<ui::Menu> choices(item->createChildMenu());
+        for (auto* row : choices->children) row->step();
+        size_t i = 0;
+        for (auto* row : choices->children)
+          if (auto* choice = dynamic_cast<ui::MenuItem*>(row)) {
+            auto example = "take" + separators().at(i++) + suffix;
+            require(choice->rightText.find(example) != std::string::npos,
+                    ("Missing separator preview " + example).c_str());
+          }
+        require(i == separators().size(), "Every separator has a preview");
+      }
+      require(found, "Missing version separator menu");
+    }
+    n.digits = 3;
     auto editor = [&]() {
       auto* e = dynamic_cast<BranchEditor*>(scene->children.back());
       require(e, "Expected branch editor overlay");
@@ -230,6 +300,9 @@ void checkSettings(const std::string& output, float scale) {
     named->submit();
     require(APP->patch->path == path("drone/drone-v002-dub.vcv"),
             "Named save opens previewed branch");
+    require(badge()->title == "Branch saved", "Confirm named save");
+    render(badge(), "11-branch.png");
+    double expires = badge()->expires;
     closeEditor(named);
     showBranchEditor(false);
     auto* collision = editor();
@@ -238,6 +311,8 @@ void checkSettings(const std::string& output, float scale) {
     require(!collision->requestedDelete &&
                 collision->message->text.find("exists") != std::string::npos,
             "Reject occupied name ignoring case");
+    require(badge()->expires == expires,
+            "Rejected name must not post a success");
     closeEditor(collision);
     std::puts(
         "Snapshots, folder switching, browser discovery, custom words and "
@@ -263,14 +338,15 @@ void checkSettings(const std::string& output, float scale) {
   mapped.mods |= GLFW_MOD_SHIFT;
   require(!cssettings::matchesLetter(mapped, GLFW_KEY_Q, RACK_MOD_CTRL),
           "Extra modifiers must not trigger a shortcut");
-  auto key = [&](int k, int action = GLFW_PRESS) {
+  auto key = [&](int k, int action = GLFW_PRESS,
+                 int mods = RACK_MOD_CTRL | GLFW_MOD_ALT) {
     widget::EventContext context;
     event::HoverKey e;
     e.context = &context;
     e.pos = Vec(20, 150);
     e.key = k;
     e.action = action;
-    e.mods = RACK_MOD_CTRL | GLFW_MOD_ALT;
+    e.mods = mods;
     scene->onHoverKey(e);
   };
   event::Action click;
@@ -307,6 +383,145 @@ void checkSettings(const std::string& output, float scale) {
   key(GLFW_KEY_J);
   require(APP->patch->path != second && system::exists(APP->patch->path),
           "Branch shortcut failed");
+  {
+    using namespace cssettings;
+    auto previous = APP->patch->path;
+    DEFER({ APP->patch->path = previous; });
+    auto current = base + "snapshot.vcv";
+    APP->patch->path = current;
+    auto next = [&] { return saves().saveTargets(current).version; };
+    auto target = next();
+    key(GLFW_KEY_N);
+    auto* dialog = dynamic_cast<BranchEditor*>(scene->children.back());
+    require(dialog && !dialog->vocabulary,
+            "Named shortcut opens branch editor");
+    key(GLFW_KEY_P);
+    require(!system::exists(target), "Snapshot blocked under branch editor");
+    scene->removeChild(dialog);
+    delete dialog;
+    key(GLFW_KEY_P);
+    require(system::exists(target) && APP->patch->path == current,
+            "Snapshot shortcut writes a copy without changing active file");
+    toolbar->step();
+    bool camera = false;
+    for (auto* w : toolbar->children)
+      if (auto* b = dynamic_cast<ui::Button*>(w))
+        if (b->text == "Save snapshot") {
+          require(!b->visible, "Compact toolbar hides camera");
+          camera = true;
+          prefs.minimal = false;
+          toolbar->step();
+          require(b->visible, "Expanded toolbar shows camera");
+          target = next();
+          b->onAction(click);
+          require(system::exists(target) && APP->patch->path == current,
+                  "Toolbar camera saves a snapshot");
+        }
+    require(camera, "Missing camera button");
+    auto* remap = ::settingsToJson();
+    json_object_set_new(remap, "snapshotKey", json_integer(GLFW_KEY_K));
+    json_object_set_new(remap, "browseKey", json_integer(GLFW_KEY_K));
+    ::settingsFromJson(remap);
+    json_decref(remap);
+    require(
+        prefs.keys[Snapshot] == GLFW_KEY_K && prefs.keys[Browse] != GLFW_KEY_K,
+        "Duplicate binding repaired on load");
+    target = next();
+    key(GLFW_KEY_P);
+    require(!system::exists(target), "Previous shortcut no longer active");
+    key(GLFW_KEY_K);
+    require(system::exists(target), "Remapped snapshot works");
+    require(badge()->title == "Snapshot saved",
+            "Remapped shortcut confirms snapshot");
+    auto* savedKeys = ::settingsToJson();
+    require(json_integer_value(json_object_get(savedKeys, "snapshotKey")) ==
+                GLFW_KEY_K,
+            "Snapshot binding serialized");
+    json_decref(savedKeys);
+    ::settingsFromJson(root);
+    auto item = [](ui::Menu* menu, const std::string& name) {
+      for (auto* w : menu->children)
+        if (auto* row = dynamic_cast<ui::MenuItem*>(w))
+          if (row->text == name) {
+            row->step();
+            return row;
+          }
+      throw std::runtime_error("Missing shortcut menu item: " + name);
+    };
+    ui::Menu main;
+    appendPreferences(&main);
+    auto shortcuts = [&] {
+      return std::unique_ptr<ui::Menu>(
+          item(&main, "Keyboard shortcuts")->createChildMenu());
+    };
+    auto choices = shortcuts();
+    std::unique_ptr<ui::Menu> modifiers(
+        item(choices.get(), "Modifier keys")->createChildMenu());
+    auto* blocked = item(modifiers.get(), modifierChoices[1].label);
+    require(blocked->disabled &&
+                blocked->rightText.find("Save as") != std::string::npos,
+            "Primary+Shift must explain the conflict with Rack Save As");
+    auto* invalid = ::settingsToJson();
+    for (auto* name : {"primary-shift", "unsupported"}) {
+      json_object_set_new(invalid, "shortcutModifiers", json_string(name));
+      ::settingsFromJson(invalid);
+      require(prefs.modifiers.mask == modifierChoices[0].mask,
+              "Unavailable preset falls back safely");
+    }
+    json_decref(invalid);
+    // Move version off S, then exercise every preset and exact modifier mask.
+    std::unique_ptr<ui::Menu> letters(
+        item(choices.get(), "Save version")->createChildMenu());
+    item(letters.get(), shortcutName(prefs.modifiers, GLFW_KEY_T))
+        ->onAction(click);
+    for (auto choice : modifierChoices) {
+      choices = shortcuts();
+      modifiers.reset(item(choices.get(), "Modifier keys")->createChildMenu());
+      auto* row = item(modifiers.get(), choice.label);
+      require(!row->disabled, "Modifier should be available after remapping S");
+      row->onAction(click);
+      auto* persisted = ::settingsToJson();
+      prefs.modifiers = modifierChoices[0];
+      ::settingsFromJson(persisted);
+      json_decref(persisted);
+      require(prefs.modifiers.mask == choice.mask,
+              "Modifier choice lost on reload");
+      for (int letter : prefs.keys) {
+        mapped.keyName.clear();
+        mapped.key = letter;
+        for (int mask = 0; mask < 16; mask++) {
+          mapped.mods = mask;
+          require(matchesLetter(mapped, letter, choice.mask) ==
+                      (mask == choice.mask),
+                  "Shortcut modifier mask must match exactly");
+        }
+      }
+      if (choice.mask == (RACK_MOD_CTRL | GLFW_MOD_SHIFT)) {
+        choices = shortcuts();
+        letters.reset(item(choices.get(), "Save version")->createChildMenu());
+        for (char letter : std::string("ADOSZ"))
+          require(item(letters.get(), shortcutName(choice, letter))->disabled,
+                  "Reserved Rack shortcut must be disabled");
+      }
+    }
+    prefs.modifiers = modifierChoices[2];
+    target = next();
+    key(GLFW_KEY_P);
+    require(!system::exists(target), "Old modifier combination still active");
+    key(GLFW_KEY_P, GLFW_PRESS, prefs.modifiers.mask);
+    require(system::exists(target), "Alt+Shift snapshot did not fire");
+    key(prefs.keys[SaveBranch], GLFW_PRESS, prefs.modifiers.mask);
+    require(APP->patch->path != current && system::exists(APP->patch->path),
+            "Shift-based branch shortcut should save without prompting");
+    item(choices.get(), "Restore defaults")->onAction(click);
+    require(prefs.keys == defaultKeys &&
+                prefs.modifiers.mask == modifierChoices[0].mask,
+            "Restore defaults resets both modifiers and letters");
+    ::settingsFromJson(root);
+    std::puts(
+        "Shortcut presets, exact masks, Rack conflicts, persistence and Shift "
+        "branch passed");
+  }
   // Actual Rack archives in an isolated family. Dates below are example data
   // only for the screenshots. Verify the on-disk timestamps first.
   auto sample = asset::user("version-demo-" + std::to_string(random::u32()));
@@ -446,6 +661,50 @@ void checkSettings(const std::string& output, float scale) {
   auto path = APP->patch->path;
   key(GLFW_KEY_S);
   require(APP->patch->path == path, "Shortcut still active");
+  cssettings::confirmSave(false, false);
+  auto* b = badge();
+  require(b && b->box.pos.x == 8 && b->box.pos.y > bar->box.getBottom(),
+          "Confirmation at upper left under menu bar");
+  require(b->wink == 0 && b->eyeClosure(.2) == 1 && b->eyeClosure(.35) == 0,
+          "Single quick wink starts and ends with eyes open");
+  render(b, "12-version.png");
+  b->setAge(.2);
+  render(b, "13-wink.png");
+  b->setAge(.35);
+  require(b->wink == 0 && b->smirk > 0, "Smile lingers after the wink");
+  b->setAge(.5);
+  require(b->smirk == 0, "Smile settles before fading");
+  widget::Widget strip;
+  strip.box.size = Vec(178, 36 * 38);
+  for (int i = 0; i < 38; i++) {
+    auto* frame = new cssettings::SaveBadge;
+    frame->title = b->title;
+    frame->setAge(i * .04);
+    frame->box.pos.y = i * 36;
+    strip.addChild(frame);
+  }
+  render(&strip, "14-save-animation.png");
+
+  cssettings::confirmSave(false, true);
+  require(b->wink == 0, "Next save restarts the wink");
+  widget::EventContext context;
+  event::Button event;
+  event.context = &context;
+  b->onButton(event);
+  require(!context.target, "Badge must pass clicks through");
+  b->expires = 0;
+  b->step();
+  require(b->requestedDelete, "Expired badge dismissed");
+  scene->removeChild(b);
+  delete b;
+  cssettings::prefs.confirmations = false;
+  auto* disabled = ::settingsToJson();
+  cssettings::prefs.confirmations = true;
+  ::settingsFromJson(disabled);
+  json_decref(disabled);
+  cssettings::saves().writePatch(false, true);
+  require(!badge(), "Opt-out persists and suppresses save confirmations");
+  cssettings::prefs.confirmations = true;
   std::puts(
       "Settings opt-in, logo menu, toolbar, version saves and shortcut checks "
       "passed");

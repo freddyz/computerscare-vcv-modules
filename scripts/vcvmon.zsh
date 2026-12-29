@@ -73,6 +73,29 @@ _vcvmon_build_dev () {
 	)
 }
 
+# Called only in a child shell. Release plugins need the checkout's libRack
+# because Rack -d skips the temporary /tmp/Rack2 link.
+_vcv_exec_dev () {
+	cd "$VCVMON_RACK" || exit 1
+	export DYLD_LIBRARY_PATH="$VCVMON_RACK${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}"
+	exec ./Rack -d
+}
+
+_vcv_open_dev () {
+	emulate -L zsh
+	unsetopt BG_NICE
+	if [[ ! -x "$VCVMON_RACK/Rack" || ! -f "$VCVMON_RACK/Rack" ]]; then
+		print -u2 "vcv: missing executable $VCVMON_RACK/Rack. Try vcv dev --once."
+		return 1
+	fi
+	local log=${VCVMON_DEV_LOG:-$VCVMON_RACK/vcvmon.log}
+	printf '\n--- Rack development launch %s ---\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" >> "$log" || return 1
+	(
+		unset VCVMON_CONTROL
+		_vcv_exec_dev
+	) </dev/null >> "$log" 2>&1 &!
+}
+
 _vcvmon_kill_tree () {
 	local parent=$1
 	local child
@@ -157,12 +180,8 @@ _vcvmon_dev () {
 		(( quitting )) && return 1
 		printf '\n--- Rack development launch %s ---\n' "$(date '+%Y-%m-%d %H:%M:%S %z')" >> "$dev_log" || return 1
 		(
-			cd "$VCVMON_RACK" || exit 1
-			# Release plugins link to /tmp/Rack2/libRack.dylib, but Rack -d
-			# skips that temporary link. Resolve against this checkout instead.
-			VCVMON_CONTROL="$VCVMON_PAUSE" \
-				DYLD_LIBRARY_PATH="$VCVMON_RACK${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
-				exec ./Rack -d 2> >(tee -a -- "$dev_log" >&2)
+			export VCVMON_CONTROL="$VCVMON_PAUSE"
+			_vcv_exec_dev 2> >(tee -a -- "$dev_log" >&2)
 		) &!
 		runner_pid=$!
 	}
