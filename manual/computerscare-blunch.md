@@ -1,4 +1,8 @@
-Blunch is a text-based clock and trigger sequencer. Offers somewhat of a "live coding" language for generating trigger sequences. Fully polyphonic, with up to 16 independent clocks. A simple starter formula would be `109bpm`, which will emit a 109bpm clock. It can get as complicated as you like, eg: `90bpm@3 120bpm@4` which emits 3 triggers at 90bpm, and then 4 at 120. `{3hz|5hz}#4` will randomly choose between 3hz and 5hz each clock, and will emit an "End-of-Block" (EOB) trigger every 4 clocks.
+Blunch is a text-based clock and trigger sequencer. Write and edit patterns live for up to 16 independent clocks.
+
+![Blunch panel](images/computerscare-blunch.webp)
+
+A simple starter formula would be `109bpm`, which will emit a 109bpm clock. It can get as complicated as you like, eg: `90bpm@3 120bpm@4` which emits 3 triggers at 90bpm, and then 4 at 120. `{3hz|5hz}#4` will randomly choose between 3hz and 5hz each clock, and will emit an "End-of-Block" (EOB) trigger every 4 clocks.
 
 ## Quick start
 

@@ -1,4 +1,8 @@
-Sixteen buttons switch the channels of a polyphonic output between **A** (button up) and **B** (button down). Set the up and down voltages in the right-click menu, or patch CV into **A** and **B**. A mono cable applies to all buttons. A polyphonic cable supplies matching channels, with missing channels using the menu voltage.
+Sixteen buttons switch the channels of a polyphonic output between **A** (button up) and **B** (button down). Set the up and down voltages in the right-click menu, or patch CV into **A** and **B**.
+
+![Boly Puttons panel](images/computerscare-bolyputtons.webp)
+
+A mono cable applies to all buttons. A polyphonic cable supplies matching channels, with missing channels using the menu voltage.
 
 Buttons latch by default. Enable **Momentary** in the right-click menu to hold the down state only while pressed.
 

@@ -1,1 +1,1 @@
-[Toly Pools manual](../manual/computerscare-toly-pools.md)
+[Toly Pools manual](../manual/computerscare-toly-pools-v2.md)

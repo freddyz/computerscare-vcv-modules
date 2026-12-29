@@ -1,4 +1,6 @@
-Polyphonic input processor with 16 insert channels
+Process up to 16 channels of a polyphonic signal with a separate insert for each channel.
+
+![Mely Porge panel](images/computerscare-mely-porge.webp)
 
 ## Inputs/Outputs
 

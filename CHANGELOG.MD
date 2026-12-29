@@ -1,3 +1,7 @@
+# 2.4.8
+
+- Add module manuals to the VCV Library.
+
 # 2.4.7
 
 - **Beekapoo** — Preserve PatchMaster mappings on copy and duplicate. Fix clearing internally wired jacks.

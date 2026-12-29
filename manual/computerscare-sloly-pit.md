@@ -26,19 +26,19 @@ Use the mode button, or right-click the module and use **Routing Mode**, to sele
 
 **Custom:** Each output uses its stored custom route. A custom route can contain 0 to 16 input channel references, so an output can be silent, mono, or polyphonic.
 
-![Sloly Pit Custom routing](images/sloly-pit-custom.png)
+![Sloly Pit Custom routing](images/sloly-pit-custom.webp)
 
 ### Routing Modes Visualized:
 
 **Dynamic Below:**
-![Sloly Pit Dynamic Below routing](images/sloly-pit-below.png)
+![Sloly Pit Dynamic Below routing](images/sloly-pit-below.webp)
 
 **Dynamic Above:**
 
-![Sloly Pit Dynamic Above routing](images/sloly-pit-above.png)
+![Sloly Pit Dynamic Above routing](images/sloly-pit-above.webp)
 
 **Custom:**
-![Sloly Pit Custom routing](images/sloly-pit-custom.png)
+![Sloly Pit Custom routing](images/sloly-pit-custom.webp)
 
 ## Custom Editing
 

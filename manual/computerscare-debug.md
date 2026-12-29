@@ -1,6 +1,6 @@
 Polyphonic voltmeter, sample & hold, and random voltage source.
 
-![Computerscare Debug](images/computerscare-debug-basic.png)
+![Debug showing voltages, unipolar bars and note names in three color themes](images/computerscare-debug-basic.webp)
 
 ### Inputs
 

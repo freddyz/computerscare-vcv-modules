@@ -1,6 +1,6 @@
 Patch matrix with 16 scenes. If multiple buttons are active for a single row, the 2 active input signals will be summed.
 
-![Father & Son Patch Sequencer](images/patch-sequencer-basic-2.png)
+![Father & Son Patch Sequencer](images/patch-sequencer-basic-2.webp)
 
 ### Buttons:
 
@@ -28,7 +28,7 @@ Patch matrix with 16 scenes. If multiple buttons are active for a single row, th
 
 ### Randomization Options:
 
-![ComputerscarePatchSequencerRightClickOptions](images/patch-sequencer-right-click-options.png)
+![ComputerscarePatchSequencerRightClickOptions](images/patch-sequencer-right-click-options.webp)
 
 **Only Randomize Active Connections:** Only input rows/output columns with patch cables connected will be randomized. Default is un-checked.
 

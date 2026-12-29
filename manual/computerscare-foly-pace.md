@@ -1,5 +1,7 @@
 Draws a photorealistic face. Powered by machine learning, AI, and advanced algorithms.
 
+![Foly Pace panel](images/computerscare-foly-pace.webp)
+
 Tips:
 
 - Use a polyphonic signal to get the most variety

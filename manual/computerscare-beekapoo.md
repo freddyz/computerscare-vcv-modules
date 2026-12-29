@@ -1,6 +1,8 @@
-**Patch Modulizer**
+Turn a section of a patch into a module. Cables going into or out of the selection are exposed on the Beekapoo front panel.
 
-Turn a section of a patch into a module. Modulize a working patch by selecting its modules and choosing **Create Beekapoo** from the right-click context menu. Cables going into or out of the selection are exposed on the Beekapoo front panel.
+![Beekapoo panel](images/computerscare-beekapoo.webp)
+
+Select the modules and choose **Create Beekapoo** from the right-click menu.
 
 To hide the command, uncheck **Plugin settings → Show "Create Beekapoo" in Rack menus**.
 

@@ -2,7 +2,7 @@
 - Add your own PNG, JPEG, BMP, or Animated GIF
 - Move the image with keyboard keys A,S,D,W. Zoom in/out with Z,X.
 
-![Computerscare Custom Blank with Expander](images/custom-blank-with-expander.png)
+![Computerscare Custom Blank with Expander](images/custom-blank-with-expander.webp)
 
 ## Right-Click Options
 

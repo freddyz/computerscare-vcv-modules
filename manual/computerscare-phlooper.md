@@ -1,5 +1,7 @@
 Phlooper is a sampler geared towards phased playback of the same sample, a la Steve Reich. Small differences in loop length or speed let their repetitions drift apart, creating interesting (maybe?) sounds.
 
+![Phlooper panel](images/computerscare-phlooper.webp)
+
 ## Quick start
 
 1. Connect audio to **L / mono**, optionally adding **R** for stereo.

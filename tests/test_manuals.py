@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MANUAL = ROOT / "manual"
 MANIFEST = json.loads((ROOT / "plugin.json").read_text())
 LIBRARY = "https://library.vcvrack.com/" + MANIFEST["slug"]
-PAGES = {m["slug"] + ".md" for m in MANIFEST["modules"]}
+PAGES = {m["slug"] + ".md" for m in MANIFEST["modules"] if not m.get("hidden")}
 
 
 def prose(text):
@@ -26,6 +26,8 @@ class ManualsTest(unittest.TestCase):
         self.assertEqual({p.name for p in MANUAL.glob("*.md")}, PAGES | {"plugin.md"})
         self.assertEqual(MANIFEST["manualUrl"], LIBRARY + "#manual")
         for module in MANIFEST["modules"]:
+            if module.get("hidden"):
+                continue
             self.assertEqual(module["manualUrl"], LIBRARY + "/" + module["slug"] + "#manual")
 
     def test_indexes(self):
@@ -42,6 +44,8 @@ class ManualsTest(unittest.TestCase):
         for page in sorted(MANUAL.glob("*.md")):
             text = page.read_text()
             self.assertTrue(text.strip(), page.name)
+            if page.name in PAGES:
+                self.assertTrue(any(image for image, _ in links(text)), f"Missing panel image in {page.name}")
             self.assertNotRegex(prose(text), r"</?[A-Za-z][^>]*>", page.name)
             for image, url in links(text):
                 if not image and url.startswith(("https://", "http://")):

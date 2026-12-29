@@ -45,7 +45,7 @@ All sections include a CV input and attenuverter for explicily setting the patte
 
 Enable tooltips and hover over the main "pattern" knob for a visualization of how these different modes work
 
-![Horse a Doodle Doo Right click options](images/horse-right-click.png)
+![Horse a Doodle Doo Right click options](images/horse-right-click.webp)
 
 ## Right Click options
 

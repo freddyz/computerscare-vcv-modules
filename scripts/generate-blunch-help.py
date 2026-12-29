@@ -91,7 +91,8 @@ def language_topics(manual):
     return topics
 
 def generate():
-    manual = MANUAL.read_text()
+    # Rack's text-only help omits standalone manual illustrations.
+    manual = re.sub(r'^!\[[^\]]*\]\([^)]+\)\n\n', '', MANUAL.read_text(), flags=re.M)
     overview = plain(manual.split('## Quick start')[0]) + '\n\n' + prose(section(manual, 'Quick start')) + '\n\n' + prose(section(manual, 'Pages, lines, and blocks'))
     controls = [(name, prose(section(manual, name))) for name in ('Controls', 'Inputs', 'Outputs', 'Keyboard shortcuts')]
     q = lambda value: json.dumps(value, ensure_ascii=False)

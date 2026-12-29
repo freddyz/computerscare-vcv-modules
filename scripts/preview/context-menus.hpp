@@ -20,19 +20,7 @@ inline void renderContextMenus(plugin::Plugin& plugin, const std::string& output
   light.sliderTheme.itemColor = nvgRGB(205, 205, 205);
   bndSetTheme(light);
   DEFER({ bndSetTheme(previous); });
-  std::vector<plugin::Model*> models = {
-      modelComputerscareKnolyPobs, modelComputerscareVolyPector,
-      modelComputerscareBolyPuttons, modelComputerscareDebug,
-      modelComputerscareOhPeas, modelComputerscarePatchSequencer,
-      modelComputerscareLaundrySoup, modelComputerscareILoveCookies,
-      modelComputerscareRolyPouter, modelComputerscareTolyPools,
-      modelComputerscareTolyPoolsV2, modelComputerscareSolyPequencer,
-      modelComputerscareFolyPace, modelComputerscareBlank,
-      modelComputerscareBlankExpander, modelComputerscareStolyFickPigure,
-      modelComputerscareGolyPenerator, modelComputerscareMolyPatrix,
-      modelComputerscareHorseADoodleDoo, modelComputerscarePortaloof,
-      modelComputerscareSlolyPit, modelComputerscareBlunch,
-      modelComputerscareMelyPorge, modelComputerscarePhlooper, modelComputerscareBeekapoo};
+  auto models = previewModels();
   auto* manifest = json_load_file((plugin.path + "/plugin.json").c_str(), 0, nullptr);
   if (!manifest) throw std::runtime_error("Missing plugin manifest");
   DEFER({ json_decref(manifest); });

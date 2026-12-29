@@ -1,4 +1,6 @@
-16 editable polyphonic CV bands. Each band output has up to 16 channels.
+Edit 16 bands of CV, each with up to 16 output channels.
+
+![Voly Pector panel](images/computerscare-volypector.webp)
 
 ## Outputs
 

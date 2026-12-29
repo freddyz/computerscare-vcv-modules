@@ -1,4 +1,6 @@
-Signal & CV Sequencer. Uses Text as input. Because after all, don't we all love cookies?
+Sequence signals and CV by typing a pattern of knob values, inputs and voltages. Because after all, don't we all love cookies?
+
+![I Love Cookies panel](images/computerscare-i-love-cookies.webp)
 
 Knobs are labeled with lowercase letters: a-z. Inputs are labeled with uppercase letters A-Z. Programming in the sequence: `abcd` will sequentially output the values of knobs a, b, c, and finally d. It will then loop back to step 1: knob a again. An exact voltage can be programmed by enclosing the value in square brackets. For example: `<4.20>`. Following a sequence of values (lowercase, uppercase, or exact value) with "@8" will loop the sequence after 8 steps. 8 is not a special value, any number is allowed after the "@" symbol. Here is an example with some I Love Cookies inputs their equivalents:
 

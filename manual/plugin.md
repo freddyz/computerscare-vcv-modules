@@ -47,7 +47,3 @@ Choose a module to open its manual.
 - [Custom Blank](computerscare-blank.md)
 - [Custom Blank Expander](computerscare-blank-expander.md)
 - [Portaloof](computerscare-portaloof.md)
-
-## Legacy
-
-- [Toly Pools v1](computerscare-toly-pools.md)

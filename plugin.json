@@ -1,6 +1,6 @@
 {
   "slug": "computerscare",
-  "version": "2.4.7",
+  "version": "2.4.8",
   "name": "computerscare",
   "brand": "computerscare",
   "author": "computerscare",
@@ -10,6 +10,7 @@
   "authorUrl": "https://github.com/freddyz/computerscare-vcv-modules",
   "sourceUrl": "https://github.com/freddyz/computerscare-vcv-modules",
   "manualUrl": "https://library.vcvrack.com/computerscare#manual",
+  "changelogUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/CHANGELOG.MD",
   "modules": [
     {
       "slug": "computerscare-knolypobs",
@@ -77,14 +78,13 @@
     {
       "slug": "computerscare-toly-pools",
       "name": "Toly Pools",
-      "description": "Polyphonic toolset including rotator, number-of-channels selector.  Deprecated: Replaced by Toly Pools v2.",
+      "description": "Polyphonic toolset including rotator, number-of-channels selector.",
       "tags": ["Polyphonic", "Utility", "Attenuator"],
-      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-toly-pools#manual",
       "hidden": true
     },
     {
       "slug": "computerscare-toly-pools-v2",
-      "name": "Toly Pools v2",
+      "name": "Toly Pools",
       "description": "Polyphonic toolset including rotator, number-of-channels selector",
       "tags": ["Polyphonic", "Utility", "Attenuator"],
       "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-toly-pools-v2#manual"
