@@ -82,8 +82,8 @@ void checkPatchSaves(rack::widget::Widget*& toolbar,Capture capture) {
   for(const char* word:computerscare::patch_saves::words()){std::ofstream taken(system::join(full,std::string("full-")+word+".vcv"));taken<<"occupied";}
   click("Save branch");std::string combined=system::getStem(APP->patch->path);
   bool single=false;for(const char* word:computerscare::patch_saves::words())single |= combined==std::string("full-")+word;
-  require(!single&&computerscare::patch_saves::branchBase(combined)=="full"&&system::getDirectory(APP->patch->path)==full,"Full single-word namespace saves concatenated words in the same folder");
-  click("Save branch");require(computerscare::patch_saves::branchBase(system::getStem(APP->patch->path))=="full","Concatenated branch roots also create siblings");
+  require(!single&&computerscare::patch_saves::branchBase(combined,{"full"})=="full"&&system::getDirectory(APP->patch->path)==full,"Full single-word namespace saves concatenated words in the same folder");
+  click("Save branch");require(computerscare::patch_saves::branchBase(system::getStem(APP->patch->path),{"full"})=="full","Concatenated branch roots also create siblings");
   auto* menu=options();menu->step();require(folderItem(menu)->rightText.find(CHECKMARK_STRING)!=std::string::npos,"Folder mode defaults/restores to on");close(menu);
   source("Goodlord11-peak6.vcv");
   auto displayed=preview();

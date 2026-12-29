@@ -20,10 +20,18 @@ int main() {
   std::set<std::string> names;
   for(unsigned i=0;i<count;++i){const char* word=words()[i];require(word&&std::string(word).size()<=6,"Branch words are present and short");names.insert(word);}
   require(names.size()==150,"Exactly 150 unique branch words");
+  require(!names.count("coot") && !names.count("kite") && !names.count("skink"),"Excluded suffixes are not generated");
+  require(branchBase("patch2-coot")=="patch2" && branchBase("patch2-skinkfox")=="patch2","Retired suffixes remain readable");
   require(branchFilename("horse",unsigned(words().size()))=="horse-pigpig.vcv","Exhausted word set concatenates words instead of numbers");
   require(branchBase("patch2-pig")=="patch2"&&branchBase("patch2-horseflax")=="patch2","Root branches recognize single and concatenated word suffixes");
   require(branchBase("patch2-pig1")=="patch2-pig1"&&branchBase("my-project")=="my-project","Numbered versions and unknown suffixes remain literal");
   require(branchFilename("patch2-pig",1)=="patch2-shrew.vcv","Root branch saves create siblings");
+  require(branchBase("my-project009-Blue")=="my-project009","Custom suffix after numbered stem");
+  for(const auto* literal:{"patch-fox","patch2-","patch2--","patch2-foo_bar","patch2-b2b","-fox"})
+    require(branchBase(literal)==literal,"Keep standalone or malformed names intact");
+  require(BranchCandidates("patch-fox",{},0).next()=="patch-fox-pig.vcv","Standalone hyphenated patch");
+  require(BranchCandidates("patch-fox",{"patch.vcv"},0).next()=="patch-pig.vcv","Known parent creates a sibling");
+  require(BranchCandidates("patch2-custom",{},0).next()=="patch2-pig.vcv","Custom branch creates a sibling");
   BranchCandidates outside("patch2-pig",{},0);require(outside.next()=="patch2-shrew.vcv","An outside root is not selected again inside its new folder");
   BranchCandidates folded("patch2",{"PATCH2-PIG.VCV"},0);require(folded.next()=="patch2-shrew.vcv","Filename index respects ASCII case conflicts");
   std::vector<std::string> occupied;

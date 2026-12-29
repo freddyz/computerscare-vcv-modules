@@ -23,6 +23,8 @@ Click **Versions** in the toolbar or **Browse versions…** in Settings or the l
 
 **Tree** groups related files by name. For example, `patchx3-dog5` appears under `patchx3` → `patchx3-dog`. The numbers show save order within a branch. They can't tell you which earlier file you edited. Missing intermediate files appear as groups you can expand.
 
+You can use your own branch words. `take2-blue` belongs to `take2` even if that file is missing. For an unnumbered name like `take-blue`, Settings looks for `take.vcv` or a patch folder that names it as the original.
+
 **Recent** lists the same files by modification time, newest first. Use the search field to find a filename across branches. **Created** and **Modified** come from the filesystem, so copying a file can change its creation date. A dash means the date is unavailable.
 
 Double-click a file or select it and click **Load**. Rack prompts before discarding unsaved changes. Use ↑ and ↓ to select, ← and → to collapse or expand, Enter to load, and Esc to close. **Cmd+F** or **Ctrl+F** focuses search.

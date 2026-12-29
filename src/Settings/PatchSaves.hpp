@@ -20,6 +20,20 @@ struct PatchSaves {
   static const char* folderMarker() {
     return ".computerscare-patch-folder.json";
   }
+  static std::string originalFilename(const std::string& dir) {
+    json_error_t error;
+    auto* marker =
+        json_load_file(system::join(dir, folderMarker()).c_str(), 0, &error);
+    if (!marker) return {};
+    auto* initial = json_string_value(json_object_get(marker, "initialFile"));
+    std::string name = initial ? initial : "";
+    if (json_integer_value(
+            json_object_get(marker, "computerscarePatchFolder")) != 1 ||
+        name.find_first_of("/\\:") != std::string::npos)
+      name.clear();
+    json_decref(marker);
+    return name;
+  }
   void writeJson(const std::string& path, json_t* value) {
     std::string temporary = path + ".tmp";
     int result = json_dump_file(value, temporary.c_str(), JSON_INDENT(2));
@@ -85,6 +99,8 @@ struct PatchSaves {
       targets.version = system::join(
           directory, computerscare::patch_saves::nextFilename(
                          system::getStem(targets.version), existing));
+    auto initial = originalFilename(directory);
+    if (!initial.empty()) existing.push_back(initial);
     computerscare::patch_saves::BranchCandidates candidates(stem, existing,
                                                             branchStart);
     do {

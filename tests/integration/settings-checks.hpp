@@ -233,6 +233,20 @@ void checkSettings(const std::string& output, float scale) {
       "Version tree, metadata, collapse, recent, search and Rack load passed");
   require(system::getEntries(sample).size() == names.size(),
           "Browsing wrote extra files");
+  {
+    auto custom = system::join(sample, "jam-evening.vcv");
+    auto parent = system::join(sample, "jam.vcv");
+    auto numbered = system::join(sample, "jam-evening7-sunset3.vcv");
+    for (auto file : {custom, numbered}) std::ofstream(file) << "{}";
+    cssettings::VersionTree standalone;
+    cssettings::scanVersions(standalone, numbered);
+    require(standalone.root->path == custom, "No inferred parent for standalone hyphenated names");
+    std::ofstream(parent) << "{}";
+    cssettings::VersionTree related;
+    cssettings::scanVersions(related, custom);
+    require(related.root->path == parent && related.list(true, "").size()==3,
+            "Custom branches resolve with an unnumbered parent or missing numbered parent");
+  }
   // The original is outside the managed directory. Discover it in both
   // directions, then load it through the popup by double-clicking a row.
   auto original = base + ".vcv";

@@ -7,6 +7,15 @@ int main() {
   assert(family("patchx3-dog5") == "patchx");
   assert(family("patchx3-dog5-pigfox10") == "patchx");
   assert(family("hand-named7") == "hand-named");
+  assert(family("my-project009-Blue5-nightfall2")=="my-project");
+  assert(family("patch-fox3")=="patch-fox");
+  assert(family("patch-fox3", {"patch"})=="patch");
+  VersionTree custom;
+  custom.known={"patch"};
+  auto* nested=custom.add("patch-morning3-nightfall2");
+  assert(nested->parent->stem=="patch-morning3-nightfall");
+  assert(nested->parent->parent->stem=="patch-morning3");
+  assert(custom.root->stem=="patch");
   VersionTree tree;
   auto add = [&](const char* name) {
     auto* v = tree.add(name);

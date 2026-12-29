@@ -26,7 +26,7 @@ inline const std::array<const char*, 150>& words() {
        "dill",   "cress", "flax",   "hemp",   "aloe",  "iris",   "rose",
        "lily",   "aster", "cow",    "dog",    "cat",   "hen",    "ram",
        "ewe",    "ox",    "ape",    "gnu",    "emu",   "ibis",   "gull",
-       "tern",   "lark",  "teal",   "coot",   "egret", "gecko",  "skink",
+       "tern",   "lark",  "teal",   "pond",   "egret", "gecko",  "heron",
        "orca",   "bay",   "cape",   "cove",   "dune",  "fen",    "glen",
        "gulf",   "hill",  "isle",   "lake",   "mesa",  "moor",   "peak",
        "reef",   "vale",  "cup",    "mug",    "bowl",  "fork",   "spoon",
@@ -76,27 +76,22 @@ inline std::string nextFilename(const std::string& stem,
     next.insert(0, source.digits.size() - next.size(), '0');
   return source.base + next + ".vcv";
 }
-// A root branch ends in one or more dictionary words, with no version number.
-// Recognize concatenated suffixes too, e.g. patch2-horseflax.
-inline std::string branchBase(const std::string& stem) {
-  size_t dash = stem.rfind('-');
-  if (dash == std::string::npos || dash == 0 || dash + 1 == stem.size())
+// A numbered parent is recognizable even if its file is gone. For an
+// unnumbered parent require evidence, so "my-project" can stand alone.
+using PatchStems = std::unordered_set<std::string>;
+inline std::string branchBase(const std::string& stem,
+                              const PatchStems& known = {}) {
+  auto dash = stem.rfind('-');
+  if (dash == std::string::npos || !dash || dash + 1 == stem.size())
     return stem;
-  std::string suffix = stem.substr(dash + 1);
-  std::vector<bool> matched(suffix.size() + 1, false);
-  matched[0] = true;
-  for (size_t i = 0; i < suffix.size(); ++i)
-    if (matched[i]) {
-      for (const char* legacy : {"clam", "tick"}) {
-        size_t length = std::char_traits<char>::length(legacy);
-        if (suffix.compare(i, length, legacy) == 0) matched[i + length] = true;
-      }
-      for (const char* word : words()) {
-        size_t length = std::char_traits<char>::length(word);
-        if (suffix.compare(i, length, word) == 0) matched[i + length] = true;
-      }
-    }
-  return matched.back() ? stem.substr(0, dash) : stem;
+  for (size_t i = dash + 1; i < stem.size(); ++i) {
+    char c = stem[i];
+    if (!(c >= 'a' && c <= 'z') && !(c >= 'A' && c <= 'Z')) return stem;
+  }
+  auto parent = stem.substr(0, dash);
+  return (parent.back() >= '0' && parent.back() <= '9') || known.count(parent)
+             ? parent
+             : stem;
 }
 // Enumerate single words, then pairs, then triples using the dictionary size.
 // Rotate by start so each save can begin with a different word.
@@ -128,9 +123,16 @@ class BranchCandidates {
  public:
   BranchCandidates(const std::string& stem,
                    const std::vector<std::string>& existing, unsigned start = 0)
-      : prefix(branchBase(stem) + "-"), start(start) {
+      : start(start) {
+    PatchStems known;
     occupied.reserve(existing.size() + 1);
-    for (const auto& name : existing) occupied.insert(foldedFilename(name));
+    for (const auto& name : existing) {
+      auto folded = foldedFilename(name);
+      occupied.insert(folded);
+      if (name.size() > 4 && folded.compare(name.size() - 4, 4, ".vcv") == 0)
+        known.insert(name.substr(0, name.size() - 4));
+    }
+    prefix = branchBase(stem, known) + "-";
     // The current root may still be outside the newly created save folder.
     occupied.insert(foldedFilename(stem + ".vcv"));
   }

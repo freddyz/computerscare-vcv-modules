@@ -7,15 +7,15 @@
 namespace cssettings {
 using namespace computerscare::patch_saves;
 
-// Numbers are siblings. A recognized branch word hangs from the full
-// numbered stem preceding it. Missing intermediate names remain as groups.
-inline std::string parentStem(const std::string& stem) {
+// Numbers are siblings. Missing intermediate names remain as groups.
+inline std::string parentStem(const std::string& stem,
+                              const PatchStems& known = {}) {
   auto parts = splitNumber(stem);
-  return parts.digits.empty() ? branchBase(stem) : parts.base;
+  return parts.digits.empty() ? branchBase(stem, known) : parts.base;
 }
-inline std::string family(std::string stem) {
+inline std::string family(std::string stem, const PatchStems& known = {}) {
   for (;;) {
-    auto parent = parentStem(stem);
+    auto parent = parentStem(stem, known);
     if (parent == stem) return stem;
     stem = parent;
   }
@@ -30,6 +30,7 @@ struct Version {
   int depth = 0;
 };
 struct VersionTree {
+  PatchStems known;
   std::map<std::string, Version> entries;
   Version* root = nullptr;
   Version* add(const std::string& stem) {
@@ -37,7 +38,7 @@ struct VersionTree {
     auto* v = &inserted.first->second;
     if (!inserted.second) return v;
     v->stem = stem;
-    auto parent = parentStem(stem);
+    auto parent = parentStem(stem, known);
     if (parent == stem)
       root = v;
     else {

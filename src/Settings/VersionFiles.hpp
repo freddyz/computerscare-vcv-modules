@@ -49,48 +49,39 @@ inline bool metadata(const std::string& path, Version& v) {
   return true;
 }
 
-inline std::string originalFilename(const std::string& dir) {
-  json_error_t error;
-  auto* marker = json_load_file(
-      system::join(dir, PatchSaves::folderMarker()).c_str(), 0, &error);
-  if (!marker) return {};
-  auto* initial = json_string_value(json_object_get(marker, "initialFile"));
-  std::string name = initial ? initial : "";
-  if (json_integer_value(json_object_get(marker, "computerscarePatchFolder")) !=
-          1 ||
-      name.find_first_of("/\\:") != std::string::npos)
-    name.clear();
-  json_decref(marker);
-  return name;
-}
 inline Version* scanVersions(VersionTree& tree, const std::string& path) {
-  auto stem = system::getStem(path), root = family(stem);
-  auto* current = tree.add(stem);
-  auto add = [&](const std::string& file) {
+  // Index stems before grouping, independent of directory iteration order.
+  auto stem = system::getStem(path);
+  auto dir = system::getDirectory(path);
+  std::vector<std::string> files;
+  auto collect = [&](const std::string& file) {
     if (string::lowercase(system::getExtension(file)) != ".vcv") return;
+    tree.known.insert(system::getStem(file));
+    files.push_back(file);
+  };
+  collect(path);
+  for (auto& file : system::getEntries(dir)) collect(file);
+  auto initial = PatchSaves::originalFilename(dir);
+  if (!initial.empty())
+    collect(system::join(system::getDirectory(dir), initial));
+  auto child = system::join(dir, stem);
+  if (PatchSaves::originalFilename(child) == system::getFilename(path))
+    for (auto& file : system::getEntries(child)) collect(file);
+  auto root = family(stem, tree.known);
+  auto* current = tree.add(stem);
+  for (auto& file : files) {
     auto name = system::getStem(file);
-    if (family(name) != root ||
+    if (family(name, tree.known) != root ||
         (tree.entries.count(name) && !tree.entries.at(name).path.empty()))
-      return;
+      continue;
     Version data;
-    if (!metadata(file, data)) return;
+    if (!metadata(file, data)) continue;
     auto* item = tree.add(name);
     item->path = file;
     item->modified = data.modified;
     item->created = data.created;
     item->bytes = data.bytes;
-  };
-  metadata(path, *current);
-  auto dir = system::getDirectory(path);
-  auto scan = [&](const std::string& folder) {
-    for (auto& file : system::getEntries(folder)) add(file);
-  };
-  scan(dir);
-  // A managed folder usually leaves the original patch one level above it.
-  auto initial = originalFilename(dir);
-  if (!initial.empty()) add(system::join(system::getDirectory(dir), initial));
-  auto child = system::join(dir, stem);
-  if (originalFilename(child) == system::getFilename(path)) scan(child);
+  }
   tree.prepare(current);
   return current;
 }
