@@ -575,17 +575,67 @@ void checkSettings(const std::string& output, float scale) {
   };
   navigate(GLFW_KEY_UP);
   require(browser->selected->stem == "patchx3-dog4", "Keyboard navigation");
+  scene->box.size = Vec(1440, 960);
+  browser->step();
+  require(browser->panel->box.size == Vec(1320, 896),
+          "Browser expands on large displays");
+  auto clickHeader = [&](cssettings::VersionBrowser::Heading* heading) {
+    widget::EventContext ctx;
+    event::Button press;
+    press.context = &ctx;
+    press.button = GLFW_MOUSE_BUTTON_LEFT;
+    press.action = GLFW_PRESS;
+    press.pos = heading->box.getCenter();
+    browser->panel->onButton(press);
+    browser->step();
+    require(ctx.target == heading, "Header receives the panel click");
+  };
+  auto natural = browser->rows;
+  auto* selection = browser->selected;
+  clickHeader(browser->createdHeading);
+  require(browser->rows[1]->stem == "patchx4" && browser->selected == selection,
+          "Created sorts siblings newest first and preserves selection");
   render(browser->panel, "06-versions.png");
+  clickHeader(browser->createdHeading);
+  require(browser->rows[1]->stem == "patchx1",
+          "Created reverses on second click");
+  clickHeader(browser->patchHeading);
+  require(browser->rows == natural, "Patch restores natural tree order");
   navigate(GLFW_KEY_LEFT);
   navigate(GLFW_KEY_LEFT);
   require(browser->rows.size() == 8, "Collapse");
   navigate(GLFW_KEY_RIGHT);
-  browser->switchView(true);
+  event::DragDrop tabClick;
+  tabClick.origin = browser->recentTab;
+  tabClick.button = GLFW_MOUSE_BUTTON_LEFT;
+  browser->recentTab->onDragDrop(tabClick);
   browser->step();
   require(
       browser->rows.size() == 15 && browser->rows.front()->stem == "patchx4",
       "Recent order");
+  clickHeader(browser->modifiedHeading);
+  require(browser->rows.front()->stem == "patchx",
+          "Recent reverses its default sort");
+  clickHeader(browser->modifiedHeading);
+  require(browser->rows.front()->stem == "patchx4",
+          "Modified toggles back to newest");
   render(browser->panel, "07-recent.png");
+  scene->box.size = Vec(540, 460);
+  browser->step();
+  require(
+      browser->panel->box.size.x < scene->box.size.x &&
+          browser->searchZoom->box.pos.x > browser->recentTab->box.getRight() &&
+          browser->open->box.getRight() < browser->cancel->box.pos.x,
+      "Compact version browser controls stay separate");
+  auto selectedRow =
+      std::find(browser->rows.begin(), browser->rows.end(), browser->selected) -
+      browser->rows.begin();
+  auto selectedY = selectedRow * browser->rowHeight - browser->scroll->offset.y;
+  require(selectedY >= 0 &&
+              selectedY + browser->rowHeight <= browser->scroll->box.size.y,
+          "Resizing keeps the selected patch visible");
+  render(browser->panel, "15-narrow-browser.png");
+  scene->box.size = Vec(1000, 700);
   browser->search->setText("DOG3");
   browser->step();
   require(
@@ -607,12 +657,14 @@ void checkSettings(const std::string& output, float scale) {
     for (auto file : {custom, numbered}) std::ofstream(file) << "{}";
     cssettings::VersionTree standalone;
     cssettings::scanVersions(standalone, numbered);
-    require(standalone.root->path == custom, "No inferred parent for standalone hyphenated names");
+    require(standalone.root->path == custom,
+            "No inferred parent for standalone hyphenated names");
     std::ofstream(parent) << "{}";
     cssettings::VersionTree related;
     cssettings::scanVersions(related, custom);
-    require(related.root->path == parent && related.list(true, "").size()==3,
-            "Custom branches resolve with an unnumbered parent or missing numbered parent");
+    require(related.root->path == parent && related.list(true, "").size() == 3,
+            "Custom branches resolve with an unnumbered parent or missing "
+            "numbered parent");
   }
   // The original is outside the managed directory. Discover it in both
   // directions, then load it through the popup by double-clicking a row.
@@ -636,6 +688,20 @@ void checkSettings(const std::string& output, float scale) {
   browser->step();
   require(browser->rows.front()->path == original,
           "Versions discover original");
+  auto* rootRow = browser->rows.front();
+  event::Button toggle;
+  widget::EventContext toggleContext;
+  toggle.context = &toggleContext;
+  toggle.button = GLFW_MOUSE_BUTTON_LEFT;
+  toggle.action = GLFW_PRESS;
+  toggle.pos = Vec(browser->indent(rootRow) + 8, 17);
+  browser->list->onButton(toggle);
+  browser->step();
+  require(!rootRow->expanded && browser->rows.size() == 1,
+          "Minus folds branch");
+  browser->list->onButton(toggle);
+  browser->step();
+  require(rootRow->expanded && browser->rows.size() > 1, "Plus opens branch");
   widget::EventContext clicks;
   event::Button press;
   press.context = &clicks;

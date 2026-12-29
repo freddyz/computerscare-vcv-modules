@@ -55,6 +55,23 @@ int main() {
   assert(tree.list(true, "").front() == later);
   assert(tree.list(true, "").size() == 7);
   assert(tree.list(false, "FOX2").front() == cousin);
+  current->created = 20;
+  early->created = 40;
+  later->created = 30;
+  sibling->created = 15;
+  DateOrder newest(DateColumn::Created), oldest(DateColumn::Created, true);
+  assert(tree.list(true, "", newest).front() == early);
+  assert(tree.list(true, "", oldest).front() == sibling);
+  assert(tree.list(true, "", oldest).back()->created == 0);
+  assert(tree.list(false, "dog", oldest).front() == current);
+  auto sorted = tree.list(false, "", newest);
+  assert(sorted[2] == sibling && sorted[3] == group && sorted[4] == early &&
+         sorted[5] == later && sorted[6] == current);
+  assert(tree.list(false, "", oldest)[4] == current);
+  assert(tree.list(false, "", DateOrder(DateColumn::Modified))[3] == later);
+  assert(tree.list(false, "") == rows);
+  later->created = early->created;
+  assert(tree.list(false, "", newest)[4] == early);
   group->expanded = false;
   assert(tree.list(false, "").size() == 4);
   std::puts(

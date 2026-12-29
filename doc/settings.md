@@ -35,7 +35,7 @@ Click **Versions** in the toolbar or **Browse versions…** in Settings or the l
 
 You can use your own branch words. `take2-blue` belongs to `take2` even if that file is missing. For an unnumbered name like `take-blue`, Settings looks for `take.vcv` or a containing folder named `take`.
 
-**Recent** lists the same files by modification time, newest first. Use the search field to find a filename across branches. **Created** and **Modified** come from the filesystem, so copying a file can change its creation date. A dash means the date is unavailable.
+**Recent** defaults to most recently modified first. Click **Created** or **Modified** to sort by date. Click again to reverse the order. In Tree, each branch sorts separately. Click **Patch** to restore the default order. Use the search field to find a filename across branches. **Created** and **Modified** come from the filesystem, so copying a file can change its creation date. A dash means the date is unavailable.
 
 Double-click a file or select it and click **Load**. Rack prompts before discarding unsaved changes. Use ↑ and ↓ to select, ← and → to collapse or expand, Enter to load, and Esc to close. **Cmd+F** or **Ctrl+F** focuses search.
 

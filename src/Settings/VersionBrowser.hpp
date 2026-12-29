@@ -1,31 +1,92 @@
 #pragma once
 #include "../ComputerscareTypeface.hpp"
 #include "../Phlooper/Block.hpp"
+#include "../Phlooper/Dropdown.hpp"
 #include "VersionFiles.hpp"
 
 namespace cssettings {
 struct VersionBrowser : ui::MenuOverlay {
-  static constexpr int rowHeight = 28;
+  static constexpr int rowHeight = 34;
   VersionTree tree;
+  DateOrder order;
+  DateColumn activeColumn() const {
+    return !hierarchical() && order.column == DateColumn::Default
+               ? DateColumn::Modified
+               : order.column;
+  }
+  struct Heading : widget::OpaqueWidget {
+    VersionBrowser* owner;
+    DateColumn column;
+    const char* text;
+    Heading(VersionBrowser* owner, DateColumn column, const char* text)
+        : owner(owner), column(column), text(text) {}
+    void onButton(const ButtonEvent& e) override {
+      e.consume(this);
+      if (e.action != GLFW_PRESS || e.button != GLFW_MOUSE_BUTTON_LEFT) return;
+      auto& order = owner->order;
+      order = DateOrder(column, column != DateColumn::Default &&
+                                    owner->activeColumn() == column &&
+                                    !order.oldest);
+      owner->refresh = true;
+    }
+    void draw(const DrawArgs& args) override {
+      bool active =
+          owner->activeColumn() == column && column != DateColumn::Default;
+      bool hover = APP->event->getHoveredWidget() == this;
+      auto color = (active || hover) ? nvgRGB(42, 229, 194) : ink();
+      label(args.vg, 0, 17, box.size.x, text, 17, true, color);
+      if (!active && !hover) return;
+      if (column == DateColumn::Default) return;
+      float x = column == DateColumn::Created ? 76 : 86;
+      auto* vg = args.vg;
+      nvgBeginPath(vg);
+      float dir = active && owner->order.oldest ? -1.f : 1.f;
+      nvgMoveTo(vg, x - 5, 17 - 3 * dir);
+      nvgLineTo(vg, x + 5, 17 - 3 * dir);
+      nvgLineTo(vg, x, 17 + 4 * dir);
+      nvgClosePath(vg);
+      nvgFillColor(vg, color);
+      nvgFill(vg);
+    }
+  };
+  Heading *patchHeading = new Heading(this, DateColumn::Default, "Patch"),
+          *createdHeading = new Heading(this, DateColumn::Created, "Created"),
+          *modifiedHeading =
+              new Heading(this, DateColumn::Modified, "Modified");
   Version *current = nullptr, *selected = nullptr;
   std::vector<Version*> rows;
   std::string query;
   bool refresh = true, focus = true;
   WeakPtr<widget::Widget> previous;
-  struct Button : computerscare::type::Button {
+  struct Button : phlooper::WarpedDropdown {
+    std::string text;
     std::function<void()> action;
-    bool enabled = true;
-    void onAction(const ActionEvent&) override {
-      if (enabled) action();
+    bool enabled = true, active = false;
+    std::string label() override { return text; }
+    bool fitLabel() const override { return true; }
+    bool isPressed() override {
+      return active || (enabled && APP->event->getDraggedWidget() == this);
+    }
+    std::shared_ptr<window::Font> labelFont() override {
+      return computerscare::type::font();
+    }
+    void onDragDrop(const DragDropEvent& e) override {
+      if (enabled && e.origin == this && e.button == GLFW_MOUSE_BUTTON_LEFT)
+        action();
     }
     void draw(const DrawArgs& args) override {
+      bool hover = enabled && APP->event->getHoveredWidget() == this;
+      faceColor = active  ? nvgRGB(0, 207, 174)
+                  : hover ? nvgRGB(105, 105, 105)
+                          : nvgRGB(83, 83, 83);
+      textColor = active ? nvgRGB(10, 29, 26) : ink();
       nvgSave(args.vg);
       if (!enabled) nvgGlobalAlpha(args.vg, .42f);
-      computerscare::type::Button::draw(args);
+      WarpedDropdown::draw(args);
       nvgRestore(args.vg);
     }
   };
-  struct Search : ui::TextField {
+  struct Search : computerscare::type::Field {
     VersionBrowser* owner;
     void onSelectKey(const SelectKeyEvent& e) override {
       if (e.key == GLFW_KEY_UP || e.key == GLFW_KEY_DOWN ||
@@ -63,7 +124,8 @@ struct VersionBrowser : ui::MenuOverlay {
       auto* row = owner->rows[i];
       owner->selected = row;
       bool toggle = owner->hierarchical() && !row->children.empty() &&
-                    e.pos.x < owner->indent(row) + 19;
+                    e.pos.x >= owner->indent(row) - 3 &&
+                    e.pos.x < owner->indent(row) + 21;
       activate = !toggle && previousClick == row;
       previousClick = toggle ? nullptr : row;
       if (toggle) {
@@ -80,6 +142,7 @@ struct VersionBrowser : ui::MenuOverlay {
   phlooper::WarpedBlock* frame = new phlooper::WarpedBlock;
   ui::ScrollWidget* scroll = new ui::ScrollWidget;
   List* list = new List;
+  widget::ZoomWidget* searchZoom = new widget::ZoomWidget;
   Search* search = new Search;
   Button *treeTab, *recentTab, *open, *cancel, *loadButton;
   bool hierarchical() const { return !prefs.recent && query.empty(); }
@@ -88,6 +151,9 @@ struct VersionBrowser : ui::MenuOverlay {
   }
   Button* button(const char* name, std::function<void()> action) {
     auto* b = new Button;
+    b->configure(96, 32, 2.f, 1.f, 1.2f, 1081 + panel->children.size());
+    b->textSize = 17;
+    b->textInset = 10;
     b->action = action;
     b->text = name;
     panel->addChild(b);
@@ -97,13 +163,18 @@ struct VersionBrowser : ui::MenuOverlay {
     bgColor = nvgRGBA(0, 0, 0, 150);
     panel->owner = this;
     addChild(panel);
-    frame->configure(Rect(), 5, 1.4f, 1053, nvgRGB(184, 198, 190));
+    frame->configure(Rect(), 5, 1.4f, 1053, nvgRGB(48, 48, 48));
     panel->addChild(frame);
+    panel->addChild(patchHeading);
+    panel->addChild(createdHeading);
+    panel->addChild(modifiedHeading);
     treeTab = button("Tree", [this] { switchView(false); });
     recentTab = button("Recent", [this] { switchView(true); });
     search->owner = this;
     search->placeholder = "Search versions";
-    panel->addChild(search);
+    searchZoom->setZoom(1.3f);
+    panel->addChild(searchZoom);
+    searchZoom->addChild(search);
     panel->addChild(scroll);
     list->owner = this;
     scroll->container->addChild(list);
@@ -144,7 +215,7 @@ struct VersionBrowser : ui::MenuOverlay {
   }
   void rebuild() {
     query = search->text;
-    rows = tree.list(prefs.recent, query);
+    rows = tree.list(prefs.recent, query, order);
     auto it = std::find(rows.begin(), rows.end(), selected);
     if (it == rows.end()) selected = rows.empty() ? nullptr : rows.front();
     refresh = false;
@@ -161,22 +232,39 @@ struct VersionBrowser : ui::MenuOverlay {
     if (APP->event->getSelectedWidget() != search)
       APP->event->setSelectedWidget(this);
     box = parent->box.zeroPos();
-    float w = std::min(784.f, box.size.x - 24),
-          h = std::min(548.f, box.size.y - 24);
+    float w = std::min(1320.f, box.size.x - 32),
+          h = std::min(896.f, box.size.y - 32);
     panel->box = Rect((box.size - Vec(w, h)) * .5f, Vec(w, h));
     frame->box = panel->box.zeroPos();
-    treeTab->box = Rect(Vec(20, 57), Vec(76, 26));
-    recentTab->box = Rect(Vec(100, 57), Vec(86, 26));
-    search->box = Rect(Vec(std::max(196.f, w - 274), 57),
-                       Vec(std::max(0.f, std::min(250.f, w - 220)), 26));
-    scroll->box = Rect(Vec(20, 119), Vec(w - 44, std::max(1.f, h - 208)));
-    if (refresh || query != search->text) rebuild();
+    treeTab->active = !prefs.recent;
+    recentTab->active = prefs.recent;
+    float tabWidth = std::min(98.f, w * .2f);
+    treeTab->box = Rect(Vec(22, 64), Vec(tabWidth, 34));
+    recentTab->box = Rect(Vec(28 + tabWidth, 64), Vec(tabWidth, 34));
+    float searchWidth = clamp(w - 2 * tabWidth - 70, 0.f, 360.f);
+    searchZoom->box = Rect(Vec(w - 26 - searchWidth, 64), Vec(searchWidth, 34));
+    search->box.size = searchZoom->box.size.div(searchZoom->getZoom());
+    float previousHeight = scroll->box.size.y;
+    scroll->box = Rect(Vec(22, 140), Vec(w - 48, std::max(1.f, h - 240)));
+    if (refresh || query != search->text)
+      rebuild();
+    else if (selected && previousHeight != scroll->box.size.y)
+      select(int(std::find(rows.begin(), rows.end(), selected) - rows.begin()));
     list->box.size = Vec(
-        w - 58, std::max(scroll->box.size.y, float(rows.size() * rowHeight)));
+        w - 62, std::max(scroll->box.size.y, float(rows.size() * rowHeight)));
+    float d = dateWidth(), x = 22 + list->box.size.x - 2 * d;
+    patchHeading->box = Rect(Vec(34, 104), Vec(64, 34));
+    createdHeading->box = Rect(Vec(x, 104), Vec(d, 34));
+    modifiedHeading->box = Rect(Vec(x + d, 104), Vec(d, 34));
+    createdHeading->visible = modifiedHeading->visible = d > 0;
     open->enabled = selected && !selected->path.empty();
-    open->box = Rect(Vec(20, h - 48), Vec(std::min(182.f, w - 240), 27));
-    cancel->box = Rect(Vec(w - 212, h - 48), Vec(90, 27));
-    loadButton->box = Rect(Vec(w - 116, h - 48), Vec(92, 27));
+    float actionWidth = std::min(110.f, w * .22f);
+    open->box = Rect(Vec(22, h - 56),
+                     Vec(clamp(w - 2 * actionWidth - 70, 1.f, 210.f), 34));
+    cancel->box =
+        Rect(Vec(w - 34 - 2 * actionWidth, h - 56), Vec(actionWidth, 34));
+    loadButton->box =
+        Rect(Vec(w - 26 - actionWidth, h - 56), Vec(actionWidth, 34));
     loadButton->enabled = canLoad();
     widget::Widget::step();
   }
@@ -236,10 +324,10 @@ struct VersionBrowser : ui::MenuOverlay {
                ? text
                : "—";
   }
-  static NVGcolor ink() { return nvgRGB(26, 45, 39); }
+  static NVGcolor ink() { return nvgRGB(239, 239, 239); }
   static void label(NVGcontext* vg, float x, float y, float width,
                     const std::string& text, float size = 14,
-                    bool display = false) {
+                    bool display = false, NVGcolor color = ink()) {
     if (width <= 0) return;
     nvgSave(vg);
     nvgIntersectScissor(vg, x - 1, y - size, width + 1, 2 * size);
@@ -248,7 +336,7 @@ struct VersionBrowser : ui::MenuOverlay {
                               : APP->window->uiFont->handle);
     nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
     nvgFontSize(vg, size);
-    nvgFillColor(vg, ink());
+    nvgFillColor(vg, color);
     nvgText(vg, x, y, text.c_str(), nullptr);
     nvgRestore(vg);
   }
@@ -260,38 +348,32 @@ struct VersionBrowser : ui::MenuOverlay {
     nvgFill(vg);
   }
   float dateWidth() const {
-    return list->box.size.x >= 580 ? 151 : list->box.size.x >= 395 ? 103 : 0;
+    return list->box.size.x >= 650 ? 187 : list->box.size.x >= 425 ? 112 : 0;
   }
   float indent(Version* v) const {
-    return 7 + (hierarchical()
-                    ? std::min(16.f * v->depth,
-                               std::max(0.f, list->box.size.x -
-                                                 2 * dateWidth() - 175))
-                    : 0);
+    return 12 + (hierarchical()
+                     ? std::min(26.f * v->depth,
+                                std::max(0.f, list->box.size.x -
+                                                  2 * dateWidth() - 175))
+                     : 0);
   }
   void drawPanel(NVGcontext* vg) {
     float w = panel->box.size.x, h = panel->box.size.y;
-    label(vg, 21, 29, 206, "Patch versions", 25, true);
-    label(vg, 231, 31, w - 259, "Current   " + current->stem + ".vcv", 15);
-    auto tab = prefs.recent ? recentTab : treeTab;
-    rect(vg, tab->box.pos.x, 84, tab->box.size.x, 3, nvgRGB(25, 89, 74));
-    float d = dateWidth(), x = 20 + list->box.size.x - 2 * d;
-    label(vg, 30, 105, x - 32, "Patch", 15, true);
-    label(vg, x, 105, d, "Created", 15, true);
-    label(vg, x + d, 105, d, "Modified", 15, true);
+    label(vg, 22, 32, 245, "Patch versions", 30, true);
+    label(vg, 272, 34, w - 298, "Current   " + current->stem + ".vcv", 17);
     if (!selected) return;
     std::string filename =
         selected->stem + (selected->path.empty() ? "  (group)" : ".vcv");
     std::string size = selected->path.empty()
                            ? ""
                            : string::f("%.1f KB", selected->bytes / 1024.);
-    label(vg, 21, h - 69, w - 152, filename, 15);
-    label(vg, w - 121, h - 69, 104, size, 13);
+    label(vg, 22, h - 78, w - 152, filename, 17);
+    label(vg, w - 121, h - 78, 104, size, 15);
   }
   void drawRows(const DrawArgs& args, int hover) {
     auto* vg = args.vg;
     float w = list->box.size.x, d = dateWidth(), x = w - 2 * d;
-    rect(vg, 0, 0, w, list->box.size.y, nvgRGB(213, 223, 216));
+    rect(vg, 0, 0, w, list->box.size.y, nvgRGB(28, 28, 28));
     if (rows.empty()) label(vg, 12, 22, w - 24, "No matching versions");
     int first = std::max(0, int(args.clipBox.pos.y / rowHeight));
     int end = std::min(int(rows.size()),
@@ -301,40 +383,41 @@ struct VersionBrowser : ui::MenuOverlay {
       float top = i * rowHeight, y = top + rowHeight * .5f, left = indent(v);
       if (v == selected || hover == i || i % 2)
         rect(vg, 0, top, w, rowHeight,
-             v == selected ? nvgRGB(148, 202, 182)
-             : hover == i  ? nvgRGB(190, 215, 202)
-                           : nvgRGB(207, 218, 211));
+             v == selected ? nvgRGB(18, 91, 79)
+             : hover == i  ? nvgRGB(63, 63, 63)
+                           : nvgRGB(34, 34, 34));
       if (hierarchical()) {
         for (auto* a = v->parent; a; a = a->parent)
-          rect(vg, indent(a) + 6, top, 1, rowHeight, nvgRGB(151, 172, 160));
+          rect(vg, indent(a) + 8, top, 1, rowHeight, nvgRGB(80, 80, 80));
         if (!v->children.empty()) {
           nvgBeginPath(vg);
-          nvgMoveTo(vg, left + 3, y - 4);
-          if (v->expanded) {
-            nvgLineTo(vg, left + 7, y + 3);
-            nvgLineTo(vg, left + 11, y - 4);
-          } else {
-            nvgLineTo(vg, left + 10, y);
-            nvgLineTo(vg, left + 3, y + 4);
-          }
-          nvgStrokeColor(vg, ink());
-          nvgStrokeWidth(vg, 1.7f);
-          nvgStroke(vg);
-        } else
-          rect(vg, left + 4, y - 1, 6, 1.5, nvgRGB(96, 124, 109));
-        left += 19;
+          nvgMoveTo(vg, left, y - 7);
+          nvgLineTo(vg, left + 16, y - 8);
+          nvgLineTo(vg, left + 17, y + 8);
+          nvgLineTo(vg, left + 1, y + 7);
+          nvgClosePath(vg);
+          nvgFillColor(vg, nvgRGB(31, 222, 187));
+          nvgFill(vg);
+          auto dark = nvgRGB(15, 38, 34);
+          rect(vg, left + 3.5f, y - 1, 10, 2, dark);
+          if (!v->expanded) rect(vg, left + 7.5f, y - 5, 2, 10, dark);
+        } else {
+          rect(vg, left + 6, y - 2, 4, 4, nvgRGB(148, 148, 148));
+        }
+        left += 26;
       }
       if (v == current) {
-        rect(vg, 0, top, 4, rowHeight, nvgRGB(14, 103, 78));
-        label(vg, x - 77, y, 74, "CURRENT", 12, true);
+        rect(vg, 0, top, 4, rowHeight, nvgRGB(31, 222, 187));
+        label(vg, x - 85, y, 82, "CURRENT", 14, true, nvgRGB(60, 240, 205));
       }
-      label(vg, left, y, x - left - (v == current ? 82 : 6),
-            v->stem + (v->path.empty() ? "  (group)" : ""), 15);
+      label(vg, left, y, x - left - (v == current ? 92 : 6),
+            v->stem + (v->path.empty() ? "  (group)" : ""), 17);
       if (!v->path.empty() && d) {
         label(vg, x, y, d - 4, date(v->created).substr(0, d < 130 ? 10 : 17),
-              13);
+              15, false, nvgRGB(206, 209, 210));
         label(vg, x + d, y, d - 4,
-              date(v->modified).substr(0, d < 130 ? 10 : 17), 13);
+              date(v->modified).substr(0, d < 130 ? 10 : 17), 15, false,
+              nvgRGB(206, 209, 210));
       }
     }
   }
