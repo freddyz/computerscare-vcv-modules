@@ -4,12 +4,6 @@
 #include <map>
 #include <set>
 
-// Offscreen groups own their plugs instead of attaching them to the live Rack.
-struct GroupCableWidget : app::CableWidget {
-  void onAdd(const AddEvent& e) override { widget::Widget::onAdd(e); }
-  void onRemove(const RemoveEvent& e) override { widget::Widget::onRemove(e); }
-};
-
 inline void renderModuleGroups(rack::plugin::Plugin& plugin,
                                const std::string& output, float scale) {
   using M = rack::plugin::Model;
@@ -253,7 +247,7 @@ inline void renderModuleGroups(rack::plugin::Plugin& plugin,
     }
   };
   std::vector<std::vector<M*>> family = {
-      {modelBeekapooPreview, modelPhlooperPreview, modelBlunchPreview,
+      {modelComputerscareBeekapoo, modelComputerscarePhlooper, modelComputerscareBlunch,
        modelComputerscareDebug, modelComputerscareOhPeas},
       {modelComputerscarePatchSequencer, modelComputerscareLaundrySoup,
        modelComputerscareILoveCookies, modelComputerscareHorseADoodleDoo,

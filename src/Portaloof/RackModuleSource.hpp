@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cstdint>
-#include <unordered_map>
 #include <vector>
 
 #include "rack.hpp"
@@ -35,16 +34,22 @@ struct PortaloofRackModuleSource {
     bool rendering = false;
   };
 
-  static std::unordered_map<int64_t, CacheEntry>& cache() {
-    static std::unordered_map<int64_t, CacheEntry> entries;
-    return entries;
+  // Framebuffers belong to the rendering window, never to a global module ID.
+  CacheEntry cacheEntry;
+
+  void release() {
+    for (auto& fb : cacheEntry.fbs) deleteFramebuffer(fb);
+    cacheEntry = {};
   }
 
   bool hasSource() const { return moduleId >= 0; }
 
   void clear() { moduleId = -1; }
 
-  void setModule(int64_t id) { moduleId = id; }
+  void setModule(int64_t id) {
+    if (moduleId != id) cacheEntry.hasFront = false;
+    moduleId = id;
+  }
 
   app::ModuleWidget* getTargetModule(int64_t selfModuleId = -1) const {
     if (!hasSource() || !APP || !APP->scene || !APP->scene->rack)
@@ -93,7 +98,7 @@ struct PortaloofRackModuleSource {
     if (!moduleSize.isFinite() || moduleSize.x <= 1.f || moduleSize.y <= 1.f)
       return out;
 
-    CacheEntry& entry = cache()[mw->module->id];
+    CacheEntry& entry = cacheEntry;
 
     // Mutual Portaloof routing can recurse (A renders B while B renders A).
     // When that happens, return the previously completed frame instead of
@@ -203,6 +208,11 @@ struct PortaloofRectSource {
   };
 
   CacheEntry cacheEntry;
+
+  void release() {
+    for (auto& fb : cacheEntry.fbs) deleteFramebuffer(fb);
+    cacheEntry = {};
+  }
 
   bool hasSource() const {
     return enabled && rect.size.x > 1.f && rect.size.y > 1.f &&

@@ -24,15 +24,17 @@ In Edit mode, turn on **Expose** and click a param or jack to toggle its exposur
 
 Use **+** to expose another control, **−** to remove one, and dice to re-roll the exposed controls. Patched jacks stay exposed.
 
-Use **Clear exposed...** in the three-dot menu to clear **Params**, **Inputs**, **Outputs**, or **Everything**. Patched jacks stay exposed.
+Use **Clear exposed...** in the three-dot menu to clear **Params**, **Inputs**, **Outputs**, or **Everything**. Jacks patched on the front panel stay exposed. Clearing a jack leaves its internal cables connected.
 
 Use **Lock exposure** in the three-dot menu to hide the front-panel section controls that appear on hover. You can still expose controls in Edit mode.
 
 Right-click an exposed param or jack and choose **Rename control** to change its front-panel label. In a layout grouped by module, the param and jack menus also offer **Rename module** on the front panel and in Edit mode.
 
-## MIDI Mapping
+## Use with modules that map parameters
 
-Existing MIDI maps keep working after modulizing. Exposed knobs and buttons control the original params.
+Existing mappings keep working when you move a module into Beekapoo. You can leave the mapping module outside and keep the mapped params hidden.
+
+To copy or duplicate the setup, select the mapping module and Beekapoo together. With MindMeld PatchMaster, the copied controls map to the copied Subpatch. Other mapping modules may need to be remapped.
 
 ## Front Panel
 
@@ -94,6 +96,8 @@ A single polyphonic cable is used to control the various functions. A monophonic
 | 16      | Recall current sequence step |
 
 Amount and probability CV add to their knobs: +10 V adds 100 percentage points. The result is limited to 0–100%.
+
+Triggers on channels 8 and 9 wait until menus close and drags end. Repeated triggers on the same channel count once during that wait.
 
 Grow and Save New triggers require one second without a rising edge before they can trigger again. The panel buttons work during this wait.
 

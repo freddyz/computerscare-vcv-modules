@@ -1277,8 +1277,6 @@ struct SlolyPitOutputLabels : Widget {
   ComputerscareSlolyPit* module;
   std::string fontPath =
       asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf");
-  std::shared_ptr<Font> font;
-  std::string loadedFontPath;
 
   float rowSpacing = 19.f;
   float rowHeight = 15.f;
@@ -2095,13 +2093,7 @@ struct SlolyPitOutputLabels : Widget {
     }
   }
 
-  std::shared_ptr<Font> getFont() {
-    if (!font || loadedFontPath != fontPath) {
-      loadedFontPath = fontPath;
-      font = APP->window->loadFont(fontPath);
-    }
-    return font;
-  }
+  std::shared_ptr<Font> getFont() { return APP->window->loadFont(fontPath); }
 };
 
 struct SlolyPitModeButton : ComputerscareBlankButton {

@@ -205,14 +205,13 @@ bool Beekapoo::sectionPortProtected(const Port& p) {
 bool Beekapoo::canClearExposure(const Port& p) {
   for (auto* wire : homeRack->getCompleteCables()) {
     auto* cable = wire->cable;
-    if (inputBridge(cable)) continue;
-    if (p.input) {
-      if ((p.route >= 0 && cable->inputModule == module &&
-           cable->inputId == Module::inputBase + p.route) ||
-          p.targets(cable->inputModule->id, cable->inputId))
-        return false;
-    } else if (cable->outputModule->id == p.id && cable->outputId == p.portId)
-      return false;
+    // A connected proxy needs its route even when fed by a hidden member.
+    if (p.input && inputRoute(cable) == &p) return false;
+    bool touches = p.input ? p.targets(cable->inputModule->id, cable->inputId)
+                           : cable->outputModule->id == p.id &&
+                                 cable->outputId == p.portId;
+    // Native internal wires survive removal of their panel faces.
+    if (touches && cableRole(cable) == CableRole::Panel) return false;
   }
   return true;
 }

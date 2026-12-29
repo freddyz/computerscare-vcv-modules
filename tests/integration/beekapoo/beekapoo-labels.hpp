@@ -147,7 +147,7 @@ void testBeekMatrixLabels(const std::string& output,float scale,Add add,Require 
   rack->clear();APP->history->clear();
   if(const char* file=std::getenv("BEEKAPOO_MATRIX_PATCH")) {
     auto path=asset::system("plugins/AudibleInstruments");
-    void* library=dlopen(asset::plugin(pluginInstance,"build/previews/audible-preview.dylib").c_str(),RTLD_NOW|RTLD_LOCAL|RTLD_FIRST);
+    void* library=dlopen(asset::plugin(pluginInstance,"build/integration/audible-preview.dylib").c_str(),RTLD_NOW|RTLD_LOCAL|RTLD_FIRST);
     if(!library)throw std::runtime_error(dlerror());
     DEFER({dlclose(library);});
     plugin::Plugin audible;audible.path=path;

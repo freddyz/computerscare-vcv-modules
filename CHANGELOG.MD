@@ -1,3 +1,14 @@
+# 2.4.7
+
+- **Beekapoo** — Preserve PatchMaster mappings on copy and duplicate. Fix clearing internally wired jacks.
+- Separate previews from integration tests.
+
+# 2.4.6
+
+- **Portaloof, Custom Blank** — Fix browser crash and missing images after reopening Rack.
+- Improve resize cursor stability.
+- **Beekapoo** — Improve stability when editing and regenerating subpatches.
+
 # 2.4.5
 
 - **Beekapoo** — Default to 8 HP. Put Edit first in the three-dot menu.

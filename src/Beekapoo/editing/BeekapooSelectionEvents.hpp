@@ -1,9 +1,9 @@
 #pragma once
-// Scene handles selection Copy before dispatching hover keys to its children.
-// Scope that native command at the event root so its regular selection
-// serializer includes contained modules and routes exposed cable endpoints.
-// Selected text receives keys before the event root and keeps normal Copy.
-// All other events pass through unchanged to the existing root widget.
+// Scene handles selection Copy and Duplicate before dispatching hover keys to
+// its children. Scope that native command at the event root so its regular
+// selection serializer includes contained modules and routes exposed cable
+// endpoints. Selected text receives keys before the event root and keeps normal
+// Copy. All other events pass through unchanged to the existing root widget.
 struct BeekapooSelectionEvents : widget::Widget {
   widget::EventState* events = nullptr;
   WeakPtr<widget::Widget> next;
@@ -24,12 +24,21 @@ struct BeekapooSelectionEvents : widget::Widget {
   }
   void onHoverKey(const HoverKeyEvent& e) override {
     if (!next) return;
+    const int mods = e.mods & RACK_MOD_MASK;
+    bool copy = e.key == GLFW_KEY_C && mods == RACK_MOD_CTRL;
+    bool duplicate =
+        e.key == GLFW_KEY_D &&
+        (mods == RACK_MOD_CTRL || mods == (RACK_MOD_CTRL | GLFW_MOD_SHIFT));
     if ((e.action == GLFW_PRESS || e.action == GLFW_REPEAT) &&
-        e.key == GLFW_KEY_C && (e.mods & RACK_MOD_MASK) == RACK_MOD_CTRL &&
-        !ScopedGroupCopyPolicy::selected().empty()) {
+        (copy || duplicate) && !ScopedGroupCopyPolicy::selected().empty()) {
       try {
-        PortableSelectionScope scope;
-        next->onHoverKey(e);
+        if (duplicate) {
+          ScopedGroupCopyPolicy scope(mods & GLFW_MOD_SHIFT);
+          next->onHoverKey(e);
+        } else {
+          PortableSelectionScope scope;
+          next->onHoverKey(e);
+        }
       } catch (const std::exception& error) {
         osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, error.what());
         e.consume(this);

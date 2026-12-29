@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <cstring>
+#include <memory>
 #include <mutex>
 #include <sstream>
 
@@ -1681,17 +1682,16 @@ struct PhlooperView : widget::Widget {
                1.f &&
            !module->speedHoldVisual.load();
   }
-  GLFWcursor* pointCursor = nullptr;
-  bool cursorActive = false;
-  ~PhlooperView() override {
-    if (pointCursor) glfwDestroyCursor(pointCursor);
-  }
+  std::unique_ptr<GLFWcursor, decltype(&glfwDestroyCursor)> pointCursor{
+      nullptr, glfwDestroyCursor};
   void setPointCursor(bool active) {
-    if (active == cursorActive) return;
-    if (active && !pointCursor)
-      pointCursor = glfwCreateStandardCursor(GLFW_HRESIZE_CURSOR);
-    glfwSetCursor(APP->window->win, active ? pointCursor : nullptr);
-    cursorActive = active;
+    if (!active) {
+      pointCursor.reset();
+      return;
+    }
+    if (pointCursor || !APP || !APP->window || !APP->window->win) return;
+    pointCursor.reset(glfwCreateStandardCursor(GLFW_HRESIZE_CURSOR));
+    if (pointCursor) glfwSetCursor(APP->window->win, pointCursor.get());
   }
   int hitPoint(Vec pos, bool& startPoint) const {
     if (!canEdit() || pos.x < visualLeft()) return -1;
@@ -1716,7 +1716,8 @@ struct PhlooperView : widget::Widget {
   }
   void onEnter(const event::Enter& e) override {
     widget::Widget::onEnter(e);
-    if (cursorActive) glfwSetCursor(APP->window->win, pointCursor);
+    if (pointCursor && APP && APP->window && APP->window->win)
+      glfwSetCursor(APP->window->win, pointCursor.get());
   }
   void onLeave(const event::Leave& e) override {
     widget::Widget::onLeave(e);

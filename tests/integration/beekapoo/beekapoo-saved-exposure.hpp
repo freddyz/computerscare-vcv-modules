@@ -19,7 +19,7 @@ void testBeekSavedExposure(const std::string& output,float scale,Add add,Require
     if(slug=="Core"||model=="computerscare-beekapoo")continue;
     auto* pm=plugin::getModel(slug,model);
     if(!pm) {
-      auto file=asset::plugin(pluginInstance,"build/previews/"+slug+"-audit.dylib");
+      auto file=asset::plugin(pluginInstance,"build/integration/"+slug+"-audit.dylib");
       void* lib=dlopen(file.c_str(),RTLD_NOW|RTLD_LOCAL|RTLD_FIRST);
       if(!lib)throw std::runtime_error(dlerror());
       auto* p=new plugin::Plugin;p->path=std::string(directory)+"/"+slug;
@@ -43,6 +43,11 @@ void testBeekSavedExposure(const std::string& output,float scale,Add add,Require
   std::string phase="create";
   auto verify=[&] {
     owner->step();
+    if (APP->window->win) {
+      APP->event->setHoveredWidget(owner->leftHandle);
+      APP->event->setHoveredWidget(owner->rightHandle);
+      APP->event->setHoveredWidget(nullptr);
+    }
     for(auto* w:children) {
       auto* state=w->module->toJson();
       // Adjacency is Rack bookkeeping, not module parameter/custom state.

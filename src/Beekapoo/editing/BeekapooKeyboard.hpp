@@ -10,6 +10,9 @@ bool keyboardBlocked() const {
   if (!APP || !APP->scene || APP->scene->browser->visible) return true;
   for (auto* w = APP->event->getSelectedWidget(); w; w = w->parent)
     if (dynamic_cast<ui::TextField*>(w)) return true;
+  return menuOpen();
+}
+bool menuOpen() const {
   for (auto* w : APP->scene->children)
     if (w->visible && dynamic_cast<ui::MenuOverlay*>(w)) return true;
   return false;

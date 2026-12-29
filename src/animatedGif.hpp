@@ -132,9 +132,11 @@ struct AnimatedGifBuddy {
   std::vector<int> frameDelays;
   std::vector<float> frameDelaysSeconds;
   std::vector<float> totalPingPongDurations;
-  float totalGifDuration;
+  float totalGifDuration = 0.f;
 
-  int imageHandle;
+  // Frame pointers refer into this allocation. Crossfades share its lifetime.
+  std::shared_ptr<unsigned char> pixels;
+  int imageHandle = 0;
   bool initialized = false;
   int numFrames = -1;
   int frameDelay = 0;
@@ -172,14 +174,23 @@ struct AnimatedGifBuddy {
       return 0;
     } else {
       updateFrameDelaysSeconds();
+      pixels.reset(img, stbi_image_free);
       image = nvgCreateImageRGBA(ctx, w, h, imageFlags, img);
       initialized = true;
     }
     return image;
   }
+  int restoreImage(NVGcontext* ctx, int w, int h, int frame) {
+    if (!pixels || w <= 0 || h <= 0) return 0;
+    auto* data = frame >= 0 && frame < int(framePointers.size())
+                     ? framePointers[frame]
+                     : pixels.get();
+    imageHandle = nvgCreateImageRGBA(ctx, w, h, 0, data);
+    return imageHandle;
+  }
   void displayGifFrame(NVGcontext* ctx, int frameNumber) {
-    if (initialized && frameNumber >= 0 && frameNumber < numFrames &&
-        (imageStatus == 1 && numFrames > 0)) {
+    if (imageHandle > 0 && initialized && frameNumber >= 0 &&
+        frameNumber < numFrames && (imageStatus == 1 && numFrames > 0)) {
       const unsigned char* dataAtFrame = framePointers[frameNumber];
       nvgUpdateImage(ctx, imageHandle, dataAtFrame);
     }

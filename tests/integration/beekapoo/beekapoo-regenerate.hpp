@@ -72,8 +72,68 @@ void testBeekTouchedParameter(Add add,Require require) {
   delete preview;
   std::puts("Touched parameters: unexpose, wrapping, 72 normal/Edit regenerations, unrelated targets and Undo/Redo passed");
 }
+template<class Add, class Require>
+void testBeekDeferredRegeneration(Add add, Require require) {
+  using Module = beekapoo::Module;
+  auto* rack = APP->scene->rack;
+  for (bool port : {false, true}) for (bool drag : {false, true}) {
+    rack->clear(); APP->history->clear();
+    auto* host = static_cast<beekapoo::Beekapoo*>(add(modelBeekapooPreview, RACK_OFFSET));
+    auto* vco = add(plugin::getModel("Fundamental", "VCO"), RACK_OFFSET + Vec(900, 0));
+    rack->deselectAll(); rack->select(vco, true);
+    host->groupAction(true);
+    host->exposeParameter(vco->module->id, 0);
+    host->expose(vco, vco->getOutput(0));
+    host->step();
+    auto* m = host->getModule<Module>();
+    auto& in = m->inputs[Module::ACTIONS_INPUT];
+    in.channels = Module::NEW_PATCH_CHANNEL + 1;
+    engine::Module::ProcessArgs args{48000, 1.f / 48000, 0};
+    in.setVoltage(0, Module::NEW_PATCH_CHANNEL); m->process(args);
+    widget::Widget* target = host->parameters.front().knob;
+    if (port) target = host->ports.front().face;
+    WeakPtr<widget::Widget> live = target;
+    ui::MenuOverlay* menu = nullptr;
+    if (drag && !port) {
+      APP->event->setDraggedWidget(target, GLFW_MOUSE_BUTTON_LEFT);
+    } else {
+      widget::EventContext context; widget::Widget::ButtonEvent e;
+      e.context = &context; e.action = GLFW_PRESS; e.mods = 0;
+      e.button = drag ? GLFW_MOUSE_BUTTON_LEFT : GLFW_MOUSE_BUTTON_RIGHT;
+      e.pos = target->box.size * .5f;
+      target->onButton(e);
+      if (!drag) {
+        menu = dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
+        require(menu, "Right click must open a native parameter or jack menu");
+      } else require(!rack->getIncompleteCables().empty(), "Jack must start a cable drag");
+    }
+    if (drag) require(APP->event->getDraggedWidget(), "Native drag must be active");
+    in.setVoltage(10, Module::NEW_PATCH_CHANNEL); m->process(args);
+    in.setVoltage(0, Module::NEW_PATCH_CHANNEL); m->process(args);
+    for (int frame = 0; frame < 3; ++frame) {
+      host->step();
+      require(live && (m->pendingActions.load() & Module::RegenerateAction),
+              "CV regeneration must wait for the menu or drag to finish");
+      if (menu) menu->step();
+    }
+    if (menu) { APP->scene->removeChild(menu); delete menu; }
+    else APP->event->setDraggedWidget(nullptr, GLFW_MOUSE_BUTTON_LEFT);
+    int before = APP->history->actionIndex;
+    host->step(); host->step();
+    require(!live && !m->pendingActions.load() && APP->history->actionIndex == before + 1,
+            "Deferred regeneration must run exactly once after release");
+  }
+  std::puts("CV regeneration deferred through parameter and cable menus and drags passed");
+}
+
 template<class Add,class Require>
 void testBeekRegenerate(Add add,Require require) {
+  auto* scroll = APP->scene->rackScroll;
+  APP->scene->box.size = Vec(1200, 740);
+  scroll->box = Rect(Vec(0, 30), Vec(1200, 710));
+  scroll->setZoom(1.f);
+  scroll->setGridOffset(Vec());
+  testBeekDeferredRegeneration(add, require);
   testBeekTouchedParameter(add,require);
   auto* rack=APP->scene->rack;
   using Counts=beekapoo_patch::ExposureCounts;

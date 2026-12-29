@@ -632,8 +632,6 @@ struct ComputerscareTextField : ui::TextField {
   bool inError = false;
   int textColorState = 0;
   bool dimWithRoom = false;
-  std::shared_ptr<Font> font;
-  std::string loadedFontPath;
 
   ComputerscareTextField() {
     color = nvgRGB(0xff, 0xd7, 0x14);
@@ -702,11 +700,7 @@ struct ComputerscareTextField : ui::TextField {
     }
   }
   std::shared_ptr<Font> getFont() {
-    if (!font || loadedFontPath != fontPath) {
-      loadedFontPath = fontPath;
-      font = APP->window->loadFont(asset::system(fontPath));
-    }
-    return font;
+    return APP->window->loadFont(asset::system(fontPath));
   }
 };
 ////////////////////////////////////
@@ -718,8 +712,6 @@ struct SmallLetterDisplay : Widget {
   NVGcolor baseColor = COLOR_COMPUTERSCARE_TRANSPARENT;
   NVGcolor textColor = nvgRGB(0x10, 0x10, 0x00);
   Vec textOffset = Vec(0, 0);
-  std::shared_ptr<Font> font;
-  std::string loadedFontPath;
 
   float letterSpacing = 2.5;
   int textAlign = 1;
@@ -775,13 +767,7 @@ struct SmallLetterDisplay : Widget {
     }
   }
 
-  std::shared_ptr<Font> getFont() {
-    if (!font || loadedFontPath != fontPath) {
-      loadedFontPath = fontPath;
-      font = APP->window->loadFont(fontPath);
-    }
-    return font;
-  }
+  std::shared_ptr<Font> getFont() { return APP->window->loadFont(fontPath); }
 };
 
 #include "ComputerscarePolyModule.hpp"

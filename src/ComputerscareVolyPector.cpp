@@ -1586,8 +1586,6 @@ struct VolyPectorViewTitle : Widget {
   float fontSize = 16.5f;
   std::string fontPath =
       asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf");
-  std::shared_ptr<Font> font;
-  std::string loadedFontPath;
 
   std::string title() {
     if (module) {
@@ -1630,13 +1628,7 @@ struct VolyPectorViewTitle : Widget {
     nvgRestore(args.vg);
   }
 
-  std::shared_ptr<Font> getFont() {
-    if (!font || loadedFontPath != fontPath) {
-      loadedFontPath = fontPath;
-      font = APP->window->loadFont(fontPath);
-    }
-    return font;
-  }
+  std::shared_ptr<Font> getFont() { return APP->window->loadFont(fontPath); }
 };
 
 struct VolyPectorLabelButton : ComputerscareBlankButton {
@@ -1656,7 +1648,6 @@ struct VolyPectorLabelButton : ComputerscareBlankButton {
   float xScale = 0.66f;
   float yScale = 1.46f;
   Vec weirdOffset = Vec(0.f, 0.f);
-  std::shared_ptr<Font> font;
 
   VolyPectorLabelButton() {
     iconUpPos = Vec(0.f, 0.f);
@@ -1810,11 +1801,8 @@ struct VolyPectorLabelButton : ComputerscareBlankButton {
   }
 
   std::shared_ptr<Font> getFont() {
-    if (!font) {
-      font = APP->window->loadFont(
-          asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
-    }
-    return font;
+    return APP->window->loadFont(
+        asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
   }
 
   void draw(const DrawArgs& args) override {
@@ -1899,7 +1887,6 @@ struct VolyPectorActionButton : ComputerscareBlankButton {
   float xScale = 0.92f;
   float yScale = 1.18f;
   bool pressed = false;
-  std::shared_ptr<Font> font;
 
   VolyPectorActionButton() {
     iconUpPos = Vec(0.f, 0.f);
@@ -1980,11 +1967,8 @@ struct VolyPectorActionButton : ComputerscareBlankButton {
   }
 
   std::shared_ptr<Font> getFont() {
-    if (!font) {
-      font = APP->window->loadFont(
-          asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
-    }
-    return font;
+    return APP->window->loadFont(
+        asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
   }
 
   void step() override {
@@ -2106,7 +2090,6 @@ struct VolyPectorSelectorButton : ComputerscareBlankButton {
   int menuFrame = -1;
   float xScale = 1.85f;
   float yScale = 1.22f;
-  std::shared_ptr<Font> font;
 
   VolyPectorSelectorButton() {
     iconUpPos = Vec(0.f, 0.f);
@@ -2178,11 +2161,8 @@ struct VolyPectorSelectorButton : ComputerscareBlankButton {
   }
 
   std::shared_ptr<Font> getFont() {
-    if (!font) {
-      font = APP->window->loadFont(
-          asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
-    }
-    return font;
+    return APP->window->loadFont(
+        asset::plugin(pluginInstance, "res/fonts/Oswald-Regular.ttf"));
   }
 
   void onDragEnd(const event::DragEnd& e) override {
