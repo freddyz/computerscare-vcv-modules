@@ -4,7 +4,16 @@ Add **Settings** from the module browser. Click **Version** or **Branch** to sav
 
 - **Version** increments the last number. If `take009.vcv` already exists, the next version is `take010.vcv`.
 - **Branch** adds a short word. From `take2.vcv` you might get `take2-fox.vcv`. Click **Version** to continue as `take2-fox1.vcv`, or **Branch** again to try a different direction alongside `take2-fox.vcv`.
-- **Save in patch folder** keeps versions and branches together in a folder named after the original patch. Turn this off to save beside the open file.
+- **Shift-click Branch** or choose **Save named branch…** to type a word or try another suggestion.
+- **Save snapshot** writes the next numbered copy and keeps the current patch open, including its undo history and unsaved changes.
+
+## Versioning preferences
+
+By default, saving a version of `take.vcv` creates `take/take1.vcv`. Further saves stay in that folder. Open **… → Versioning preferences** to preview the next filenames and destination.
+
+- **Save location** offers **Patch folder**, **Alongside current patch**, or a shared **Versions subfolder**. Switching locations leaves existing files in place. Settings looks in the current folder, the original folder and nearby patch and Versions folders for related files.
+- **Version separator** and **Minimum digits** set the number format. Choose `-v` and three digits to get `Buchla281-v001.vcv`. Existing separators and wider padding carry forward.
+- **Branch names** lets you choose built-in words, edit your own list, or turn on **Always ask**. Use 1–48 letters (A–Z) per word. Settings combines words when all single names are taken.
 
 ## Global controls
 
@@ -31,4 +40,4 @@ Double-click a file or select it and click **Load**. Rack prompts before discard
 
 **Show in Finder** (Mac) or **Show in Explorer** (Windows) reveals the selected patch. **Open Containing Folder** (Linux) opens its directory.
 
-Browsing reads the patch directory and the existing patch folder marker. It creates no files.
+Browsing and previewing create no files.

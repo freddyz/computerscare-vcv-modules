@@ -7,6 +7,79 @@ void require(bool ok, const char* message) {
   if(!ok){std::fprintf(stderr,"%s\n",message);std::exit(1);}
 }
 int main() {
+  Options opts;
+  int checked = 0;
+  for (const auto& sep : separators()) {
+    opts.separator = sep;
+    for (int width = 1; width <= 4; ++width) {
+      opts.digits = width;
+      for (int number : {0, 1, 8, 9, 10, 98, 99, 999, 9999}) {
+        auto file = [&](int n) {
+          auto digits = std::to_string(n);
+          if (int(digits.size()) < width)
+            digits.insert(0, width - digits.size(), '0');
+          return "song" + sep + digits + ".vcv";
+        };
+        std::vector<std::string> siblings = {"song-other99.vcv", "song999.wav",
+                                             "song2-fox8.vcv"};
+        if (number) siblings.push_back(file(number));
+        auto actual = nextFilename("song", siblings, opts);
+        auto expected = file(number + 1);
+        require(
+            actual == expected,
+            ("From song, expected " + expected + ", got " + actual).c_str());
+        auto stem = actual.substr(0, actual.size() - 4);
+        require(nextFilename(stem, {}, opts) == file(number + 2),
+                ("Reopening " + actual + " lost number format").c_str());
+        ++checked;
+      }
+    }
+  }
+  opts.separator = "-v";
+  opts.digits = 3;
+  require(nextFilename("Buchla281", {}, opts) == "Buchla281-v001.vcv",
+          "Protect model numbers when a separator is selected");
+  require(nextFilename("take_002",
+                       {"TAKE_0010.VCV", "take_43.vcv", "take-v999.vcv"},
+                       opts) == "take_0044.vcv",
+          "Preserve existing separator and widest padding independently of "
+          "largest number");
+  require(nextFilename("take-v999-dub", {}, opts) == "take-v999-dub-v001.vcv",
+          "First numbered branch honors preference");
+  opts.custom = parseWords("Red\r\nblue red\tBLUE");
+  opts.useCustom = true;
+  require(opts.custom == std::vector<std::string>({"Red", "blue"}),
+          "Keep first spelling and order across pasted whitespace");
+  for (auto word : std::vector<std::string>{
+           "", "  ", "../a", "a/b", "a-b", "a1", "a.b", std::string(49, 'a')}) {
+    bool invalid = false;
+    try {
+      parseWords(word);
+    } catch (const std::invalid_argument&) {
+      invalid = true;
+    }
+    require(invalid, ("Unsafe custom word accepted: " + word).c_str());
+    invalid = false;
+    try {
+      BranchCandidates("take", {}).named(word);
+    } catch (const std::invalid_argument&) {
+      invalid = true;
+    }
+    require(invalid, ("Unsafe branch accepted: " + word).c_str());
+  }
+  BranchCandidates custom("take2-Red", {"take2-BLUE.VCV"});
+  require(custom.next(opts) == "take2-RedRed.vcv",
+          "Occupied singles advance to a paired custom name");
+  require(custom.named("solo") == "take2-solo.vcv",
+          "Manual name can be outside the dictionary");
+  opts.custom = {"owl"};
+  require(BranchCandidates("song", {"song-owl.vcv", "song-owlowl.vcv"})
+                  .next(opts) == "song-owlowlowl.vcv",
+          "Single-word list still finds distinct branches");
+  std::printf(
+      "%d number-format cases plus branch validation and vocabulary exhaustion "
+      "passed\n",
+      checked);
   require(nextFilename("patchxyz",{})=="patchxyz1.vcv","Append a number to an unnumbered patch");
   require(nextFilename("test1",{})=="test2.vcv","Increment a trailing number without stripping the folder name");
   require(nextFilename("horse2-pig",{})=="horse2-pig1.vcv","Numbered saves retain the branch suffix");

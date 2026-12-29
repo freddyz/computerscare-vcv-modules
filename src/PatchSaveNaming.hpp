@@ -1,6 +1,9 @@
 #pragma once
 
+#include <algorithm>
 #include <array>
+#include <sstream>
+#include <stdexcept>
 #include <string>
 #include <unordered_set>
 #include <vector>
@@ -59,21 +62,82 @@ inline std::string incrementNumber(std::string digits) {
   }
   return "1" + digits;
 }
-// Existing names are .vcv filenames, not paths. Never infer an earlier branch.
+inline std::string foldedFilename(std::string name) {
+  for (char& c : name)
+    if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
+  return name;
+}
+inline bool patchFile(const std::string& name) {
+  return name.size() > 4 &&
+         foldedFilename(name.substr(name.size() - 4)) == ".vcv";
+}
+inline bool branchWord(const std::string& word) {
+  return !word.empty() &&
+         word.find_first_not_of(
+             "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ") ==
+             std::string::npos;
+}
+inline std::vector<std::string> parseWords(const std::string& text) {
+  std::istringstream input(text);
+  std::string word;
+  std::vector<std::string> values;
+  std::unordered_set<std::string> seen;
+  while (input >> word) {
+    if (!branchWord(word) || word.size() > 48)
+      throw std::invalid_argument("Use letters only, up to 48 per word.");
+    if (seen.insert(foldedFilename(word)).second) values.push_back(word);
+  }
+  if (values.empty()) throw std::invalid_argument("Enter at least one word.");
+  return values;
+}
+enum SaveLocation { Project, Alongside, Versions };
+struct Options {
+  int location = Project;
+  std::string separator;
+  int digits = 1;
+  bool prompt = false, useCustom = false;
+  std::vector<std::string> custom;
+  const std::vector<std::string>& vocabulary() const {
+    static const std::vector<std::string> defaults(words().begin(),
+                                                   words().end());
+    return useCustom && !custom.empty() ? custom : defaults;
+  }
+};
+inline const std::array<std::string, 6>& separators() {
+  static const std::array<std::string, 6> values = {
+      {"", " ", "_", "-", "-v", "_v"}};
+  return values;
+}
+// Keep an existing explicit separator. A preferred separator protects digits
+// in the project name (e.g. Buchla281 -> Buchla281-v001).
+inline std::string versionSeparator(const NumberedStem& n) {
+  if (!n.digits.empty())
+    for (auto& sep : separators())
+      if (!sep.empty() && n.base.size() > sep.size() &&
+          n.base.compare(n.base.size() - sep.size(), sep.size(), sep) == 0)
+        return sep;
+  return {};
+}
 inline std::string nextFilename(const std::string& stem,
-                                const std::vector<std::string>& existing) {
+                                const std::vector<std::string>& existing,
+                                const Options& options = {}) {
   auto source = splitNumber(stem);
+  if (versionSeparator(source).empty() && !options.separator.empty())
+    source = {stem + options.separator, ""};
   std::string highest = normalizedNumber(source.digits);
+  size_t width = std::max(source.digits.size(), size_t(options.digits));
+  auto prefix = foldedFilename(source.base);
   for (const auto& file : existing) {
-    if (file.size() < 4 || file.substr(file.size() - 4) != ".vcv") continue;
+    if (!patchFile(file)) continue;
     auto candidate = splitNumber(file.substr(0, file.size() - 4));
+    if (foldedFilename(candidate.base) != prefix) continue;
     auto number = normalizedNumber(candidate.digits);
-    if (candidate.base == source.base && greaterNumber(number, highest))
-      highest = number;
+    if (greaterNumber(number, highest)) highest = number;
+    if (candidate.digits.size() > number.size())
+      width = std::max(width, candidate.digits.size());
   }
   std::string next = incrementNumber(highest);
-  if (next.size() < source.digits.size())
-    next.insert(0, source.digits.size() - next.size(), '0');
+  if (next.size() < width) next.insert(0, width - next.size(), '0');
   return source.base + next + ".vcv";
 }
 // A numbered parent is recognizable even if its file is gone. For an
@@ -95,8 +159,9 @@ inline std::string branchBase(const std::string& stem,
 }
 // Enumerate single words, then pairs, then triples using the dictionary size.
 // Rotate by start so each save can begin with a different word.
-inline std::string branchSuffix(unsigned attempt, unsigned start = 0) {
-  const auto& names = words();
+template <class Words>
+inline std::string branchSuffix(unsigned attempt, unsigned start,
+                                const Words& names) {
   std::string suffix;
   for (;;) {
     suffix =
@@ -106,14 +171,12 @@ inline std::string branchSuffix(unsigned attempt, unsigned start = 0) {
     attempt = attempt / unsigned(names.size()) - 1;
   }
 }
+inline std::string branchSuffix(unsigned attempt, unsigned start = 0) {
+  return branchSuffix(attempt, start, words());
+}
 inline std::string branchFilename(const std::string& stem, unsigned attempt,
                                   unsigned start = 0) {
   return branchBase(stem) + "-" + branchSuffix(attempt, start) + ".vcv";
-}
-inline std::string foldedFilename(std::string name) {
-  for (char& c : name)
-    if (c >= 'A' && c <= 'Z') c = char(c - 'A' + 'a');
-  return name;
 }
 class BranchCandidates {
   std::string prefix;
@@ -136,9 +199,22 @@ class BranchCandidates {
     // The current root may still be outside the newly created save folder.
     occupied.insert(foldedFilename(stem + ".vcv"));
   }
-  std::string next() {
+  std::string named(const std::string& word) const {
+    if (!branchWord(word) || word.size() > 48)
+      throw std::invalid_argument("Enter a word of 1 to 48 letters.");
+    auto name = prefix + word + ".vcv";
+    if (name.size() > 255)
+      throw std::invalid_argument("Branch filename too long.");
+    if (occupied.count(foldedFilename(name)))
+      throw std::invalid_argument("That branch already exists.");
+    return name;
+  }
+  std::string next(const Options& options = {}) {
     for (;;) {
-      std::string name = prefix + branchSuffix(attempt++, start) + ".vcv";
+      std::string name = prefix +
+                         branchSuffix(attempt++, start, options.vocabulary()) +
+                         ".vcv";
+      if (name.size() > 255) return {};
       if (!occupied.count(foldedFilename(name))) return name;
     }
   }

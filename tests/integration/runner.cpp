@@ -20,6 +20,7 @@
 #include "../../src/DevWatcherToolbar.hpp"
 #include "../../src/PatchSaveNaming.hpp"
 #include "../../src/Settings/VersionBrowser.hpp"
+#include "../../src/Settings/BranchEditor.hpp"
 #include "../../scripts/rack/render.hpp"
 #include "../../scripts/rack/playback.hpp"
 #include "blunch/blunch-layers-checks.hpp"

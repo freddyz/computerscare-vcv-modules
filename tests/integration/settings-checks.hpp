@@ -104,6 +104,145 @@ void checkSettings(const std::string& output, float scale) {
                 "Public toolbar exposes dev controls");
   render(toolbar, "02-toolbar.png");
   checkPatchSaves(toolbar, render);
+  {
+    using namespace cssettings;
+    auto previous = APP->patch->path;
+    auto& n = prefs.naming;
+    auto backup = n;
+    DEFER({
+      n = backup;
+      APP->patch->path = previous;
+    });
+    auto dir = asset::user("versions-" + std::to_string(random::u32()));
+    system::createDirectories(dir);
+    auto path = [&](std::string name) { return system::join(dir, name); };
+    auto source = path("drone.vcv");
+    std::ofstream(source) << "original";
+    APP->patch->path = source;
+    n.location = Versions;
+    n.separator = "-v";
+    n.digits = 3;
+    require(saves().saveTargets(source).version ==
+                    path("Versions/drone-v001.vcv") &&
+                !system::exists(path("Versions")),
+            "Preview must leave shared folder absent");
+    auto* edit = new history::Action;
+    APP->history->push(edit);
+    int saved = APP->history->savedIndex;
+    saves().writePatch(false, true);
+    auto snapshot = path("Versions/drone-v001.vcv");
+    require(system::exists(snapshot) && APP->patch->path == source &&
+                saved == APP->history->savedIndex && !APP->history->isSaved(),
+            "Snapshot must preserve the open path and unsaved changes");
+    auto unpack = path("inspect");
+    system::createDirectories(unpack);
+    system::unarchiveToDirectory(snapshot, unpack);
+    auto* archive =
+        json_load_file(path("inspect/patch.json").c_str(), 0, nullptr);
+    require(archive && !json_is_true(json_object_get(archive, "unsaved")),
+            "Dirty snapshot must open clean");
+    json_decref(archive);
+    n.location = Project;
+    require(
+        saves().saveTargets(snapshot).version == path("drone/drone-v002.vcv"),
+        "Switch from shared to project uses original name before any project "
+        "folder exists");
+    saves().writePatch(false, false);
+    require(APP->patch->path == path("drone/drone-v002.vcv"),
+            "Count snapshots after switching to project folder");
+    n.location = Versions;
+    saves().writePatch(false, true);
+    require(system::exists(path("Versions/drone-v003.vcv")) &&
+                APP->history->isSaved(),
+            "Clean snapshot stays clean and uses adjacent Versions");
+    VersionTree tree;
+    scanVersions(tree, snapshot);
+    require(tree.entries.at("drone-v002").path == APP->patch->path &&
+                tree.entries.at("drone").path == source,
+            "Browser finds project and original from Versions");
+    n.location = Project;
+    require(saves().saveTargets(path("drone7.vcv")).version ==
+                path("drone/drone7-v001.vcv"),
+            "Loose numbered file finds existing project");
+    require(saves().saveTargets(path("drone/bass.vcv")).version ==
+                path("drone/bass/bass-v001.vcv"),
+            "Unrelated patch ignores other project's marker");
+    // Exercise every source and destination with the highest number in a
+    // different directory. Planning must never touch a file.
+    std::ofstream(path("drone-v009.vcv")) << "loose";
+    for (auto from :
+         {"drone.vcv", "drone/drone-v002.vcv", "Versions/drone-v003.vcv"}) {
+      for (int location : {Project, Versions, Alongside}) {
+        n.location = location;
+        auto dest = location == Project    ? path("drone")
+                    : location == Versions ? path("Versions")
+                                           : system::getDirectory(path(from));
+        auto planned = saves().saveTargets(path(from));
+        auto expected = system::join(dest, "drone-v010.vcv");
+        require(planned.version == expected && !system::exists(expected),
+                ("Planning from " + path(from) + " expected " + expected +
+                 ", got " + planned.version)
+                    .c_str());
+      }
+    }
+    n.location = Project;
+    auto bad = path("broken");
+    system::createDirectories(bad);
+    std::ofstream(system::join(bad, folderMarker()))
+        << R"({"computerscarePatchFolder":1,"initialFile":"../escape.vcv"})";
+    require(originalFilename(bad).empty(),
+            "Folder markers cannot reference parent paths");
+    auto editor = [&]() {
+      auto* e = dynamic_cast<BranchEditor*>(scene->children.back());
+      require(e, "Expected branch editor overlay");
+      return e;
+    };
+    auto closeEditor = [&](BranchEditor* e) {
+      scene->removeChild(e);
+      delete e;
+    };
+    showBranchEditor(true);
+    auto* words = editor();
+    words->field->setText("bad/name");
+    words->submit();
+    require(!words->requestedDelete && !n.useCustom,
+            "Invalid words leave settings untouched");
+    words->field->setText("birch\ncedar\nmaple\nBirch");
+    words->step();
+    render(words->panel, "09-words.png");
+    words->submit();
+    require(n.useCustom && n.custom.size() == 3,
+            "Vocabulary editor deduplicates words");
+    closeEditor(words);
+    n.prompt = true;
+    auto* config = ::settingsToJson();
+    n = Options{};
+    ::settingsFromJson(config);
+    json_decref(config);
+    require(n.prompt && n.useCustom && n.custom.size() == 3 && n.digits == 3 &&
+                n.separator == "-v",
+            "Version preferences survive reload");
+    saves().savePatch(true);
+    auto* named = editor();
+    named->field->setText("dub");
+    named->step();
+    render(named->panel, "08-named.png");
+    named->submit();
+    require(APP->patch->path == path("drone/drone-v002-dub.vcv"),
+            "Named save opens previewed branch");
+    closeEditor(named);
+    showBranchEditor(false);
+    auto* collision = editor();
+    collision->field->setText("Dub");
+    collision->submit();
+    require(!collision->requestedDelete &&
+                collision->message->text.find("exists") != std::string::npos,
+            "Reject occupied name ignoring case");
+    closeEditor(collision);
+    std::puts(
+        "Snapshots, folder switching, browser discovery, custom words and "
+        "named branch dialogs passed");
+  }
   json_object_set_new(root, "minimalToolbar", json_true());
   ::settingsFromJson(root);
   toolbar->step();
@@ -111,6 +250,19 @@ void checkSettings(const std::string& output, float scale) {
   render(toolbar, "03-compact.png");
   std::string base = asset::user("test" + std::to_string(random::u32()) + "a");
   APP->patch->path = base + ".vcv";
+  event::HoverKey mapped;
+  mapped.key = GLFW_KEY_Q;
+  mapped.keyName = "a";
+  mapped.mods = RACK_MOD_CTRL;
+  require(cssettings::matchesLetter(mapped, GLFW_KEY_A, RACK_MOD_CTRL) &&
+              !cssettings::matchesLetter(mapped, GLFW_KEY_Q, RACK_MOD_CTRL),
+          "Shortcut follows the printed letter on AZERTY");
+  mapped.keyName = "й";
+  require(cssettings::matchesLetter(mapped, GLFW_KEY_Q, RACK_MOD_CTRL),
+          "Non-Latin shortcut falls back to the physical key");
+  mapped.mods |= GLFW_MOD_SHIFT;
+  require(!cssettings::matchesLetter(mapped, GLFW_KEY_Q, RACK_MOD_CTRL),
+          "Extra modifiers must not trigger a shortcut");
   auto key = [&](int k, int action = GLFW_PRESS) {
     widget::EventContext context;
     event::HoverKey e;

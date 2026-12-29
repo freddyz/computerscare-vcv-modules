@@ -4,6 +4,11 @@
 #include "Settings/VersionTree.hpp"
 int main() {
   using namespace cssettings;
+  for (const auto& sep : separators()) {
+    auto child = "song" + sep + "003-dub" + sep + "012";
+    assert(parentStem(child) == "song" + sep + "003-dub");
+    assert(family(child) == "song");
+  }
   assert(family("patchx3-dog5") == "patchx");
   assert(family("patchx3-dog5-pigfox10") == "patchx");
   assert(family("hand-named7") == "hand-named");

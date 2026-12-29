@@ -197,7 +197,7 @@ struct VersionBrowser : ui::MenuOverlay {
       if (e.action == GLFW_PRESS) load();
       return;
     }
-    if (e.isKeyCommand(GLFW_KEY_F, RACK_MOD_CTRL)) {
+    if (matchesLetter(e, GLFW_KEY_F, RACK_MOD_CTRL)) {
       APP->event->setSelectedWidget(search);
       search->selectAll();
       return;

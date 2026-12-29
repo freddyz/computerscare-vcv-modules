@@ -50,26 +50,12 @@ inline bool metadata(const std::string& path, Version& v) {
 }
 
 inline Version* scanVersions(VersionTree& tree, const std::string& path) {
-  // Index stems before grouping, independent of directory iteration order.
+  VersionFolders folders(path, prefs.naming.location);
+  tree.known = folders.known;
   auto stem = system::getStem(path);
-  auto dir = system::getDirectory(path);
-  std::vector<std::string> files;
-  auto collect = [&](const std::string& file) {
-    if (string::lowercase(system::getExtension(file)) != ".vcv") return;
-    tree.known.insert(system::getStem(file));
-    files.push_back(file);
-  };
-  collect(path);
-  for (auto& file : system::getEntries(dir)) collect(file);
-  auto initial = PatchSaves::originalFilename(dir);
-  if (!initial.empty())
-    collect(system::join(system::getDirectory(dir), initial));
-  auto child = system::join(dir, stem);
-  if (PatchSaves::originalFilename(child) == system::getFilename(path))
-    for (auto& file : system::getEntries(child)) collect(file);
   auto root = family(stem, tree.known);
   auto* current = tree.add(stem);
-  for (auto& file : files) {
+  for (const auto& file : folders.files) {
     auto name = system::getStem(file);
     if (family(name, tree.known) != root ||
         (tree.entries.count(name) && !tree.entries.at(name).path.empty()))

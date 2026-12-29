@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <cstdint>
 #include <ctime>
 #include <map>
 
@@ -11,7 +12,9 @@ using namespace computerscare::patch_saves;
 inline std::string parentStem(const std::string& stem,
                               const PatchStems& known = {}) {
   auto parts = splitNumber(stem);
-  return parts.digits.empty() ? branchBase(stem, known) : parts.base;
+  if (parts.digits.empty()) return branchBase(stem, known);
+  auto sep = versionSeparator(parts);
+  return parts.base.substr(0, parts.base.size() - sep.size());
 }
 inline std::string family(std::string stem, const PatchStems& known = {}) {
   for (;;) {

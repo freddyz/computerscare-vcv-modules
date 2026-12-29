@@ -2,12 +2,96 @@
 #include "DevWatcherToolbar.hpp"
 #include "Phlooper/Block.hpp"
 #include "Phlooper/Dropdown.hpp"
+#include "Settings/BranchEditor.hpp"
 #include "Settings/PatchSaves.hpp"
 #include "Settings/Settings.hpp"
 #include "Settings/VersionBrowser.hpp"
 
 namespace cssettings {
 Preferences prefs;
+void showBranchEditor(bool vocabulary) {
+  if (!vocabulary && APP->patch->path.empty()) {
+    APP->patch->saveDialog();
+    if (APP->patch->path.empty()) return;
+  }
+  APP->scene->addChild(new BranchEditor(vocabulary));
+}
+void appendVersionPreferences(ui::Menu* menu) {
+  const std::vector<std::string> locations = {
+      "Patch folder", "Alongside current patch", "Versions subfolder"};
+  menu->addChild(createSubmenuItem(
+      "Save location", locations.at(prefs.naming.location),
+      [locations](ui::Menu* sub) {
+        for (int i = 0; i < 3; i++)
+          sub->addChild(createCheckMenuItem(
+              locations[i], "", [i] { return prefs.naming.location == i; },
+              [i] { prefs.naming.location = i; }));
+      }));
+  menu->addChild(createSubmenuItem(
+      "Version separator", "take" + prefs.naming.separator + "1",
+      [](ui::Menu* sub) {
+        for (auto sep : separators())
+          sub->addChild(createCheckMenuItem(
+              sep.empty()  ? "None"
+              : sep == " " ? "Space"
+                           : sep,
+              "take" + sep + "1",
+              [sep] { return prefs.naming.separator == sep; },
+              [sep] { prefs.naming.separator = sep; }));
+      }));
+  menu->addChild(createSubmenuItem(
+      "Minimum digits", std::to_string(prefs.naming.digits), [](ui::Menu* sub) {
+        for (int i = 1; i <= 4; i++)
+          sub->addChild(createCheckMenuItem(
+              std::string(i - 1, '0') + "1", "",
+              [i] { return prefs.naming.digits == i; },
+              [i] { prefs.naming.digits = i; }));
+      }));
+  menu->addChild(createSubmenuItem(
+      "Branch names",
+      prefs.naming.prompt      ? "Always ask"
+      : prefs.naming.useCustom ? "Custom"
+                               : "Built-in",
+      [](ui::Menu* sub) {
+        sub->addChild(createCheckMenuItem(
+            "Built-in words", "", [] { return !prefs.naming.useCustom; },
+            [] { prefs.naming.useCustom = false; }));
+        sub->addChild(createCheckMenuItem(
+            "Custom words", "", [] { return prefs.naming.useCustom; },
+            [] {
+              if (prefs.naming.custom.empty())
+                showBranchEditor(true);
+              else
+                prefs.naming.useCustom = true;
+            }));
+        sub->addChild(createMenuItem("Edit custom words…", "",
+                                     [] { showBranchEditor(true); }));
+        addToggle(sub, "Always ask", prefs.naming.prompt);
+      }));
+  menu->addChild(new ui::MenuSeparator);
+  if (!APP->patch->path.empty()) try {
+      auto targets = saves().saveTargets(APP->patch->path);
+      auto dir = system::getDirectory(targets.version);
+      menu->addChild(createMenuLabel("Next version: " +
+                                     system::getFilename(targets.version)));
+      menu->addChild(createMenuLabel(
+          "Next branch: " + (prefs.naming.prompt
+                                 ? std::string("Choose name…")
+                                 : system::getFilename(targets.branch))));
+      menu->addChild(createMenuLabel(std::string(system::isDirectory(dir)
+                                                     ? "Folder: "
+                                                     : "Create folder: ") +
+                                     dir));
+    } catch (const std::exception& e) {
+      menu->addChild(createMenuLabel(e.what()));
+    }
+  menu->addChild(createMenuItem("Restore defaults", "", [] {
+    auto words = prefs.naming.custom;
+    prefs.naming = computerscare::patch_saves::Options{};
+    prefs.naming.custom = std::move(words);
+  }));
+}
+
 void showVersions() {
   if (APP->patch->path.empty()) {
     osdialog_message(OSDIALOG_INFO, OSDIALOG_OK,
@@ -28,7 +112,8 @@ void loadLegacyPreferences() {
   auto* root = json_load_file(
       asset::user("computerscare-patch-saves.json").c_str(), 0, &error);
   if (!root) return;
-  prefs.folderMode = !json_is_false(json_object_get(root, "folderMode"));
+  prefs.naming.location =
+      json_is_false(json_object_get(root, "folderMode")) ? Alongside : Project;
   prefs.minimal = json_is_true(json_object_get(root, "minimalToolbar"));
   json_decref(root);
 }
@@ -49,12 +134,12 @@ void appendPreferences(ui::Menu* menu) {
   for (bool branch : {false, true}) {
     int& key = branch ? prefs.branchKey : prefs.versionKey;
     menu->addChild(createSubmenuItem(
-        branch ? "Branch shortcut" : "Version shortcut",
-        widget::getKeyCommandName(key, mods), [branch, &key](ui::Menu* sub) {
+        branch ? "Branch shortcut" : "Version shortcut", shortcutName(key),
+        [branch, &key](ui::Menu* sub) {
           for (int k = GLFW_KEY_A; k <= GLFW_KEY_Z; k++) {
             sub->addChild(createCheckMenuItem(
-                widget::getKeyCommandName(k, mods), "",
-                [&key, k] { return key == k; }, [&key, k] { key = k; },
+                shortcutName(k), "", [&key, k] { return key == k; },
+                [&key, k] { key = k; },
                 k == GLFW_KEY_V ||
                     k == (branch ? prefs.versionKey : prefs.branchKey)));
           }
@@ -123,9 +208,9 @@ struct Tools : widget::Widget {
     if (!prefs.shortcuts || e.action != GLFW_PRESS ||
         APP->scene->browser->isVisible())
       return;
-    bool branch = e.isKeyCommand(prefs.branchKey, mods);
-    bool browse = e.isKeyCommand(GLFW_KEY_V, mods);
-    if (!browse && !branch && !e.isKeyCommand(prefs.versionKey, mods)) return;
+    bool branch = matchesLetter(e, prefs.branchKey, mods);
+    bool browse = matchesLetter(e, GLFW_KEY_V, mods);
+    if (!browse && !branch && !matchesLetter(e, prefs.versionKey, mods)) return;
     if (auto* selected = APP->event->getSelectedWidget()) {
       if (dynamic_cast<ui::TextField*>(selected) ||
           selected->getAncestorOfType<ui::TextField>())
@@ -264,12 +349,21 @@ json_t* settingsToJson() {
       APP->event)
     installDevWatcherToolbar();
 #endif
-  return json_pack("{s:b,s:b,s:b,s:b,s:b,s:i,s:i,s:b}", "versionToolbar",
-                   prefs.toolbar, "menuLogo", prefs.logo, "saveShortcuts",
-                   prefs.shortcuts, "minimalToolbar", prefs.minimal,
-                   "folderMode", prefs.folderMode, "versionKey",
-                   prefs.versionKey, "branchKey", prefs.branchKey,
-                   "recentVersions", prefs.recent);
+  auto* root = json_pack("{s:b,s:b,s:b,s:b,s:b,s:i,s:i,s:b}", "versionToolbar",
+                         prefs.toolbar, "menuLogo", prefs.logo, "saveShortcuts",
+                         prefs.shortcuts, "minimalToolbar", prefs.minimal,
+                         "folderMode", prefs.naming.location != Alongside,
+                         "versionKey", prefs.versionKey, "branchKey",
+                         prefs.branchKey, "recentVersions", prefs.recent);
+  auto& n = prefs.naming;
+  std::string words;
+  for (auto& w : n.custom) words += w + "\n";
+  json_object_set_new(
+      root, "versioning",
+      json_pack("{s:i,s:s,s:i,s:b,s:b,s:s}", "location", n.location,
+                "separator", n.separator.c_str(), "digits", n.digits, "prompt",
+                n.prompt, "useCustom", n.useCustom, "words", words.c_str()));
+  return root;
 }
 void settingsFromJson(json_t* root) {
   using namespace cssettings;
@@ -283,7 +377,31 @@ void settingsFromJson(json_t* root) {
   flag("menuLogo", prefs.logo);
   flag("saveShortcuts", prefs.shortcuts);
   flag("minimalToolbar", prefs.minimal);
-  flag("folderMode", prefs.folderMode);
+  auto& n = prefs.naming;
+  if (json_is_boolean(json_object_get(root, "folderMode")))
+    n.location = json_is_false(json_object_get(root, "folderMode")) ? Alongside
+                                                                    : Project;
+  auto* data = json_object_get(root, "versioning");
+  if (json_is_object(data)) {
+    auto loc = json_integer_value(json_object_get(data, "location"));
+    if (loc >= Project && loc <= Versions) n.location = int(loc);
+    auto digits = json_integer_value(json_object_get(data, "digits"));
+    n.digits = digits >= 1 && digits <= 4 ? int(digits) : 1;
+    auto* sep = json_string_value(json_object_get(data, "separator"));
+    n.separator = sep && std::find(separators().begin(), separators().end(),
+                                   sep) != separators().end()
+                      ? sep
+                      : "";
+    n.prompt = json_is_true(json_object_get(data, "prompt"));
+    auto* text = json_string_value(json_object_get(data, "words"));
+    n.custom.clear();
+    if (text && *text) try {
+        n.custom = parseWords(text);
+      } catch (const std::invalid_argument&) {
+      }
+    n.useCustom =
+        !n.custom.empty() && json_is_true(json_object_get(data, "useCustom"));
+  }
   auto key = [root](const char* name, int fallback) {
     auto v = json_integer_value(json_object_get(root, name));
     return v != GLFW_KEY_V && v >= GLFW_KEY_A && v <= GLFW_KEY_Z ? int(v)
