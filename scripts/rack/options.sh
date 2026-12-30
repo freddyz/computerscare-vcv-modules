@@ -13,6 +13,7 @@ while (($#)); do
     --output) OUTPUT_DIR=$2; shift 2 ;;
     --scale) SCALE=$2; shift 2 ;;
     --renderer) RENDERER=$2; shift 2 ;;
+    --rack) export PREVIEW_RACK_BACKGROUND=1; shift ;;
     --browser) PREVIEW_MODE=browser; shift ;;
     --controls) PREVIEW_MODE=controls; shift ;;
     --no-build) BUILD_PLUGIN=0; shift ;;

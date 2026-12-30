@@ -50,7 +50,7 @@ Voly Pector normally renders just its browser preview. Run `scripts/test-rack.sh
 
 Blunch's checks also exercise Settings navigation, shared context-menu values, immediate changes, and formula/focus preservation. They capture `settings-root.png`, `settings-playback.png`, `settings-wait.png`, and `settings-splash.png`. Set `BLUNCH_SETTINGS_ANIMATION=1` to export 60 fps transition frames under `settings-animation/`.
 
-Blunch Help is generated from `doc/blunch.md` with `python3 scripts/generate-blunch-help.py`. `scripts/dev.sh check` checks that it is current. The Settings fixture compiles every copyable example and checks reader navigation, clipboard copying, and preservation of editor text and selection; it also captures the Help pages.
+Blunch Help is generated from `doc/manual/computerscare-blunch.md` with `python3 scripts/generate-blunch-help.py`. `scripts/dev.sh check` checks that it is current. The Settings fixture compiles every copyable example and checks reader navigation, clipboard copying, and preservation of editor text and selection; it also captures the Help pages.
 
 The Blunch interaction checks include repeat-argument sequences across line/page cycles and resets, plus complete Rack save/reload of per-channel started/stopped states with master Run on or off.
 

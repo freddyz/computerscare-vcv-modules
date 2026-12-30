@@ -1,0 +1,77 @@
+![Father & Son Patch Sequencer](images/panels/patch-sequencer-basic-2.webp)
+
+Patch matrix with 16 scenes. Inputs are on the left, outputs are along the bottom. Turn on a few buttons in the same column and those inputs get added together.
+
+### Buttons:
+
+**Patch Matrix:** Each row is an input and each column is an output. So, to connect input 3 to output 1, turn on the 3rd button down in the first column.
+
+Green lights show the scene you're editing. Red lights show the scene that's playing. You can have a lot of fun setting these up while the thing is running.
+
+**Clock (clk):** Moves to the next active step. If the sequence length is set to greater than 1, the red lights in the patch matrix will change.
+
+**Reset (rst):** Resets the patch sequencer to step 1.
+
+**Previous/Next Editing Step (< and >):** Move to edit the previous or next step. Note that this will always cycle from 1 to 16 no matter what number of steps the knob is set to.
+
+### Knobs:
+
+**Number of Steps:** Choose between 1 and 16 steps.
+
+### Input Jacks:
+
+**Inputs:** 10 input jacks for any sort of signal you want.
+
+**Clock (clk):** Moves to the next active step. If the currently active step is equal to the number-of-steps, it will go back to step 1. Does the same thing as the 'Next Active Step Button'.
+
+**Reset (rst):** Resets the patch sequencer to step 1. Does the same thing as the 'RST' button.
+
+**Randomize (shuf):** Randomizes the patch matrix. Does the same thing as the 'randomize' selection from the right-click menu. There are some randomization options available via the right-click menu:
+
+### Randomization Options:
+
+![ComputerscarePatchSequencerRightClickOptions](images/patch-sequencer-right-click-options.webp)
+
+**Only Randomize Active Connections:** On by default. Each patched output picks one of the patched inputs. Turn this off to randomize the whole grid, including the unpatched rows and columns, using the method below.
+
+### Which Step to Randomize (3 options):
+
+**Edit step:** The patch matrix for the step that is currently being edited will be randomized
+
+**Active step:** The patch matrix for the step that is currently active will be randomized
+
+**All steps:** All patch matrices for all steps will be randomized
+
+### Output Row Randomization Method
+
+With **Only Randomize Active Connections** off, each output column gets one of the following treatments.
+
+**One or none:** 70% chance that one randomly-selected input button will be enabled
+
+**Exactly one:** Exactly one randomly-selected input button will be enabled
+
+**Zero or more:** Each input button has a 20% chance of being enabled
+
+**One or more:** One randomly-selected input button will be enabled, and the rest have a 20% chance each of being enabled
+
+### Output Jacks:
+
+**Outputs:** Each of the 10 outputs sums its column, poly channel by poly channel.
+
+Right-click and choose **Output Polyphony**. On **Automatic**, each output takes the largest channel count of the inputs connected to it in the current scene. You can also set all the outputs to a fixed number of channels.
+
+_Inspired by Strum's Patch Matrix, Bidoo's ACnE Mixer, and Fundamental Sequential Switch_
+
+```
+ඦ蔩 蔩 ඦ蔩槑ඦඦ        蔩 钧 钧     槑  ඦ
+钧   钧钧蔩槑ඦ       ඦ  槑 蔩 蔩猤
+ 猤  槑钧猤钧      猤  蔩   ඦ钧     钧
+
+ඦ蔩 蔩 ඦ蔩槑ඦඦ        蔩 钧 钧     槑  ඦ
+钧   钧钧蔩槑ඦ       ඦ  槑 蔩 蔩猤
+ 猤  槑钧猤钧      猤  蔩   ඦ钧     钧
+
+ඦ蔩 蔩 ඦ蔩槑ඦඦ        蔩 钧 钧     槑  ඦ
+钧   钧钧蔩槑ඦ       ඦ  槑 蔩 蔩猤
+ 猤  槑钧猤钧      猤  蔩   ඦ钧     钧
+```
