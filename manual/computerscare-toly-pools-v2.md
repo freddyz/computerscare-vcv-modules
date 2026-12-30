@@ -1,6 +1,6 @@
-Rotate a polyphonic signal and choose its output channel count. A rotation of 1 moves input channel 2 to output channel 1.
-
 ![Toly Pools panel](images/computerscare-toly-pools-v2.webp)
+
+Rotate a polyphonic signal and choose its output channel count. A rotation of 1 moves input channel 2 to output channel 1.
 
 - **Number of Output Channels Offset:** **A** (automatic) matches the input channel count. The channel-count CV adds 1.6 channels per volt, rounded to the nearest channel.
 - **Rotation Offset:** The knob sets the rotation in channels. Rotation CV adds 1.6 channels per volt, rounded to the nearest channel.

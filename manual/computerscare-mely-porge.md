@@ -1,6 +1,6 @@
-Process up to 16 channels of a polyphonic signal with a separate insert for each channel.
-
 ![Mely Porge panel](images/computerscare-mely-porge.webp)
+
+Process up to 16 channels of a polyphonic signal with a separate insert for each channel.
 
 Say you have a 4 channel polyphonic signal, and you want to replace the 3rd channel with something else. Patch into the main input, set channel 3 to **Insert** and patch your "insert" signal into ch3.
 

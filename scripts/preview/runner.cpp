@@ -26,7 +26,7 @@ static void captureRack(widget::Widget* content, const std::string& output, floa
   capture(&frame, output + "/00-rack.png", scale);
 }
 
-static void renderDebugModes(plugin::Plugin& plugin, const std::string& output, float scale) {
+static void renderDebugModes(plugin::Plugin& plugin, const std::string& output, float scale, bool voltsOnly) {
   using Debug = ComputerscareDebug;
   modelDebugPreview->plugin = &plugin;
   auto row = std::unique_ptr<widget::Widget>(new widget::Widget);
@@ -39,7 +39,7 @@ static void renderDebugModes(plugin::Plugin& plugin, const std::string& output, 
   const float bars[] = {6.f, 8.6f, 5.f, 1.7f, 2.1f, 9.8f, 5.4f, 3.9f,
                         6.9f, 7.1f, 8.4f, 4.5f, 8.6f, 9.9f, 6.1f, 4.1f};
   const int semitones[] = {19, 18, 11, 6, 24, 5, 5, -23, 3, -13, -9, 5, 3, 2, 17, 11};
-  for (int i = 0; i < 3; ++i) {
+  for (int i = 0; i < (voltsOnly ? 1 : 3); ++i) {
     auto* panel = static_cast<ComputerscareDebugWidget*>(modelDebugPreview->createModuleWidget(nullptr));
     row->addChild(panel);
     auto& state = panel->previewState;
@@ -79,8 +79,26 @@ int main(int argc, char** argv) {
       return 0;
     }
     const std::string name = argv[6];
-    if (name == "debug-modes") {
-      renderDebugModes(plugin, argv[3], scale);
+    if (name == "debug-modes" || name == "debug-volts") {
+      renderDebugModes(plugin, argv[3], scale, name == "debug-volts");
+      return 0;
+    }
+    if (name == "goly-sigmoid") {
+      auto* model = modelComputerscareGolyPenerator;
+      model->plugin = &plugin;
+      auto* module = model->createModule();
+      context.engine->addModule(module);
+      for (auto* param : module->paramQuantities) {
+        if (param->name == "Algorithm") param->setValue(1.f);
+        if (param->name == "Channel Center") param->setValue(-1.f / 32.f);
+        if (param->name == "Channel Spread") param->setValue(.9f);
+        if (param->name == "Output Scale") param->setValue(20.f);
+        if (param->name == "Display Color") param->setValue(5.15f);
+      }
+      auto* panel = model->createModuleWidget(module);
+      for (int i = 0; i < 128; ++i) module->process({44100.f, 1.f / 44100.f, i});
+      panel->step();
+      captureRack(panel, argv[3], scale);
       return 0;
     }
     if (name == "groups") {

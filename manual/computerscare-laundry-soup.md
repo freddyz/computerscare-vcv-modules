@@ -1,6 +1,6 @@
-Laundry Soup is a trigger sequencer that takes text as input. If you connect a clock signal to the "clk" input, and type `1` in the top text box, the top "out" output will send a trigger each clock. `2` sends a trigger every 2 clock signals. The pattern: `31` will behave as a `/3` clock divider, followed by a `/1` clock divider, so it will emit a trigger on the 1st and 4th clock signals, and then repeats this pattern forever or until reset.
-
 ![Laundry Soup](images/laundry-soup-basic-2.webp)
+
+Laundry Soup is a trigger sequencer that takes text as input. If you connect a clock signal to the "clk" input, and type `1` in the top text box, the top "out" output will send a trigger each clock. `2` sends a trigger every 2 clock signals. The pattern: `31` will behave as a `/3` clock divider, followed by a `/1` clock divider, so it will emit a trigger on the 1st and 4th clock signals, and then repeats this pattern forever or until reset.
 
 ### Text Input:
 

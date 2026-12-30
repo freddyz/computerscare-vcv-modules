@@ -1,6 +1,6 @@
-Trigger & CV sequencer with a mantra: turn one knob, get an interesting sequence. Horse a Doodle Doo is not random. The same parameter values will always produce the same trigger & CV sequence
-
 ![Computerscare Horse a Doodle Doo](images/horse-a-doodle-doo.jpg)
+
+Trigger & CV sequencer with a mantra: turn one knob, get an interesting sequence. Horse a Doodle Doo is not random. The same parameter values will always produce the same trigger & CV sequence
 
 ## Pattern:
 

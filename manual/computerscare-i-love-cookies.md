@@ -1,6 +1,6 @@
-Sequence signals and CV by typing a pattern of knob values, inputs and voltages. Because after all, don't we all love cookies?
-
 ![I Love Cookies panel](images/computerscare-i-love-cookies.webp)
+
+Sequence signals and CV by typing a pattern of knob values, inputs and voltages. Because after all, don't we all love cookies?
 
 Knobs are labeled with lowercase letters a-z. Inputs are labeled with uppercase letters A-Z. Type `abcd` in the top row and patch a clock into clk. You'll get the values of knobs a, b, c, and finally d. Then back to a.
 

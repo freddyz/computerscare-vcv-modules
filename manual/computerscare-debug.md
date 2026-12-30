@@ -1,6 +1,6 @@
-Polyphonic voltmeter, sample & hold, and random voltage source.
+![Debug showing voltages](images/computerscare-debug.webp)
 
-![Debug showing voltages, unipolar bars and note names in three color themes](images/computerscare-debug-basic.webp)
+Polyphonic voltmeter, sample & hold, and random voltage source.
 
 ## A few things to try
 
@@ -29,6 +29,8 @@ The clock mode decides when to take a sample. The input mode decides what to sam
 The polyphonic output carries the voltages on the display. With a polyphonic clock or input mode, the corresponding cable sets the channel count. With both set to Polyphonic you get the smaller of the two counts. Otherwise you get 16 channels. With neither cable patched you also get 16.
 
 ## Right-click options
+
+![Debug showing voltages, unipolar bars and note names in three color themes](images/computerscare-debug-basic.webp)
 
 - **Display** picks Text, Bars, or Text + Bars.
 - **Text** shows volts, note names with sharps or flats, or MIDI note numbers. Try plugging in the output of a quantizer. 0V is C4. A little more and you'll see how many cents sharp you are. Changing the display leaves the output voltage alone.

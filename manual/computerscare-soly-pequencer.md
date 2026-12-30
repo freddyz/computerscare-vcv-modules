@@ -1,6 +1,6 @@
-Step through the voltages of a polyphonic input. A polyphonic **Clock** can advance multiple sequences independently.
-
 ![Soly Pequencer panel](images/computerscare-soly-pequencer.webp)
+
+Step through the voltages of a polyphonic input. A polyphonic **Clock** can advance multiple sequences independently.
 
 The panel's Clock and Reset buttons apply to every sequence.
 

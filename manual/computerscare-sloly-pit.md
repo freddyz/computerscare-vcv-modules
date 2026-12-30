@@ -1,6 +1,6 @@
-Polyphonic utility for splitting a polyphonic input into multiple mono or polyphonic outputs
+![Sloly Pit panel](images/computerscare-sloly-pit.webp)
 
-![Sloly Pit Custom routing](images/sloly-pit-custom.webp)
+Polyphonic utility for splitting a polyphonic input into multiple mono or polyphonic outputs
 
 ## Routing modes
 
@@ -25,6 +25,8 @@ Pull out cable 4. Now the first output has channels 1 through 5.
 ![Sloly Pit Dynamic Above routing](images/sloly-pit-above.webp)
 
 ## Custom
+
+![Sloly Pit Custom routing](images/sloly-pit-custom.webp)
 
 Make up your own routing for each of the 16 outputs. Click a row to edit it. Click a yellow box to change an input channel, or **[+]** to add one. Choose **(end here)** to shorten the list.
 

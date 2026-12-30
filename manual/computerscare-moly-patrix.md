@@ -1,6 +1,6 @@
-Polyphonic matrix mixer
-
 ![Moly Patrix](images/moly-patrix.jpg)
+
+Polyphonic matrix mixer
 
 ## Knobs
 

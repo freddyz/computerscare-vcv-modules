@@ -1,6 +1,6 @@
-Visual feedback Module. The effect is like plugging a video camera into a TV and then pointing the camera back at the TV.
-
 ![Portaloof showing live Rack feedback](images/portaloof-basic.webp)
+
+Visual feedback Module. The effect is like plugging a video camera into a TV and then pointing the camera back at the TV.
 
 Drag the right edge to make the screen bigger. Try turning **ROT** just a tiny bit. Now patch a slow LFO into **ROT** and turn the attenuverter up just a tiny bit.
 

@@ -1,6 +1,6 @@
-Edit 16 bands of CV, each with up to 16 output channels.
-
 ![Voly Pector panel](images/computerscare-volypector.webp)
+
+Edit 16 bands of CV, each with up to 16 output channels.
 
 ## Outputs
 

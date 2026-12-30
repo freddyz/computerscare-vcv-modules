@@ -1,6 +1,6 @@
-Turn a section of a patch into a module. Cables going into or out of the selection are exposed on the Beekapoo front panel.
-
 ![Beekapoo panel](images/computerscare-beekapoo.webp)
+
+Turn a section of a patch into a module. Cables going into or out of the selection are exposed on the Beekapoo front panel.
 
 Say you have an oscillator patched into a filter, and you keep copying the two of them from patch to patch. Select them both, right-click and choose **Create Beekapoo**. Click the eye, turn on **Expose**, click the cutoff knob and hit **Done**. Now you've got a little 8 HP oscillator with a filter knob. Hit **Save** to use it in another patch.
 
