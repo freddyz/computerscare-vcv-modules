@@ -1,10 +1,12 @@
-Patch matrix with 16 scenes. If multiple buttons are active for a single row, the 2 active input signals will be summed.
+Patch matrix with 16 scenes. Inputs are on the left, outputs are along the bottom. Turn on a few buttons in the same column and those inputs get added together.
 
 ![Father & Son Patch Sequencer](images/patch-sequencer-basic-2.webp)
 
 ### Buttons:
 
-**Patch Matrix:** Grid of 100 buttons. When the button is lit in green, it means that the input column and output row is connected for the step that is being edited. When the button is lit in red, it means that the input column and output row is connected for the currently active step.
+**Patch Matrix:** Each row is an input and each column is an output. So, to connect input 3 to output 1, turn on the 3rd button down in the first column.
+
+Green lights show the scene you're editing. Red lights show the scene that's playing. You can have a lot of fun setting these up while the thing is running.
 
 **Clock (clk):** Moves to the next active step. If the sequence length is set to greater than 1, the red lights in the patch matrix will change.
 
@@ -18,7 +20,7 @@ Patch matrix with 16 scenes. If multiple buttons are active for a single row, th
 
 ### Input Jacks:
 
-**Input Column:** 10 input jacks for any sort of signal you want.
+**Inputs:** 10 input jacks for any sort of signal you want.
 
 **Clock (clk):** Moves to the next active step. If the currently active step is equal to the number-of-steps, it will go back to step 1. Does the same thing as the 'Next Active Step Button'.
 
@@ -30,9 +32,9 @@ Patch matrix with 16 scenes. If multiple buttons are active for a single row, th
 
 ![ComputerscarePatchSequencerRightClickOptions](images/patch-sequencer-right-click-options.webp)
 
-**Only Randomize Active Connections:** Only input rows/output columns with patch cables connected will be randomized. Default is un-checked.
+**Only Randomize Active Connections:** On by default. Each patched output picks one of the patched inputs. Turn this off to randomize the whole grid, including the unpatched rows and columns, using the method below.
 
-## Which Step to Randomize (3 options):
+### Which Step to Randomize (3 options):
 
 **Edit step:** The patch matrix for the step that is currently being edited will be randomized
 
@@ -40,19 +42,23 @@ Patch matrix with 16 scenes. If multiple buttons are active for a single row, th
 
 **All steps:** All patch matrices for all steps will be randomized
 
-## Output Row Randomization Method (4 options):
+### Output Row Randomization Method
+
+With **Only Randomize Active Connections** off, each output column gets one of the following treatments.
 
 **One or none:** 70% chance that one randomly-selected input button will be enabled
 
 **Exactly one:** Exactly one randomly-selected input button will be enabled
 
-**Zero or more** Each input button has a 20% chance of being enabled
+**Zero or more:** Each input button has a 20% chance of being enabled
 
 **One or more:** One randomly-selected input button will be enabled, and the rest have a 20% chance each of being enabled
 
 ### Output Jacks:
 
-**Output Row:** 10 output jacks which output the sum of the signals in that particular column.
+**Outputs:** Each of the 10 outputs sums its column, poly channel by poly channel.
+
+Right-click and choose **Output Polyphony**. On **Automatic**, each output takes the largest channel count of the inputs connected to it in the current scene. You can also set all the outputs to a fixed number of channels.
 
 _Inspired by Strum's Patch Matrix, Bidoo's ACnE Mixer, and Fundamental Sequential Switch_
 

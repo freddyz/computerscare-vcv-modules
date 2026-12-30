@@ -7,9 +7,10 @@ Polyphonic matrix mixer
 - Global input scale: attenuverter for all input channels
 - Global input offset: offset voltage for all input channels
 - Input channel attenuverters: Left column, individual attenuverters for each input channel
-- Polyphony: Set either "auto" (when turned all the way to the left, number of output channels will be equal to number of input channels) or set explicitly the output number of output channels in the polyphonic signal, from 1-16
-- Grid: 256 attenuverters for controling how much of channel Y input gets to channel X output
-- Output channel attenuverters: Right column, individual attenuverters for each output channel. Note that the orientation of this is transposed. Outputs in the grid are rows, but displayed here as columns. Change the polyphony knob to see visually how the orientation is setup
+- Polyphony: Auto matches the input channel count. Or set it to 1–16.
+- Grid: 256 attenuverters. Each row is an input channel and each column is an output channel. Turn up the knob in row 3, column 1 to send input 3 to output 1.
+- Output channel attenuverters: Right column. These are a little confusing because they're lined up vertically. The top one adjusts the sum of the first column, the next one adjusts the second column, etc.
+
 - Global output offset: offset voltage for all output channels
 - Global output scale: attenuverter for all output channels
 
@@ -17,8 +18,14 @@ Polyphonic matrix mixer
 
 - Polyphonic input: input signal
 - Input trim CV: control the input scale. When connected, the input scale knob acts as an attenuverter for this input. Connect a polyphonic signal to control each input channel's scaling individually
-- Output trim CV: control output scale. Wen connected, the output scale knob acts as an attenuverter for this input. Polyphonic signal can scale each output channel individually.
+- Output trim CV: control output scale. When connected, the output scale knob acts as an attenuverter for this input. Polyphonic signal can scale each output channel individually.
 
-### Quirks
+#For either trim CV input, 10V gives you the same gain as leaving it unplugged. 5V cuts it in half. A mono CV affects all channels.
+
+## Right-click options
+
+**Knob Color Mode** lets you see the knob values in color. Adjust the strength, hue and fade to taste.
+
+## Quirks
 
 - Moly Patrix doesn't do any clipping of signals, so it is happy to output voltages of 100s of volts. Use the global output or input attenuation knobs to keep everything under control

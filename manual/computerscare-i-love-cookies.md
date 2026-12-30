@@ -2,7 +2,11 @@ Sequence signals and CV by typing a pattern of knob values, inputs and voltages.
 
 ![I Love Cookies panel](images/computerscare-i-love-cookies.webp)
 
-Knobs are labeled with lowercase letters: a-z. Inputs are labeled with uppercase letters A-Z. Programming in the sequence: `abcd` will sequentially output the values of knobs a, b, c, and finally d. It will then loop back to step 1: knob a again. An exact voltage can be programmed by enclosing the value in square brackets. For example: `<4.20>`. Following a sequence of values (lowercase, uppercase, or exact value) with "@8" will loop the sequence after 8 steps. 8 is not a special value, any number is allowed after the "@" symbol. Here is an example with some I Love Cookies inputs their equivalents:
+Knobs are labeled with lowercase letters a-z. Inputs are labeled with uppercase letters A-Z. Type `abcd` in the top row and patch a clock into clk. You'll get the values of knobs a, b, c, and finally d. Then back to a.
+
+You can program an exact voltage by enclosing it in angle brackets, eg. `<4.20>`.
+
+Following a sequence with `@8` will loop it after 8 steps. 8 is not a special value, any number is allowed after the `@` symbol.
 
 ```
 Input           Equivalent Input
@@ -29,17 +33,22 @@ Input           Equivalent Input          Comment
 [A,cde]@5       AAAAAcdecd                5 steps from input "A", then 5 steps of "cde"
 ```
 
-=======
+## Parentheses
+
+Say you want to play `abc`, then `abd`, then `abc` again. You can type `abcabd` or `ab(cd)`. Each time you get to the parentheses you play the next thing inside them.
 
 ```
-Input           Equivalent Input
-
-a@3             aaa
-ab@5            ababa
-<1><0>@8        <1><0><1><0><1><0><1><0>
-abcde@8         abcdeabc
-abcdef@3        abc
+ab(cde)   abcabdabe
+(aB)(cd)  acBd
 ```
+
+## Clock and reset
+
+The global clock and reset go to all the rows. Plugging a clock into a row gives it its own clock. Same thing with reset. The EOC output goes high with the clock on the first step of the sequence.
+
+## Right-click options
+
+**Knob Range** changes the voltages of a-z. An exact voltage like `<4.20>` will still be 4.20V. Try **Wiggle Knobs** if you like the pattern but want it a little different. **Randomize Text Fields** writes new patterns.
 
 All of the following are valid I Love Cookies programs:
 

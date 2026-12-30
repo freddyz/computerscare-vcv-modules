@@ -19,7 +19,14 @@ When enabled, the image follows Rack's room brightness. Turn this off to keep th
 
 ### Keyboard Controls
 
-Shows the keyboard shortcuts for moving, zooming, resetting, and mirroring the image.
+Hover over the module to use these.
+
+- **A S D W** move the image. **Z X** zoom.
+- **Q E** rotate a quarter turn in either direction.
+- **P** starts and stops the animation. With it stopped, use **J L** to go back and forth a frame at a time. **K** goes to the first frame.
+- **M** starts and stops the slideshow.
+
+Right-click and choose **Hide panel** if you just want the image.
 
 ### Load image (PNG, JPEG, BMP, GIF)
 

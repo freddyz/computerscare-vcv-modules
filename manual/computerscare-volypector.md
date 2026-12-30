@@ -25,26 +25,19 @@ This can be useful for MIDI mapping the main knobs: apply CV to the Focus CV inp
 
 ## Randomize
 
-- RAND: replace-randomizes all band/channel values
-- WIG: wiggles all band/channel values from their current positions
-- INIT: initializes all band/channel values and all band/channel scale/offset values
-- Randomize Output Channel input: each polyphonic input channel randomizes the matching channel across all bands
-- Randomize Output Band input: each polyphonic input channel randomizes the matching band across all channels
-- Randomize all input: any high input channel randomizes all band/channel values
-- Wiggle Output Channel input: each polyphonic input channel wiggles the matching channel across all bands
-- Wiggle Output Band input: each polyphonic input channel wiggles the matching band across all channels
-- Wiggle all input: any high input channel wiggles all band/channel values
-- Initialize Output Channel input: each polyphonic input channel initializes the matching channel across all bands
-- Initialize Output Band input: each polyphonic input channel initializes the matching band across all channels
-- Initialize all input: any high input channel initializes all band/channel values and all band/channel scale/offset values
-- Randomize Probability and Range Scale affect RAND and randomize trigger inputs
-- Wiggle Probability and Range Scale affect WIG and wiggle trigger inputs
+**RAND** picks new voltages. **WIG** wiggles the ones you already have. **INIT** resets all the values, scales and offsets.
 
-CV adds `voltage / 10` to each Probability or Range Scale knob.
+Each has 3 trigger inputs. Try sending a trigger on channel 3 of a polyphonic cable.
 
-Range Scale narrows RAND's full knob range. Wiggle Range Scale sets WIG movement from 0x to 2x the normal +/-2V movement, or up to 3x with CV.
+- **Channel** changes the 3rd voltage on every output.
+- **Band** changes all 16 voltages on output C.
+- **All** does the whole thing. A trigger on any channel will do.
 
-Rack initialize resets the visible Probability and Range Scale knobs to 100%.
+RAND and WIG each have their own Probability and Range Scale. Try RAND at 10% probability. Each time you hit it, about a tenth of the knobs will get new values. Turn down Range Scale to narrow the range.
+
+WIG at 100% Range Scale moves a knob up to 2V either way. At 200% it's 4V. CV adds 10 percentage points per volt to either control, so with CV you can get WIG up to 300%.
+
+Rack's Initialize sets the probability and range knobs back to 100%.
 
 ## Right-Click Options
 
@@ -67,12 +60,12 @@ Hold **~** or **F2** over the module to show shortcut badges and the keyboard gu
 
 ### Multiple selections
 
-Mod+click a band or channel button to add or remove it. Mod is Cmd on macOS, Ctrl elsewhere. A normal click returns to one selection. Up to four can be selected; a fifth click is ignored. At least one stays selected. Switching between bands and channels starts a new selection; the two axes cannot both have multiple selections.
+Mod-click a few letters to edit several bands at once. Mod is Cmd on Mac, Ctrl elsewhere. Try clicking A, then Mod-clicking C and F. With just those outputs patched and the polyphony set to 4, you've got 3 groups of 4 knobs. You can do the same thing with the numbered channels.
 
-Selected bands each get a block of channel knobs. Selected channels each get a block of band knobs. Each group’s normal offset and scale knobs sit above its values. Hover a value or band offset/scale knob to see its patched destinations. Dense selections hide these pairs; select one band/channel to access them. Multi-selection shows connected bands and channels within the polyphony setting. With no outputs connected, all bands remain available.
+Mod-click again to remove one, or click normally to go back to one. You can select up to 4 bands or 4 channels. The selection saves with the patch. Plugging in Focus CV takes you back to one view.
 
-Inactive members are hidden automatically; explicitly selecting an inactive band or channel still shows its controls. Its main knobs are grey but editable; offset and scale keep their normal colors.
+To make room, Voly Pector leaves out unpatched bands and channels above the polyphony setting. With nothing patched you get all the bands. If you specifically select an inactive one you can still edit its grey knobs.
 
-Groups share the available height evenly. Values use a regular two-, three-, or four-column grid, with each row rising evenly to the right. Labels stay above the left side of each knob. Incomplete rows keep the same column positions. Knobs shrink to fit; offset/scale controls are hidden when space is too tight. The module always stays 8HP. Drag to edit, hold Mod for fine adjustment, double-click to reset, or right-click to enter a value. Changes support undo even after switching views.
+Hover a value or band scale/offset knob to see where it's patched. If there's no room for the scale and offset knobs, click a single letter or number to get them back.
 
-Z and X/Mod+W affect only the values displayed in the selected blocks, leaving offset/scale alone. Focus CV takes precedence and shows one view. Selections are saved with the patch. Existing single-view parameter mappings are unchanged.
+**Z** and **X** only randomize or wiggle the values you can see. Scale and offset stay put.

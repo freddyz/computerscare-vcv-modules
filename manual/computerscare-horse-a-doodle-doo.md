@@ -10,13 +10,13 @@ Selects a unique trigger & CV sequence. Small changes in the pattern value lead 
 
 ### Pattern Spread:
 
-How much the pattern changes through the polyphony. If this is set to 0%, every polyphonic channel will output the exact same trigger & CV sequence.
+How much the pattern changes through the polyphony. At 0% all channels start with the same pattern number. You can still get very different sequences by spreading out the lengths or densities, or plugging in polyphonic CV.
 
 ![Horse a Doodle Doo pattern spread tooltip](images/horse-pattern-spread-tooltip.jpg)
 
 ## Length:
 
-Select how many steps are in the sequence.
+Select how many steps are in the sequence, from 2 to 64.
 
 ## Length Spread:
 
@@ -34,12 +34,20 @@ How the density changes across the poly channels. If this is set positive, highe
 
 ![Horse a Doodle Doo density spread tooltip](images/horse-density-spread-tooltip.jpg)
 
-All sections include a CV input and attenuverter for explicily setting the pattern, length, and density of each poly sequence.
+Pattern, Length and Density each have a CV input and attenuverter. Try patching a polyphonic signal into Length CV. With the attenuverter all the way up, 1V adds one step.
+
+## Clock, reset and polyphony
+
+Patch a clock into **clk**. Changes to the pattern, length and density normally wait until the sequence comes around again. To hear your changes sooner, hit reset. The next clock plays step 1.
+
+**EOC** goes high on the first step of the next cycle. So if you set Length to 7 and Density to 0%, you still have a perfectly good divide-by-7 clock.
+
+Set the number of poly channels with the polyphony knob. At **A** it takes the largest channel count from Clock, Pattern, Length and Density. A mono clock advances all channels together.
 
 ## Modes of operation (mode knob, or right click menu):
 
-- Each channel outputs independent pulse & CV sequence
-- All channels triggered by Ch. 1 sequence: The CV of every channel will only change when ch1's does. All channels triggers are set to ch1
+- Independent: Each channel plays its own pulse & CV sequence
+- All channels triggered by Ch. 1 sequence: Every channel plays channel 1's rhythm with its own CV sequence.
 - Trigger Cascade: Each channel is triggered by the previous channel's trigger sequence
 - EOC Cascade: Each channel is triggered by the previous channel's EOC
 
@@ -47,9 +55,12 @@ Enable tooltips and hover over the main "pattern" knob for a visualization of ho
 
 ![Horse a Doodle Doo Right click options](images/horse-right-click.webp)
 
-## Right Click options
+## Right-click options
 
-- CV Offset: Global offset voltage for all CV sequences
-- CV Scale: Global scale for all CV sequences
-- CV Phase: Change this to keep the same trigger sequences but change the CV sequence
-- Persist current step on save: Saves and restores the current step position of each polyphonic sequence with the patch. Legacy behavior resets the sequencers to step 0 on launch.
+**CV 1 Configuration** and **CV 2 Configuration** each have their own Scale, Offset and Variation. For instance, patch CV 1 to the pitch of an oscillator and CV 2 to the cutoff of a filter. If you like the melody but want the filter to do something else, change CV2 Variation. The melody and the rhythm stay the same.
+
+**Gate Output Mode** lets you pass the incoming clock through on each hit, or use **Variable gates**. In the first case a short trigger in gives you a short trigger out. In the second, Horse makes up a pattern of gate lengths based on the time until the next hit.
+
+Under **Gate Length Configuration**, try turning Scaling all the way down and setting Minimum to 0.5. Each gate will last about half the time until the next hit. Turn Scaling back up for different lengths. Variation changes the pattern of lengths without changing which steps fire.
+
+**Persist current step on save** saves the current position of each polyphonic sequence with the patch.

@@ -1,5 +1,6 @@
+import { promisify } from "node:util";
 import { createHash } from "node:crypto";
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { join, extname } from "node:path";
@@ -43,7 +44,36 @@ function parse(source) {
   return { tokens, ids };
 }
 
-function render(page, pages, images, dir, version) {
+function moduleHeader(plugin, page) {
+  const mod = plugin.modules.find((m) => m.slug + ".md" === page);
+  if (!mod) return "";
+  const library = "https://library.vcvrack.com";
+  const tags = (mod.tags || [])
+    .map(
+      (tag) =>
+        `<a href="${library}/?tag=${encodeURIComponent(tag)}">${escape(tag)}</a>`,
+    )
+    .join(" ");
+  const link = (url, label) =>
+    /^https?:\/\//.test(url)
+      ? `<p><a href="${escape(url)}">${label}</a></p>`
+      : "";
+  return `<header>
+<h2><a href="${library}/">Library</a> / <a href="/plugin.md">${escape(plugin.brand)}</a> ${escape(mod.name)}</h2><hr>
+<div class="listing">
+<div class="panel"><img alt="Rendering ${escape(mod.name)}…" src="/panels/${encodeURIComponent(mod.slug)}.png"></div>
+<div class="info"><p>${escape(mod.description || "")}</p><p class="tags">${tags}</p><hr>
+<p>${escape(plugin.version || "")}</p><p><a href="#manual">User manual</a></p>
+<p>Author: ${escape(plugin.author || "")}</p>
+${plugin.authorEmail ? `<p>Author email: ${escape(plugin.authorEmail)}</p>` : ""}
+${link(plugin.sourceUrl, "Source code")}${link(plugin.changelogUrl, "Changelog")}
+<p>License: ${escape(plugin.license || "")}</p>
+<p>Plugin: <a href="/plugin.md">${escape(plugin.name)}</a></p>
+<p><a href="${library}/?brand=${encodeURIComponent(plugin.brand)}">Browse all modules from ${escape(plugin.brand)}</a></p>
+</div></div><hr></header>`;
+}
+
+function render(page, pages, images, dir, version, plugin) {
   const parsed = new Map();
   function get(name) {
     if (!parsed.has(name)) parsed.set(name, parse(read(join(dir, name))));
@@ -97,11 +127,36 @@ function render(page, pages, images, dir, version) {
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${title}</title><link rel="stylesheet" href="/preview.css">
 <nav><a href="/plugin.md">computerscare</a><select aria-label="Manual">${options}</select><small>Local preview</small></nav>
+${moduleHeader(plugin, page)}
 <main>${warning}<h1 id="manual">${title}</h1>${md.renderer.render(tokens, md.options, {})}</main>
 <script src="/reload.js" data-version="${version}"></script></html>`;
 }
 
-export function preview(root = repo) {
+async function renderPanel(slug) {
+  const output = join(repo, "build/docs/panels", slug);
+  await promisify(execFile)(
+    join(repo, "scripts/preview-module.sh"),
+    [slug, "--browser", "--output", output],
+    { cwd: repo, maxBuffer: 8 * 1024 * 1024 },
+  );
+  return readFileSync(join(output, "00-browser.png"));
+}
+
+export function preview(root = repo, generatePanel = renderPanel) {
+  // The Rack preview script shares a plugin build and runner across modules.
+  const panels = new Map();
+  let queue = Promise.resolve();
+  function panel(slug) {
+    if (!panels.has(slug)) {
+      const pending = queue.then(() => generatePanel(slug));
+      panels.set(slug, pending);
+      queue = pending.then(
+        () => {},
+        () => panels.delete(slug),
+      );
+    }
+    return panels.get(slug);
+  }
   const dir = join(root, "manual");
   const manifest = join(root, "plugin.json");
   const assets = new Map(
@@ -137,9 +192,9 @@ export function preview(root = repo) {
         pages.set(name, name.slice(0, -3));
     for (const name of pages.keys())
       if (!names.includes(name)) pages.delete(name);
-    return { version, images, pages };
+    return { version, images, pages, plugin };
   }
-  return createServer((req, res) => {
+  return createServer(async (req, res) => {
     const send = (code, type, body) => {
       res.writeHead(code, {
         "Content-Type": type,
@@ -163,8 +218,16 @@ export function preview(root = repo) {
           name.endsWith(".js") ? "text/javascript" : "text/css",
           read(assets.get(name)),
         );
-      const { version, images, pages } = snapshot();
+      const { version, images, pages, plugin } = snapshot();
       if (name === "version") return send(200, "text/plain", version);
+      const slug = /^panels\/(computerscare-[\w-]+)\.png$/.exec(name)?.[1];
+      if (
+        slug &&
+        pages.has(slug + ".md") &&
+        plugin.modules.some((m) => m.slug === slug)
+      ) {
+        return send(200, "image/png", await panel(slug));
+      }
       if (images.has(name))
         return send(
           200,
@@ -175,7 +238,7 @@ export function preview(root = repo) {
         return send(
           200,
           "text/html; charset=utf-8",
-          render(name, pages, images, dir, version),
+          render(name, pages, images, dir, version, plugin),
         );
       send(404, "text/plain", "Manual or image not found");
     } catch (err) {
@@ -189,7 +252,10 @@ export function preview(root = repo) {
   });
 }
 
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
   const args = process.argv.slice(2);
   const positional = args.filter((arg) => arg !== "--no-open");
   const module = positional[0] || "plugin";

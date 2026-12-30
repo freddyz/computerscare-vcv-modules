@@ -4,32 +4,43 @@ Phlooper is a sampler geared towards phased playback of the same sample, a la St
 
 ## Quick start
 
-1. Connect audio to **L / mono**, optionally adding **R** for stereo.
-2. Press **Record** to begin; press again to finish. The first recording sets the shared duration, up to 60 seconds.
-3. Choose the number of loops and adjust **Offset** to hear them drift.
-4. Choose **Length (ms)**, **Length %**, **Speed %**, or **Beats** above the display.
+Set the number of loops to 4. Plug something into **L / mono** and hit **Record**. Hit it again after a second or so. Or just drop a WAV on the module.
 
-A mono input feeds every loop. Polyphonic inputs feed matching loops; missing channels are silent. An unpatched R copies the corresponding L channel. The first recording fills all sixteen loops, including those outside the selected loop count.
+Choose **Length (ms)** above the display and set **Offset** to −10 ms. Say you recorded exactly one second. Your four loops are now 1000, 990, 980 and 970 ms long. Hit **Restart** and listen to them go out of sync. When you get a rhythm you like, hit **Hold**.
+
+Now try +10 ms. Instead of chopping 10 ms off the end of each successive loop, you're adding 10 ms of silence.
 
 ## Loop count
 
-The two-part loop selector sets the number of loops and how new loops are filled. **Cycle** repeats existing recordings in order (1, 2 → 1, 2, 1, 2, 1, 2). **Normal** repeats a single recording, otherwise adds silence. **Zero** adds silence; **Stall** copies the last existing recording. Added recordings are independent: overdubbing or erasing one does not change its source. Reducing the loop count preserves recordings for later. WAV import still fills all sixteen loops.
+A mono cable feeds all the loops. With a polyphonic cable, channel 1 goes to loop 1, channel 2 to loop 2, etc. Missing channels are silent. Leave **R** unplugged for mono.
+
+The first recording sets the length for all the loops, up to 60 seconds. Say you recorded two loops, A and B, and now you want six. The other half of the loop selector determines what you get.
+
+```
+Cycle    ABABAB
+Normal   AB0000
+Zero     AB0000
+Stall    ABBBBB
+```
+
+0 is silence. **Cycle** is the default. If you only had one loop to begin with, **Normal** would give you AAAAAA and **Zero** would give you A00000.
+
+These are copies. You can erase loop 3 without erasing loop 1. Turning the number of loops down and back up again doesn't erase anything either.
 
 ## Recording and transport
 
-- **Record:** overdub loops enabled by the Record button or input after the first recording. **Rec mix** sets how much input replaces the stored audio. The context menu’s default **Blend** mode progressively replaces it; **Add** retains the old audio and adds input at the selected amount.
-- **Erase:** silence the portion beneath moving heads while held. Erasing takes priority over recording.
-- **Restart:** return heads controlled by the Restart button or input to their region’s starting point, or their captured position while held.
-- **Stop:** freeze playback, recording, and erasing; release to resume from the same position.
-- **Mute:** silence loops while heads, recording, and EOC continue. Dry input remains audible according to **Out mix**.
+Hit **Record** again to overdub. With **Blend** (the default), **Rec mix** all the way up replaces the old recording. Choose **Add** in the right-click menu to keep the old recording and add some more to it.
 
-Panel buttons affect all active loops. Mono gate/trigger cables affect all loops; polyphonic cables control matching loops, with missing channels inactive. Hold is global and uses channel 1 only.
+- Hold **Erase** to erase whatever the playheads pass over, even if you're recording.
+- **Restart** goes back to the beginning of each loop. With **Hold** on it goes back to wherever the playheads were when you hit Hold, going the same direction.
+- **Stop** stops everything, including recording and erasing. Release it to pick up where you left off.
+- **Mute** lets everything keep going, including EOC. You can still hear the dry signal if you have **Out mix** turned down.
 
-Each row has **M** (Mute), **S** (Solo), **P** (Pause), and direction controls. Multiple loops can be soloed; Mute takes priority. The controls start hidden. **Ctrl** shows or hides them; hiding them gives the waveform the full display width.
+Click **Ctrl** to see the controls for each loop. **M** mutes, **S** solos and **P** pauses. You can solo several loops at once. Mute wins over Solo.
 
-Directions are **Forward**, **Reverse**, **Forward then Reverse**, and **Reverse then Forward**. Restart begins the first leg of the chosen direction. While held, it restores the position and direction captured when Hold was enabled. Changing direction modes keeps the current audio position. Ping-pong modes retain the current travel direction; Forward and Reverse use their chosen direction. The direction menu sets every loop together and shows **Mixed** when they differ. Recording and erasing follow playback direction.
+Each loop can go **Forward**, **Reverse**, **Forward then Reverse** or **Reverse then Forward**. Recording and erasing go the same way. Use the direction menu to change them all at once. It says **Mixed** if they differ.
 
-**1-shot** restarts active loops when enabled. Forward or Reverse plays one traversal; alternating directions play both legs, then stop. Restart rearms a shot. Disabling 1-shot resumes looping.
+**1-shot** restarts the loops and plays each once. If you picked one of the back and forth options you get the whole round trip. Hit **Restart** to do it again or turn off **1-shot** to keep looping.
 
 ## Regions and phasing
 
@@ -83,13 +94,11 @@ Releasing Hold restores the selected regions. Start, Length, and Offset changes 
 
 ### Waveform and loop points
 
-The display shows stored audio, playheads, loop brackets, and the original recording’s boundaries. Audio repeats beyond those boundaries so extended loop points stay on a continuous timeline.
+Drag either end of a bracket to change just that loop. The end you moved turns yellow. Right-click it to put it back. You can drag past the end of the recording and come around to the beginning again.
 
-Drag a bracket to edit a loop’s start or end while keeping its opposite point fixed. Edited points turn yellow and take effect immediately. Right-click a bracket to restore that point to its knob-defined position. Knobs and mono CV continue adjusting custom regions relative to their normal layout.
+The knobs and mono CV still move your edited loops. Polyphonic Start, Length or Offset CV takes over until you unplug it. You can't drag the brackets while it's patched or while **Hold** is on.
 
-Polyphonic Start, Length, or Offset CV temporarily takes over the regions and locks all handles. Unpatching restores custom edits. Hold also locks editing. **Reset custom loop points** in the context menu clears all edits; importing or clearing audio does the same. Custom points support Undo/Redo and save with the patch.
-
-**Zoom** fits the selected regions with padding; press again for the full recording. Zoom waits until a knob or bracket drag ends before refitting. The waveform is an overview, so very short transients in long recordings may not appear.
+**Zoom** fits the loops in the display. Click again to see the whole recording. **Reset custom loop points** in the right-click menu puts all the brackets back. Importing or clearing audio does this too.
 
 ## Inputs
 
@@ -128,7 +137,7 @@ Gain and audio output mode do not affect Phase or EOC. Meters follow the loudest
 
 ## WAV files and patches
 
-Use **Import WAV to all loops** or drop a WAV onto the module. Both copy the file into all sixteen loops and restart them. Mono/stereo PCM and floating-point WAV are supported; multichannel files use their first two channels. Files longer than 60 seconds are truncated. A WAV amplitude of 1 corresponds to 5 V.
+Use **Import WAV to all loops** or drop a WAV onto the module. Set the loop count first. Each selected loop gets a copy of the same file and starts at the beginning. Mono/stereo PCM and floating-point WAV are supported; multichannel files use their first two channels. Files longer than 60 seconds are truncated. A WAV amplitude of 1 corresponds to 5 V.
 
 **Export WAV** saves one loop or all sixteen as separate files, including inactive loops. Exports contain the full stored audio as 48 kHz float WAV, preserving mono/stereo, without playback gain, speed, direction, or region cropping. Stop recording before saving or exporting for a consistent snapshot.
 

@@ -147,3 +147,50 @@ aside {
     display: none;
   }
 }
+
+header {
+  max-width: 76em;
+  margin: auto;
+  padding: 0 3em;
+}
+header + main {
+  padding-top: 0;
+}
+header hr {
+  margin: 1em 0;
+}
+.listing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2.5em;
+}
+.panel {
+  max-width: 100%;
+  margin: 1rem 0;
+  color: #666;
+  font-size: 0.9em;
+}
+.panel img {
+  max-height: 760px;
+  object-fit: contain;
+}
+.info {
+  flex: 1 1 18em;
+  min-width: 0;
+}
+.tags a {
+  display: inline-block;
+  background: #eee;
+  color: #444;
+  padding: 0.2em 0.6em;
+  margin-bottom: 0.2em;
+  border-radius: 0.25em;
+}
+@media (max-width: 600px) {
+  header {
+    padding: 0 1em;
+  }
+  .listing {
+    gap: 0;
+  }
+}

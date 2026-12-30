@@ -2,42 +2,43 @@ Process up to 16 channels of a polyphonic signal with a separate insert for each
 
 ![Mely Porge panel](images/computerscare-mely-porge.webp)
 
-## Inputs/Outputs
+Say you have a 4 channel polyphonic signal, and you want to replace the 3rd channel with something else. Patch into the main input, set channel 3 to **Insert** and patch your "insert" signal into ch3.
 
-- Main input: polyphonic input signal
-- Main attenuverter: scales the main input
-- Main offset: offsets the main input
-- Polyphony: Set either "auto" (when turned all the way to the left, number of output channels will be equal to the greater of: number of input channels and the furthest patched or normalized insert input) or set explicitly the output number of channels in the polyphonic signal, from 1-16
-- Main output: polyphonic output
+The main attenuverter and offset apply to the main input. Set Polyphony to 1–16 or leave it on **A**. Auto uses the larger of the main input's channel count and the last patched or normalized insert. Plugging a cable into insert 12 will set the polyphony to at least 12 channels, in "auto" mode.
 
 ## Channels
 
-Each numbered channel has an insert input, attenuverter, mode button, and offset knob.
+Click a mode button to change what happens on that channel. Right-click the module and use **Set all to** if you want all 16 to be set to the same mode.
 
-Click a mode button to set a channel mode:
+- **Add** adds the insert to the main signal.
+- **Insert** replaces the main signal when the insert is patched. The offset works either way.
+- **Crossfade** turns the attenuverter into a crossfader. Hard left is the main signal, hard right is the insert plus its offset.
+- **VCA bipolar** uses the insert as gain. 10V gives you the original signal, -10V turns it upside down.
+- **VCA unipolar** works the same way but negative gain gives you silence.
+- **Minimum** takes the lower voltage.
+- **Maximum** takes the higher voltage.
+- **Compare** gives you 10V if the insert is higher than the main signal, otherwise 0V.
 
-- Add: sum the main input with the channel input
-- Insert: pass the main input unless the channel input is patched, then replace it. The offset knob will always offset the final voltage, whether the insert it patched or not.
-- Crossfade: crossfade between the main input and channel input using the attenuverter knob
-- VCA bipolar: multiplication; main input is the signal, channel input is bipolar gain. Offset knob applies an offset to the gain.
-- VCA unipolar: multiplication; main input is the signal, channel input is unipolar gain. Offset knob applies an offset to the gain.
-- Minimum: output the lesser of the main input and the channel input. Offset knob applies to the channel input before comparison.
-- Maximum: output the greater of the main input and the channel input. Offset knob applies to the channel input before comparison.
-- Compare: output 10V when the channel input exceeds the main input, otherwise 0V. Offset knob applies to the channel input before comparison.
+Except in Crossfade, the insert voltage is multiplied by its attenuverter, then the offset is added. Try **Minimum** with no insert and the offset at 3V. Anything above 3V gets chopped off. Now switch to **Compare** and you'll get a gate whenever the main signal is below 3V.
 
-In Minimum, Maximum, and Compare modes, the channel attenuverter and offset shape the channel side of the comparison (`channel input × attenuverter + offset`); the offset is not re-applied to the output. With nothing patched into a channel, the offset knob alone sets a fixed clamp level (Minimum: ceiling, Maximum: floor) or comparator threshold. Compare always outputs a clean 0V/10V gate.
+## Insert normalization
 
-## Right-Click Options
+Turn on **Normalize polyphonic** and plug a 4 channel cable into insert 7. It feeds 7, 8, 9 and 10, right across the gap between the columns.
 
-- Set all to: set every channel mode at once
-- Insert Normalization: choose whether insert inputs are independent, or normalized from a patched polyphonic insert input
-- Main Input Polyphonic Wrap Mode: choose how main input channels are mapped when the output has more channels than the main input
+Now plug a mono cable into 8. With **Multiple inserts break normalization** off, 9 and 10 still get the last two channels of the first cable. Turn it on and the first cable stops at 7.
 
-## Insert Normalization
+## Main Input Polyphonic Wrap Mode
 
-With `Normalize polyphonic` enabled, a polyphonic insert patched into one channel can fill following insert channels. A new patched insert starts a new run. The first column normalizes through channels 1-8, and can continue into the second column if the source has enough channels.
+Say you have 3 channels coming in (ABC) and set the output to 8 channels.
 
-When `Multiple inserts break normalization` is off, a later shorter insert does not stop an earlier longer insert from continuing after the later insert ends. Turn it on to make a patched insert stop earlier normalization past that point.
+```
+Standard   ABC00000
+Cycle      ABCABCAB
+Zero pad   ABC00000
+Stall      ABCCCCCC
+```
+
+What's the difference between Standard and Zero pad? Try a mono input. Standard gives you `AAAAAAAA` and Zero pad gives you `A0000000`.
 
 ### Quirks
 

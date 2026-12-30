@@ -1,71 +1,51 @@
 Polyphonic utility for splitting a polyphonic input into multiple mono or polyphonic outputs
 
-### Use cases:
-
-- Quickly split a poly signal into multiple poly signals by plugging in an output cable where you want it split (Dynamic modes)
-- 16 fully customizable routings (Custom Mode)
-- Standard poly breakout "split" - 16ch poly signal into 16 mono signals (Single Mode)
-
-## Ports
-
-**Poly in:** Polyphonic input signal to split or route.
-
-**Randomize Trigger:** Trigger input for custom routing randomization. This only affects Custom routing mode. A monophonic trigger performs the same randomization as Rack's module Randomize command. A polyphonic trigger randomizes the matching output's custom route for each triggered poly channel.
-
-**1st through 16th outputs:** Routed outputs. Output channel counts depend on the selected routing mode and custom route contents.
-
-## Routing Modes
-
-Use the mode button, or right-click the module and use **Routing Mode**, to select the active routing behavior.
-
-**Single:** Each output receives the matching input channel as a monophonic output. The 1st output receives input channel 1, the 2nd output receives input channel 2, and so on.
-
-**Dynamic Below:** Connected outputs receive ranges of input channels from their output number up to the next connected output. If no later output is connected, the range continues to the end of the input's channel count.
-
-**Dynamic Above:** Connected outputs receive ranges of input channels from the previous connected output up through their own output number.
-
-**Custom:** Each output uses its stored custom route. A custom route can contain 0 to 16 input channel references, so an output can be silent, mono, or polyphonic.
-
 ![Sloly Pit Custom routing](images/sloly-pit-custom.webp)
 
-### Routing Modes Visualized:
+## Routing modes
 
-**Dynamic Below:**
+Click the mode button or right-click and choose **Routing Mode**.
+
+**Single** is a regular polyphonic splitter. Channel 1 comes out of jack 1, channel 2 out of jack 2, etc.
+
+**Dynamic Below** splits the input wherever you plug in an output cable. Say you have 8 channels coming in and cables in outputs 1, 4 and 6.
+
+```
+1   123
+4   45
+6   678
+```
+
+Pull out cable 4. Now the first output has channels 1 through 5.
+
 ![Sloly Pit Dynamic Below routing](images/sloly-pit-below.webp)
 
-**Dynamic Above:**
+**Dynamic Above** works the other way around. To get the same three groups, plug the cables into 3, 5 and 8.
 
 ![Sloly Pit Dynamic Above routing](images/sloly-pit-above.webp)
 
-**Custom:**
-![Sloly Pit Custom routing](images/sloly-pit-custom.webp)
+## Custom
 
-## Custom Editing
+Make up your own routing for each of the 16 outputs. Click a row to edit it. Click a yellow box to change an input channel, or **[+]** to add one. Choose **(end here)** to shorten the list.
 
-In Custom mode, click an output's row to edit that output's route. The left column shows the selected output's custom route channels. Click an existing yellow box, or the [+] to add a new input channel to the routing. Right clicking the output channel label allows for typing a routing in. There is a shorthand for channels so that each input channel can be represented by a sigle character: 1-9: channels 1 through 9, 0: channel 10, `a` through `f` : channels 11 through 16.
+Right-click an output label to type in a route. Each character is one channel. 1–9 are what you'd expect, 0 is channel 10, a through f are channels 11 through 16. A dash leaves a blank (0V).
 
-## Set Custom Routing To
+```
+4321    First 4 channels, backwards
+1111    Four copies of channel 1
+1-3-    Channels 1 and 3 with blanks in between
+0af     Channels 10, 11 and 16
+```
 
-Right-click the module and use **Set Custom Routing to** to copy one of the generated routing modes into the stored custom routing.
-
-- **Single:** Sets all 16 custom output routes to the matching single-channel route. This does not depend on which outputs are currently connected.
-- **Dynamic Below:** Sets custom routes to the same routes that Dynamic Below would currently generate. If no outputs are connected, all custom routes are cleared.
-- **Dynamic Above:** Sets custom routes to the same routes that Dynamic Above would currently generate. If no outputs are connected, all custom routes are cleared.
-
-This changes the stored Custom routing but does not switch the active routing mode.
+Right-click and use **Set Custom Routing to** to copy Single, Dynamic Below or Dynamic Above into Custom. This is handy if you almost like what Dynamic Below is doing. Copy it, switch to Custom and change the one thing you don't like. The dynamic options use the cables plugged in right now, so with no output cables you'll get 16 empty routes.
 
 ## Randomization
 
-Randomization only changes routes in Custom mode.
+Switch to Custom first. A mono trigger in the randomize input does the same thing as Rack's Randomize. With a polyphonic trigger, channel 3 randomizes output 3, etc.
 
-The **Randomization (Custom mode only)** context-menu section controls how Rack's module Randomize command and the Randomize Trigger input choose custom routes.
+Right-click to set the rules.
 
-The right-click randomization dropdowns set the rules for full-module randomization and trigger-input randomization:
-
-**Input Pool:** Picks from currently active input channels, or from all 16 possible input channels.
-
-**Replacement:** Allows repeated input channels, prevents duplicates, or shuffles each route's existing channels.
-
-**Channel Count:** Keeps each output's current route length, chooses a random length, or uses a fixed length.
-
-**Output Targets:** Changes only connected outputs, or all outputs.
+- **Input Pool** picks from the channels coming in, or all 16.
+- **Replacement** allows repeats, prevents repeats, or shuffles the channels already in each route.
+- **Channel Count** keeps each route's length, picks a random length, matches the input count, or sets a fixed length.
+- **Output Targets** picks all outputs or just the ones with cables.

@@ -8,7 +8,7 @@ A simple starter formula would be `109bpm`, which will emit a 109bpm clock. It c
 
 1. Connect **out** to a trigger or clock input.
 2. Select **Ch 1** in the top-right channel selector.
-3. Write `120bpm` and press **Ctrl+Enter** to submit and start the line.
+3. Write `120bpm` and press **Ctrl/Cmd+Enter** to submit and start the line.
 4. Try `[300 400]ms` for alternating 300 ms and 400 ms intervals.
 5. Add another formula on a new line. With automatic Line advance, Blunch plays each line in turn and loops the page.
 
@@ -56,7 +56,7 @@ Both examples play 300 ms, 400 ms, then 500 ms. An explicit unit inside a group 
 
 ### Nested sequences: parentheses
 
-Inside parentheses, each item takes a turn. A nested sequence supplies its next item each time its turn comes around. Shorter sequences wrap while longer sequences continue.
+Parentheses mean "play the next one of these each time you get here."
 
 ```text
 (.5 .7 (.3 .4))s
@@ -68,7 +68,7 @@ This plays:
 .5s .7s .3s   .5s .7s .4s
 ```
 
-Then the pattern repeats. The inner `.3 .4` sequence advances once per outer pass; it does not play both values at once.
+The first time through you get .3, the next time .4, then back to .3.
 
 For two changing sequences:
 
@@ -192,25 +192,23 @@ External clocks can be used in sequences and random choices just like internal c
 
 ## Editing and selecting channels
 
-Use the channel selector to choose **All** or an individual channel. Selecting a channel does not change the output polyphony.
+**All** shows one line per channel. Put the cursor on a line and hit **Tab** to see the whole page for that channel. Tab again to go back. You can edit channels above the current polyphony too. They're the faded ones.
 
-**All view** shows one formula row per channel. Tab or Shift+Tab switches between All view and the channel under the cursor. Escape also returns to All view. Enter in All view does not navigate. Ctrl+[ and Ctrl+] move between individual channel pages.
+In All you can edit a single-line channel any time. If it has several lines going by, hit Tab to edit them, pause playback, or turn **Line advance** off.
 
-In All view, right-click a row to play or stop that channel, or copy its displayed formula. In channel view, right-click a formula to play from that line or copy it.
+Click or drag across rows to select channels. **Shift+click** or **Shift+Up/Down** extends the selection. **Ctrl/Cmd+click** adds or removes a channel. **Play** applies your edits and starts the selection. **Stop** stops it. **Run** turns the whole thing on and off. Blunch remembers which channels were playing when you save the patch.
 
-You can edit a channel in All view when it is stopped or paused, has only one formula line, or **Line advance** is **Off**. Otherwise, open its channel page to edit. Channels above the selected polyphony are faded but remain editable.
+Right-click a row to play or stop that channel or copy its formula. On a channel page you can right-click a line to start there.
 
 ### Editing during playback
 
-With **Auto-stage valid edits** on, valid edits are submitted automatically. **Wait** selects when they enter playback. Invalid edits leave playback unchanged.
+Say you've got `120bpm@8` going on the first line and `90bpm@4` on the second. You want to change the 120 to 150 without hearing all the numbers you type on the way there.
 
-For example, play `120bpm`, then change it to `90bpm`. With **Wait → Next visit**, the current visit finishes before the new tempo starts. Editing another line does not jump to it.
+With **Auto-stage valid edits** on and **Wait** set to **Next visit**, edit the first line while the second is playing. Next time around you'll get 150. A typo marked in red won't stop the clock.
 
-To prepare a change manually, turn Auto-stage off. Edit the formula, then right-click and choose **Stage changes**, or press **Ctrl/Cmd+Shift+Enter** to stage the channel page. With **Wait → Page**, the changes start together when the page repeats. Correct any red-marked errors before submitting.
+Want to change both lines at once? Turn Auto-stage off, set **Wait** to **Page**, make your changes and hit **Ctrl/Cmd+Shift+Enter**. Both changes go in when the page comes around again.
 
-To start a chosen line immediately, select it and click **Play**. In All view, Play starts the selected channels at their displayed lines. **Ctrl/Cmd+Enter** also submits and starts playback, using Wait for pending changes.
-
-Turning **Run** back on applies valid edits immediately and resumes the remembered channels. **Ctrl/Cmd+Space** applies valid edits and starts all channels.
+**Ctrl/Cmd+Enter** submits and starts playback, respecting Wait. **Ctrl/Cmd+Space** starts all channels with your edits right away.
 
 ### Draft, Next, and Now
 
@@ -235,19 +233,23 @@ Undo with **Cmd/Ctrl+Z**; redo with **Cmd/Ctrl+Shift+Z** or **Cmd/Ctrl+Y**. Undo
 - **Run:** master playback enable.
 - **Block / Line / Page:** momentary reset buttons for the current block, line, or whole channel page. Their inputs perform the same resets.
 - **Time:** speeds up or slows down internal timing. Each +1 doubles the speed; each −1 halves it.
-- **Seed:** positive values give repeatable random choices. Zero, or a negative combined value from CV, uses fresh randomness. The knob itself ranges from 0 to 10 and shows **Random** at zero. `$` blocks use any signed net seed, including zero; `!` blocks always use fresh randomness. Seed knob/CV changes are latched independently by each channel when its seeded pattern restarts: after its counted or timed repeat, or at the end of an enclosing `#` group. Resets and starting a pattern use the latest seed. With Seed CV patched, pattern restarts wait 1 ms before sampling the seed and choosing the first value. This lets a sequencer clocked by EOB, EOL, or EOP supply its new seed for the upcoming pattern.
+- **Seed** goes from 0 (Random) to 10. Use a positive seed to get the same random choices again. `$` uses even a zero or negative seed. `!` is always random.
+  Each channel picks up the new seed when you start or reset it, or when its seeded pattern repeats (including an enclosing `#` group). With Seed CV patched, Blunch waits 1 ms to read it. This gives a sequencer clocked by EOB, EOL or EOP a chance to get the next seed ready.
+
 - **Polyphony:** choose 1–16 output channels, or Auto. Auto extends to the highest channel with an activated formula. New modules default to Auto.
 - **Edit/Set:** switch between formula editing and Settings (F8).
 
 ### Gate length
 
-The **Gate** knob ranges from −10 to 100 and defaults to 50%. Negative values produce 1 ms triggers; 0% produces no gate; positive values set the high time as a percentage of each clock interval. At 120 BPM, 50% gives a 250 ms gate. Random durations use their selected interval, and Speed of time scales internal gate lengths too.
+At 120 BPM you get a clock every half second. With **Gate** at 50% (the default), the gate is high for a quarter second. Change the tempo and the gate length changes with it.
 
-At 0% the clock output stays low; at 100%, consecutive playing steps can join into one sustained gate. Rests and stopped channels stay low. Changes to Gate length apply on the next pulse. EOB, EOL and EOP remain short triggers.
+- Below 0 you get 1 ms triggers.
+- At 0 you get nothing.
+- At 100% consecutive gates can run together.
 
-External clocks use the last measured interval. Until two rising edges establish that interval, the output uses a short 1 ms pulse. Irregular external clocks are estimates; an arriving edge replaces the previous gate.
+Changes take effect on the next pulse. Rests stay low. EOB, EOL and EOP are always short triggers.
 
-Gate length CV adds 10 percentage points per volt. The combined value is capped at 100%; any negative total selects Trigger. Mono CV affects every channel; polyphonic CV addresses matching channels, with missing channels adding zero. The tooltip shows channel 1’s combined value as **Gate length: Trigger** or a percentage.
+For external clocks Blunch uses the time between the last two pulses. Until it gets two pulses you get 1 ms triggers. A new pulse cuts the previous gate short.
 
 ## Inputs
 
@@ -276,37 +278,17 @@ All outputs use the selected polyphony, with one signal per sequencer channel.
 
 For an external clock, phase estimates the period from incoming edges. It needs two edges to establish a period and holds at 10 V if the clock stops. Playback highlights appear only for channels that are playing.
 
-## Channel selection and transport
-
-Each channel’s started/stopped state is saved with the patch. Master Run and Run CV still control whether started channels can play.
-
-The header’s **Play** button applies Draft edits and starts the selected channels. **Stop** stops them. In All view, click or drag across rows to select channels; Shift+click or Shift+Up/Down extends the selection. Ctrl/Cmd+click toggles a channel in the selection. Shift and drag selections highlight text in green, including playing multi-line channels whose text cannot be edited. A plain click focuses a row without selecting its text. The left wall flashes with each playing channel’s clock; selected rows stay yellow and flash brighter.
-
-Ctrl/Cmd+Enter applies and starts the selection; Ctrl/Cmd+, stops it. Tab switches between All and channel view. Escape returns to All. Selection stays intact when switching views. Ordinary text editing remains available wherever the row is editable.
-
 ## Settings
 
-Press **F8** with Blunch focused or hovered, or click **Edit** to open Settings. Settings fill the display while playback continues. Settings navigation is keyboard-only. Use **Up/Down** to move, **Enter/Space** to open or select, and **Escape** to go back. Choices take effect immediately; `[x]` marks the selected option. Escape at the top, F8, or clicking **Set** returns to Edit.
-
-Settings include line/block advance, Wait, Run input, live apply, channel sync, default units, and Stage page. Appearance and editor options remain in the context menu. Entering and leaving Settings uses a 300 ms character transition. Formula text and selection are preserved.
+Click **Edit** or press **F8**. Use **Up/Down** to get around, **Enter** or **Space** to choose something and **Esc** to go back. Press **F8** again or click **Set** to get back to the formulas. The clocks keep going while you're in here.
 
 ### Help
 
-Open **Settings → Help** for Overview, Controls, and Language. Use Up/Down to scroll descriptions. Language topics contain examples from this reference; highlight an example and press Enter to copy the formula, then Escape or F8 back to the editor and paste it. Copying an example does not change or start a formula.
+Try **Settings → Help → Language**. Use the arrow keys to pick an example, hit **Enter** to copy it, then **F8** and paste it into a line.
 
 ## Playback display
 
-Choose **Visual → Blinkers** in the context menu:
-
-- **Full:** trigger flashes and yellow outlines.
-- **Minimal** (default): subtly uneven polygon flashes without outlines.
-- **Text:** the active clock text is yellow, flashes green on each trigger, and fades back to yellow, with no background or outlines.
-- **Off:** no playback blinks, text flashes, or outlines.
-- **Border:** the polygon outline flashes and fades on each trigger, disappearing between triggers.
-
-**Visual → Bars** independently shows or hides timing progress bars in any blinker mode.
-
-Display style and default number unit are saved with the patch.
+Right-click **Visual → Blinkers** and choose **Full**, **Minimal** (the default), **Text**, **Border** or **Off**. You can turn the progress bars on and off separately under **Visual → Bars**.
 
 ## Context-menu timing options
 
@@ -319,13 +301,9 @@ Display style and default number unit are saved with the patch.
 
 ## Channel sync
 
-The top **Sync** dropdown and context menu’s **Channel sync** share the same settings. **Free** is the default: channels run independently.
+Say you've got a bunch of different tempos going and you want them to start together every 4 seconds. Put `120bpm#4s` on channel 1. Under **Sync** choose channel 1, **End of Line** and **Current line**. Faster patterns might get through several times and longer ones will get cut off.
 
-Choose a source channel, its **End of Block**, **End of Line**, or **End of Page** boundary, and where followers restart: **Current block**, **Current line**, or **Page beginning**. Each source boundary restarts the other playing channels. Longer formulas are interrupted; shorter ones can loop between restarts. Stopped channels stay stopped. If the source is stopped or outside the output polyphony, followers continue independently.
-
-For example, use `120bpm#4s` on Channel 1, choose Channel 1’s End of Line, and restart followers at Current line. Their lines restart together every four seconds, regardless of their individual rates or random choices. This aligns restart points; it does not stretch formulas to fit.
-
-Sync uses Now and leaves Draft untouched. Next retains its usual Wait behavior. A patched Seed CV keeps its 1 ms sampling grace period without adding time to the shared pattern boundary. Sync settings are saved with the patch.
+You can also sync to the end of a block or page, and restart at the current block or the beginning of the page. Stopped channels stay stopped. If you stop the source channel or turn the polyphony down below it, the others keep going on their own. **Free** (the default) turns sync off.
 
 ## Keyboard shortcuts
 
@@ -353,17 +331,13 @@ The transport/navigation shortcuts labeled Ctrl use the Control key on macOS too
 
 Rack Randomize replaces the selected line with a short clock formula. In All view it acts on the selected channel's displayed line. Polyphony and other controls stay as they are.
 
-Examples favor 50–180 BPM and equivalent Hz or millisecond timings, with occasional sequences, repeats, random choices, and longer periods in seconds. Saved patches restore their existing formulas and settings.
-
 For custom recipe collections, see [Random-template customization](https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/development/blunch-random-templates.md).
 
 ## Panel layout
 
-Choose **Editor → Theme** in the context menu: **Mauer** is light, **Garnett** uses solar colors, **Moss** keeps the original dark appearance, and **Puckett** is a cool dark variant. Themes change colors only and save with the patch. Existing patches use Moss.
+Drag either edge to resize Blunch. Right-click **Editor → Theme** for Mauer, Garnett, Moss or Puckett. Font and line wrapping are in **Editor** too. **Steady line height** fits all 16 rows in the display. Turn it off to adjust the line spacing independently of the text size.
 
-The module starts at 16 HP. Drag either panel edge to resize it in 1 HP steps. The width is saved with the patch. Editor font, spacing, and line wrapping are available in the context menu. Text height and line height are independent: changing the glyph height does not move the rows. **Steady line height** is on by default, sizing 16 rows to the display. Turn it off to size rows from the font size and text height. **Editor line height** adjusts spacing only when Steady line height is off; the slider is disabled while it is on. Disabled channels retain alternating background stripes.
-
-Choose **Panel → Max visual** in the context menu to expand the display vertically and collect the input/output jacks in a dense rail of tiny ports. Hover a jack for its label. Hidden controls keep their settings. Use **Normal UI** above the display, or **Panel → Normal**, to restore the controls and original module width. Cables remain connected, and the layout is saved with the patch.
+If you want a whole lot of room to type, try **Panel → Max visual**. Hover over the little jacks to see which is which. Click **Normal UI** to get the knobs back.
 
 ## Scanning lines and blocks
 
@@ -382,6 +356,6 @@ Playback) to fold the Time knob into all channels’ Draft, Next, and Now formul
 then reset Time to zero. CV is ignored and remains patched. At Time +1, for example,
 `100bpm` becomes `200bpm` and `500ms` becomes `250ms`. Timed `@` and `#` limits
 also scale; repeat counts, probabilities, and external-clock references do not.
-Values use six significant digits without trailing zeros. Colon times become
+Colon times become
 seconds. Correct invalid drafts before baking. Playback keeps its position and
 current random choices. The action supports Undo/Redo.

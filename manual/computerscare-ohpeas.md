@@ -14,6 +14,8 @@ The scale for quantization is programmed via the text field. Oh Peas! expects nu
 
 **Offset CV (offset, _C_):** Offset for the input value, attenuverted by the small Offset CV knob
 
+The main input sets the polyphony for that column. Patch a mono LFO into Offset CV to move all the channels together, or a polyphonic one to move them individually. Same goes for Range CV.
+
 ### Knobs:
 
 **Number of Divisions (divisions):** How many equal divisions the octave is split into. Default is 12.
@@ -24,9 +26,9 @@ The scale for quantization is programmed via the text field. Oh Peas! expects nu
 
 **Range Knob ("range", large knob, _a_):** Attenuverter for Main Input signal. Scales Main Input between -2 and +2
 
-**Offset CV Attenuverter ("offset", small knob, _c_):** Attenuverter for the Range CV input. Scales Range CV between -1 and +1
+**Offset CV Attenuverter ("offset", small knob, _c_):** Attenuverter for the Offset CV input. Scales Offset CV between -1 and +1
 
-**Offset Knob ("offset", large knob, _d_):** Constant offset to add after "range" section is applied. +/- 5 volts.
+**Offset Knob ("offset", large knob, _d_):** Constant offset to add after "range" section is applied. +/- 10 volts.
 
 ### Right Click Menu:
 

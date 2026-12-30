@@ -9,3 +9,5 @@ Tips:
 - For a "floating through space" look: use a slow LFO sine wave
 - To make the little guy dance, try a square wave or sawtooth wave LFO, or an envelope
 - For full seizure mode: patch in an audio signal
+
+Right-click and turn on **Stick Figure Emits Light** to keep him lit when you turn down the room lights.

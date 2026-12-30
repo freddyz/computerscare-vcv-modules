@@ -7,3 +7,5 @@ A mono cable applies to all buttons. A polyphonic cable supplies matching channe
 Buttons latch by default. Enable **Momentary** in the right-click menu to hold the down state only while pressed.
 
 **Poly Channels** sets the output count. At **A** (automatic), it uses the larger count from the A and B inputs, or 16 if neither input is polyphonic.
+
+**Exclusive Mode** aka "radio buttons". Only one can be pressed down at a time.

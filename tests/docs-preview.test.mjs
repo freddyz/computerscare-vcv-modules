@@ -12,8 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { preview } from "../scripts/docs/preview.mjs";
 
-async function start(t, root) {
-  const server = preview(root).listen(0, "127.0.0.1");
+async function start(t, root, generatePanel) {
+  const server = preview(root, generatePanel).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => server.close());
   return (path) =>
@@ -30,6 +30,17 @@ test("each published page renders with working local links", async (t) => {
     const html = await response.text();
     assert.match(html, /User Manual<\/h1>/, name);
     assert.doesNotMatch(html, /<aside>/, name);
+    if (name === "plugin.md") {
+      assert.doesNotMatch(html, /class="listing"/);
+    } else {
+      const slug = name.slice(0, -3);
+      assert.ok(html.includes('src="/panels/' + slug + '.png"'), name);
+      assert.doesNotMatch(html, /<img[^>]+https?:/);
+      assert.match(
+        html,
+        /<header>[\s\S]*href="#manual"[\s\S]*<\/header>\s*<main><h1 id="manual">/,
+      );
+    }
     for (const [, src] of html.matchAll(/<img src="([^"]+)"/g)) {
       const image = await get(src);
       assert.equal(image.status, 200, src);
@@ -67,4 +78,23 @@ test("editing pages and adding images refreshes diagnostics", async (t) => {
   );
   writeFileSync(join(root, "manual/other.md"), "## New Heading");
   assert.doesNotMatch(await (await get("")).text(), /<aside>/);
+});
+
+test("render only published panels and reuse them during live reload", async (t) => {
+  const calls = [];
+  const get = await start(t, undefined, async (slug) => {
+    calls.push(slug);
+    return Buffer.from("local panel");
+  });
+  for (const path of [
+    "panels/computerscare-missing.png",
+    "panels/..%2Fplugin.png",
+  ])
+    assert.equal((await get(path)).status, 404);
+  const fetchPanel = () => get("panels/computerscare-blunch.png");
+  for (const response of await Promise.all([fetchPanel(), fetchPanel()])) {
+    assert.equal(response.headers.get("content-type"), "image/png");
+    assert.equal(await response.text(), "local panel");
+  }
+  assert.deepEqual(calls, ["computerscare-blunch"]);
 });

@@ -1,14 +1,20 @@
-Portaloof is a real-time visual feedback module. It captures visual sources, blends them, applies geometric and color transforms, then draws the result back into the module display.
-
-The default source is your entire Rack window. The effect is like plugging a video camera into a TV and then pointing the camera at the TV.
-
-The module is resizable by dragging its right edge. Image files (PNG/JPG/JPEG/BMP) can also be dropped directly onto the module.
+Visual feedback Module. The effect is like plugging a video camera into a TV and then pointing the camera back at the TV.
 
 ![Portaloof showing live Rack feedback](images/portaloof-basic.webp)
 
----
+Drag the right edge to make the screen bigger. Try turning **ROT** just a tiny bit. Now patch a slow LFO into **ROT** and turn the attenuverter up just a tiny bit.
 
-## Header Controls
+## Sources and MIX
+
+Drop a PNG, JPG or BMP onto Portaloof. That's Source 2. Turn **MIX** all the way to the right to see it, then back toward the middle to get some Rack in there too.
+
+![Portaloof using an external image source](images/portaloof-external-image.webp)
+
+Right-click **Sources** to change either source. You can use an image, the whole Rack window, a single module, or draw a rectangle in the rack or on the window. You can also clear either source.
+
+With **Blend mode** set to **Crossfade** (the default), −1 is all Source 1, 0 is half and half, and +1 is all Source 2. 5 V added to the knob will take you from the middle to all the way right.
+
+Also try Normal, Add, Subtract, Multiply, Screen, Overlay, Difference, Darken, Lighten and XOR. Try **Difference** with two slightly different views of the same patch.
 
 ### FREEZE
 
@@ -16,20 +22,6 @@ The module is resizable by dragging its right edge. Image files (PNG/JPG/JPEG/BM
 - **Gate input:** When connected, high voltage (`> 0.5 V`) forces Freeze on and low voltage forces continuous capture. The gate input overrides the button.
 
 When Freeze turns on, Portaloof captures a new frame. With **Transform when frozen** off, the transform settings are captured at that moment. With it on, the frozen frame remains fixed but the knobs and CV continue to transform it live.
-
-### MIX
-
-Blends Source 1 and Source 2.
-
-- `-1`: Source 1 only
-- `0`: equal blend
-- `+1`: Source 2 only
-
-The Mix CV input adds `CV / 5` to the knob value, then clamps the result to `-1..+1`.
-
-Source 1 defaults to the full Rack window. Source 2 defaults to an image slot, but is silent until an image is loaded or another source is selected. Either source can be the full Rack window, a loaded image, a selected module, a selected rack rectangle, or a selected window rectangle.
-
----
 
 ## Keyboard And Mouse Control
 
@@ -43,8 +35,6 @@ Press `A` while hovering Portaloof to cycle the mouse-control mapping:
 | Axis Scale / Rotate | Scale X      | Scale Y      | Rotation    |
 
 The small orange tabs in the panel show the active mouse mapping. Rack fine-control modifiers also apply: hold Cmd/Ctrl for slower changes, Shift for faster changes, and Cmd/Ctrl+Shift for very fine changes.
-
----
 
 ## Row Controls And CV
 
@@ -63,20 +53,17 @@ The CV input modulates the value knob:
 
 Wrapped rows wrap around their range. Other rows clamp to their range.
 
-| Row            | Knob range    | CV scale       | Final range / behavior                                 |
-| -------------- | ------------- | -------------- | ------------------------------------------------------ |
-| Scale          | `0.1..4.0`    | `0.3` per volt | Clamped `0.1..4.0`                                     |
-| Scale X        | `-5..+5`      | `0.5` per volt | Clamped, then mapped exponentially; negative mirrors X |
-| Scale Y        | `-5..+5`      | `0.5` per volt | Clamped, then mapped exponentially; negative mirrors Y |
-| Rotation       | `-180..+180°` | `36°` per volt | Wrapped `-360..+360°`                                  |
-| Kaleido        | `-12..+12`    | `1.1` per volt | Clamped `-12..+12`, integer steps                      |
-| Translate X    | `-1..+1`      | `0.1` per volt | Wrapped `-1..+1`                                       |
-| Translate Y    | `-1..+1`      | `0.1` per volt | Wrapped `-1..+1`                                       |
-| Hue            | `-360..+360°` | `36°` per volt | Wrapped `-360..+360°`                                  |
-| Fold Frequency | `0..1`        | `0.1` per volt | Clamped `0..1`; right-click slider                     |
-| Color Warp     | `-1..+1`      | `0.1` per volt | Clamped `-1..+1`                                       |
-
----
+| Row         | Knob range    | CV scale       | Final range / behavior                                 |
+| ----------- | ------------- | -------------- | ------------------------------------------------------ |
+| Scale       | `0.1..4.0`    | `0.3` per volt | Clamped `0.1..4.0`                                     |
+| Scale X     | `-5..+5`      | `0.5` per volt | Clamped, then mapped exponentially; negative mirrors X |
+| Scale Y     | `-5..+5`      | `0.5` per volt | Clamped, then mapped exponentially; negative mirrors Y |
+| Rotation    | `-180..+180°` | `36°` per volt | Wrapped `-360..+360°`                                  |
+| Kaleido     | `-12..+12`    | `1.1` per volt | Clamped `-12..+12`, integer steps                      |
+| Translate X | `-1..+1`      | `0.1` per volt | Wrapped `-1..+1`                                       |
+| Translate Y | `-1..+1`      | `0.1` per volt | Wrapped `-1..+1`                                       |
+| Hue         | `-360..+360°` | `36°` per volt | Wrapped `-360..+360°`                                  |
+| Color Warp  | `-1..+1`      | `0.1` per volt | Clamped `-1..+1`                                       |
 
 ## Geometry Rows
 
@@ -109,8 +96,6 @@ The **Algorithm** right-click option chooses whether translation happens before 
 - **Kaleid > Translate:** kaleidoscope first, then translate
 - **Translate > Kaleid:** translate first, then kaleidoscope
 
----
-
 ## Color Rows
 
 ### HUE
@@ -128,50 +113,13 @@ Applies a nonlinear color/tone transform.
 
 ![Portaloof color transforms](images/portaloof-colors.webp)
 
-### Color Warp
+Right-click **Color Warp** and turn up **Fold Frequency** for more folds and wider separation of the colors.
 
-The Fold Frequency slider lives in the right-click menu under **Color Warp** rather than on the panel. It scales the color fold frequency from `1.0..4.0` internally and increases chromatic divergence at higher values.
+## Display options
 
-The Fold gate and CV inputs still exist in the hidden row position and still control Fold enable/modulation.
+### Minimize UI
 
----
-
-## Sources
-
-Portaloof has two mixable sources. Source 1 defaults to the full Rack window. Source 2 defaults to an image source and remains silent until an image is loaded or another source is selected.
-
-Each source can be configured independently from the right-click **Sources** menu.
-
-### Source Options
-
-Each source submenu can select:
-
-- Clear source
-- Full Rack Window
-- Load image...
-- Select rack rectangle
-- Select window rectangle
-- Module
-
-Drag-and-drop an image file onto the module to load it into Source 2.
-
-![Portaloof using an external image source](images/portaloof-external-image.webp)
-
----
-
-## Right-Click Options
-
-### Sources
-
-Configure Source 1 and Source 2 for the Mix control. Each source can be the full Rack window, a loaded image, a selected module, a selected rack rectangle, or a selected window rectangle.
-
-### Color Warp
-
-Adjusts Fold Frequency.
-
-### Hide UI
-
-Hides the panel art, controls, labels, and jack graphics. This option was previously named **Minimize UI**. The module shrinks to the display width, keeps the right edge in place, and leaves the resize handle available. Cable anchors are stacked at the bottom-left so existing patch cables continue to route.
+Hides everything but the screen. You can still resize it. Any cables you have patched will be bunched up in the lower left corner.
 
 ### Dim visuals with room
 
@@ -182,13 +130,6 @@ When enabled, Portaloof's visual feedback render follows Rack's room brightness 
 Renders Portaloof as a rack backdrop behind modules in addition to the module display. This resets to off when the module is initialized.
 
 ![Portaloof rendered as a full Rack background](images/portaloof-full-bg.webp)
-
-### Transform when frozen
-
-Controls what happens while Freeze is on:
-
-- Off: transforms are captured when the frame is frozen.
-- On: the frozen frame stays fixed, but transform knobs and CV remain live.
 
 ### Full Rack BG
 
@@ -205,10 +146,3 @@ Options for rack-background mode.
 **Maintain aspect ratio:** Preserves the source aspect ratio instead of stretching it to the display.
 
 **Crop Rack Window Borders:** Crops the full Rack window source to Rack's interior area, excluding visible Rack window borders and scrollbars when possible.
-
-### Algorithm
-
-Chooses the transform order for translate and kaleidoscope:
-
-- **Kaleid > Translate**
-- **Translate > Kaleid**

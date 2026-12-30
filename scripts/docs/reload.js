@@ -12,3 +12,12 @@ async function check() {
   setTimeout(check, document.hidden ? 3000 : 700);
 }
 setTimeout(check, 700);
+
+const panel = document.querySelector(".panel img");
+if (panel) {
+  function unavailable() {
+    panel.replaceWith("Panel render failed. See the vcv docs terminal.");
+  }
+  panel.onerror = unavailable;
+  if (panel.complete && !panel.naturalWidth) unavailable();
+}

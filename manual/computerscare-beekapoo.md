@@ -2,13 +2,20 @@ Turn a section of a patch into a module. Cables going into or out of the selecti
 
 ![Beekapoo panel](images/computerscare-beekapoo.webp)
 
-Select the modules and choose **Create Beekapoo** from the right-click menu.
+Say you have an oscillator patched into a filter, and you keep copying the two of them from patch to patch. Select them both, right-click and choose **Create Beekapoo**. Click the eye, turn on **Expose**, click the cutoff knob and hit **Done**. Now you've got a little 8 HP oscillator with a filter knob. Hit **Save** to use it in another patch.
+
+The original modules are still there, with all the same cable connections. Beekapoo merely hides them from view. There is no additional latency introduced by Modulizing a section of a patch.
 
 To hide the command, uncheck **Plugin settings → Show "Create Beekapoo" in Rack menus**.
 
-The original modules are still there, running their DSP exactly as before, with all the same internal and external cable connections. Beekapoo merely hides them from view. There is no additional latency introduced by Modulizing a section of a patch.
+## Editing the Subpatch
 
-New Beekapoos start at 8 HP. Click the eye button on the panel or choose **Edit Subpatch** from the three-dot menu.
+Click the eye or press **E**. Use **Adjust** to play with the modules, **Expose** to put their controls on the front panel and **Lock** to keep certain knobs where you left them.
+
+- **P** shows or hides the Beekapoo panel.
+- **N** switches whether new modules go inside or outside the Subpatch.
+- **F** moves the Subpatch out of the way. **Shift+F** brings it back near the Beekapoo.
+- **Esc** finishes editing.
 
 Choose **Eject Subpatch** in the three-dot or right-click menu to return all Subpatch modules to the main rack and remove the Beekapoo.
 
@@ -23,6 +30,8 @@ To return specific modules to the main rack, select them in Edit mode, right-cli
 In Edit mode, turn on **Expose** and click a param or jack to toggle its exposure on the front panel. Jacks connected to the rest of the rack stay exposed. **Expose** and **Unexpose** are also in each control's Beekapoo menu.
 
 Use **+** to expose another control, **−** to remove one, and dice to re-roll the exposed controls. Patched jacks stay exposed.
+
+**Simplify exposed ports** in the three-dot menu gets rid of the extra unpatched jacks and leaves the knobs alone.
 
 Use **Clear exposed...** in the three-dot menu to clear **Params**, **Inputs**, **Outputs**, or **Everything**. Jacks patched on the front panel stay exposed. Clearing a jack leaves its internal cables connected.
 
@@ -40,7 +49,13 @@ To copy or duplicate the setup, select the mapping module and Beekapoo together.
 
 The panel can be resized by dragging the handles on either side of the module. The params and jacks will re-arrange and re-size themselves to fit. The generated module title and visual look is completely determined by the manufacturers, modules, and internal cables of the Subpatch. So, the same patch will always have the same generated name. A name you enter yourself is kept until you clear it.
 
-**Hide Beekapoo controls** hides the action strip to make more room for exposed controls.
+Right-click and choose **Panel arrangement**.
+
+- **By control type** puts the params together, the inputs together and the outputs together.
+- **Parameters by module** gives each module its own group of params. Inputs and outputs are still grouped by type.
+- **All controls by module** puts each module's jacks in with its knobs and buttons.
+
+**Hide Beekapoo controls** makes more room for exposed controls.
 
 Click buttons with multiple options to cycle through their values.
 
@@ -57,16 +72,20 @@ More controls appear as the panel gets wider. The module's right-click menu has 
 
 Locked and MIDI-mapped params are not wiggled or randomized. Lock params or whole modules in Edit mode, or press **L** over the front panel to lock exposed params. With locks present, Generate new Subpatch varies and grows the unlocked parts instead of replacing the Subpatch.
 
+### Module sets
+
+If you keep getting oscillators you don't like, make a set with just the ones you do. In Edit mode open **Module sets**. Choose **New…** or **Duplicate…**, click modules in either list to add or remove them, then **Save**. Check **Default for new Beeks** if you want to start with this set every time.
+
 ## Parameter Sequencing
 
-Save parameter snapshots and recall them manually or with a clock. Steps change parameter values, not modules or cables.
+Get a sound you like and press **N** over the front panel. Now you have two copies of that sound and you're on step 2. Change a few knobs and press **S**. Use **Z** and **X** to go back and forth between the two sounds.
 
-- With one step, Beek is a live patch. Save new Sequence Step starts a sequence with two copies of the current sound.
-- **Save new Sequence Step** adds a snapshot. **Update** replaces the current snapshot. **Recall** restores it.
-- Edits affect the live patch without overwriting a snapshot. Changing steps replaces unsaved edits.
-- **Delete** removes the current step. **Clear all sequence steps** keeps only the current sound.
-- Steps include all inner parameters except momentary buttons. Locked and MIDI-mapped parameters are left unchanged during recall, randomize and wiggle.
-- Saving the Rack patch preserves both the live parameter values and the snapshots.
+- **N** adds a step. **S** updates the current step. **V** recalls it. Changing steps throws out any changes you haven't saved to the step.
+- **Delete** removes the current step. **Clear all sequence steps** keeps just the current sound.
+- Each step remembers all the params in the Subpatch, even the ones you can't see, except momentary buttons. Recall skips locked and MIDI-mapped params.
+- Saving the Rack patch saves the sequence and whatever the knobs happen to be set to at the time.
+
+Pick a step in **Sequencer**, or patch a clock into the jack at the top. With the clock enabled and **Scan** off (the default), each pulse advances one step. To pick steps with CV, put 0–10 V on channel 2. **Continuous** follows the voltage. **Clocked** reads it when channel 1 gets a pulse.
 
 Note 1: When you **Eject** the Subpatch, the sequence will be lost. The Subpatch modules keep their current live param values, including any unsaved changes.
 
@@ -97,8 +116,6 @@ A single polyphonic cable is used to control the various functions. A monophonic
 
 Amount and probability CV add to their knobs: +10 V adds 100 percentage points. The result is limited to 0–100%.
 
-Triggers on channels 8 and 9 wait until menus close and drags end. Repeated triggers on the same channel count once during that wait.
-
 Grow and Save New triggers require one second without a rising edge before they can trigger again. The panel buttons work during this wait.
 
 ## Saving and Loading
@@ -128,6 +145,7 @@ Hold **~** or **F2** to see the available keyboard shortcuts. To turn off Beekap
 - **Q / W**: wiggle exposed / all. **R / T**: randomize exposed / all.
 - **Space**: clock on/off. **Z / X**: previous / next step. **B**: reset.
 - **N**: Save new Sequence Step. **S**: save current step. **V**: Recall. **Shift+D**: Delete step.
-- **E**: Edit; **E / X** in Edit: Expose; **Esc**: Done.
+- **Shift+N** generates a new Subpatch. **Shift+S** quick saves it.
+- **E**: Edit. **E / X** in Edit: Expose; **Esc**: Done.
 - **L**: toggle front-panel Lock mode. In Edit: **L** Lock, **P** Panel, **N** New Inside/Outside, **F** Far, **Shift+F** Near.
 - **1–9, 0**: exposed buttons. **[ / ]**: switch banks of ten. Hold for momentaries.

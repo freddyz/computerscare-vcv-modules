@@ -8,7 +8,10 @@ Control GIF playback with clock and reset signals. Connect the expander to the l
   - Sync follows a steady clock.
   - Scan selects a frame with 0–10 V CV. 0 V selects the first frame and 10 V selects the last.
   - Frame Advance steps forward one frame per pulse.
-- Reset returns to the first frame.
+- Reset returns to the frame selected by Zero Offset.
+- **Next** loads another image from the same folder. Hit the Next button or patch in a trigger. In Custom Blank's Slideshow Options you can choose the next file, the previous one, or a random one.
+
+Try patching a slow triangle wave into the clock input in Scan mode. Your GIF will play forwards and backwards.
 
 ## Knobs
 

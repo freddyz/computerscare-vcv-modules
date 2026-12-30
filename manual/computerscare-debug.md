@@ -2,76 +2,40 @@ Polyphonic voltmeter, sample & hold, and random voltage source.
 
 ![Debug showing voltages, unipolar bars and note names in three color themes](images/computerscare-debug-basic.webp)
 
-### Inputs
+## A few things to try
 
-**Clock (trg):** Clock or trigger input. In Single-Channel clock mode, the selected clock input channel triggers updates. In Polyphonic clock mode, each clock input channel triggers the matching display/output channel.
+- **Voltmeter:** Set Clock to Internal and Input to Polyphonic. Plug a polyphonic signal into **in**.
+- **Sample & hold:** Plug an LFO into **in** and a clock into **trg**. Set both modes to Single-Channel. The latest sample is on top, the one before that is on line 2, etc. You can get all 16 of these out of the one output jack.
+- **16 random voltages:** Leave the clock plugged in and change Input to Internal. Every clock gives you 16 new voltages. Right-click to set the **Random Generator Range**.
 
-**Value (in):** Signal to monitor or sample. In Single-Channel input mode, the selected value input channel is used. In Polyphonic input mode, each value input channel feeds the matching display/output channel.
+## Clock and input modes
 
-**Reset (clr):** Clears all displayed and output values to 0v.
+The clock mode decides when to take a sample. The input mode decides what to sample. In Single-Channel mode the little knobs select which channel to use.
 
-### Output
+| Clock          | Input          | What happens                                                                                     |
+| -------------- | -------------- | ------------------------------------------------------------------------------------------------ |
+| Single-Channel | Single-Channel | Each clock pushes the previous samples down one line.                                            |
+| Single-Channel | Internal       | Each clock replaces all 16 random voltages.                                                      |
+| Single-Channel | Polyphonic     | One clock samples the whole cable.                                                               |
+| Internal       | Single-Channel | The selected input channel updates its own line continuously. The other lines keep their values. |
+| Internal       | Internal       | 16 channels of noise.                                                                            |
+| Internal       | Polyphonic     | Watch all the incoming voltages continuously.                                                    |
+| Polyphonic     | Single-Channel | Sample the same voltage with several different clocks.                                           |
+| Polyphonic     | Internal       | Each clock gets its own random voltage.                                                          |
+| Polyphonic     | Polyphonic     | Clock 1 samples input 1, clock 2 samples input 2, etc.                                           |
 
-**Main:** Polyphonic output of the displayed values. The output channel count follows the active clock/input mode combination.
+**trg** advances manually. **clr** clears all the values to 0V. In Internal clock mode they'll fill right back up again.
 
-### Buttons
+The polyphonic output carries the voltages on the display. With a polyphonic clock or input mode, the corresponding cable sets the channel count. With both set to Polyphonic you get the smaller of the two counts. Otherwise you get 16 channels. With neither cable patched you also get 16.
 
-**Trigger (trg):** Manual clock trigger. It acts like a clock event for the active clock mode.
+## Right-click options
 
-**Clear (clr):** Manual reset. Clears all displayed and output values to 0v.
-
-### Right-Click Options
-
-**Show Clock Blinkers:** Shows or hides clock activity indicators behind the display lines.
-
-**Clock Mode:**
-
-- **Single-Channel:** Use one selected clock input channel.
-- **Internal:** Update continuously at audio rate without a clock input.
-- **Polyphonic:** Use each matching clock input channel.
-
-**Input Mode:**
-
-- **Single-Channel:** Read one selected value input channel.
-- **Internal:** Generate random values.
-- **Polyphonic:** Read each matching value input channel.
-
-**Random Generator Range:** Sets the voltage range for Internal input mode and module randomization. Ranges include 0v to +10v, -5v to +5v, 0v to +5v, 0v to +1v, -1v to +1v, -10v to +10v, -2v to +2v, and 0v to +2v.
-
-**Visual:** Sets bar mode, text opacity, and bars opacity.
-
-**Text:** Sets whether text displays voltages, notes with sharps/flats, or MIDI note numbers with cents offsets.
-
-### Modes of Operation
-
-There are 3 clock modes and 3 input modes. The clock mode decides when values are updated. The input mode decides where the new values come from. The small channel selector knobs choose the active channel for Single-Channel clock and input modes.
-
-**Single-Channel Clock, Single-Channel Input:**
-Each trigger on the selected clock channel samples the selected value channel. The new sample is inserted at the top of the display, and the existing values shift down one line.
-
-**Single-Channel Clock, Internal Input:**
-Each trigger on the selected clock channel fills all 16 display/output lines with new random values from the selected random generator range.
-
-**Single-Channel Clock, Polyphonic Input:**
-Each trigger on the selected clock channel samples all value input channels into their matching display/output lines.
-
-**Internal Clock, Single-Channel Input:**
-Continuously updates the selected display/output line from the selected value input channel. Other lines keep their previous values.
-
-**Internal Clock, Internal Input:**
-Continuously generates 16 channels of random voltage from the selected random generator range.
-
-**Internal Clock, Polyphonic Input:**
-Continuously monitors all value input channels as a polyphonic voltmeter.
-
-**Polyphonic Clock, Single-Channel Input:**
-Each clock input channel updates its matching display/output line with the selected value input channel.
-
-**Polyphonic Clock, Internal Input:**
-Each clock input channel updates its matching display/output line with a new random value from the selected random generator range.
-
-**Polyphonic Clock, Polyphonic Input:**
-Each clock input channel samples its matching value input channel, making a polyphonic sample & hold.
+- **Display** picks Text, Bars, or Text + Bars.
+- **Text** shows volts, note names with sharps or flats, or MIDI note numbers. Try plugging in the output of a quantizer. 0V is C4. A little more and you'll see how many cents sharp you are. Changing the display leaves the output voltage alone.
+- **Bar Style** picks Unipolar or Bipolar. -5V and +5V make bars of the same length. In Bipolar they go in opposite directions. Under **Bipolar Colors**, choose Different to give each direction its own color, or Color 1 or Color 2 for both.
+- **Theme** changes the colors. **Visual** includes the text and bar opacity controls.
+- **Show Clock Blinkers** flashes the lines as they're clocked.
+- **Random Generator Range** sets the range for Internal input and Randomize. Pick 0 to 1V, for instance, to get an octave's worth of random pitches.
 
 ### Randomize
 

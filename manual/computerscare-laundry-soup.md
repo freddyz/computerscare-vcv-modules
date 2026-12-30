@@ -1,4 +1,4 @@
-Laundry Soup is a trigger sequencer that takes text as input. If you connect a clock signal to the "clk" input, and type `1` in the top text box, the top "out" output will send a trigger each clock. `2` sends a trigger every 2 clock signals. `31` sends a trigger on the 1st and 4th clock signals, and then repeats this pattern forever or until reset.
+Laundry Soup is a trigger sequencer that takes text as input. If you connect a clock signal to the "clk" input, and type `1` in the top text box, the top "out" output will send a trigger each clock. `2` sends a trigger every 2 clock signals. The pattern: `31` will behave as a `/3` clock divider, followed by a `/1` clock divider, so it will emit a trigger on the 1st and 4th clock signals, and then repeats this pattern forever or until reset.
 
 ![Laundry Soup](images/laundry-soup-basic-2.webp)
 
@@ -24,7 +24,7 @@ The input and output of the 2nd row is:
 31 ---> x--x  (repeating after 4 beats)
 ```
 
-In The 3rd row:`2131@8`, the `@8` means: repeat the pattern every 8 clock signals. In this case the original pattern has length 7 (2 + 1 + 3 + 1 = 7), so normally it would repeat every 7 clock signals.
+In the 3rd row, `2131@8`, the `@8` means: repeat the pattern every 8 clock signals. In this case the original pattern has length 7 (2 + 1 + 3 + 1 = 7), so normally it would repeat every 7 clock signals.
 
 ```
 2131   ---> x-xx--x  (repeating after 7 beats)
@@ -85,6 +85,10 @@ Simple math can be used anywhere an integer length is expected. Operators are ev
 
 Available operators: `+` add, `-` subtract, `*` multiply, `/` divide, `^` power, `%` remainder.
 
+### Polyphony
+
+Right-click to set the polyphony of one row or all the rows. On **Automatic**, `1;2;3` gives you 3 channels, one for each pattern. Put a `#` anywhere in the formula and you get all 16. If you only want the first 4, set that row's polyphony to 4.
+
 ### Polyphonic channel number:
 
 When a row is set to output more than one polyphonic channel, `#` can be used as the current channel number. Channel numbers start at 1, so `#` means channel 1 divides by 1, channel 2 divides by 2, and so on.
@@ -118,27 +122,23 @@ Separate patterns with semicolons to give different patterns to different polyph
 
 ![ComputerscarePatchSequencer](images/laundry-soup-inputs-1.webp)
 
-**Global Clock (clk):** Increases each row's absoluteStep by 1.
+**Global Clock (clk):** Advances all rows that don't have their own clock.
 
-**Global Reset (rst):** Resets each row's absoluteStep to 0.
+**Global Reset (rst):** Resets all rows that don't have their own reset.
 
-**Individual Clock (clk):** Increases the row's absoluteStep by 1. If a cable is plugged in, the row ignores the Global Clock.
+**Individual Clock (clk):** Advances this row one step. If a cable is plugged in, the row ignores the Global Clock.
 
-**Individual Reset (rst):** Resets the row's absoluteStep to 0. If a cable is plugged in, the row ignores the Global Reset.
+**Individual Reset (rst):** Resets this row. If a cable is plugged in, the row ignores the Global Reset.
 
 ### Output Jacks:
 
 ![ComputerscarePatchSequencer](images/laundry-soup-outputs-1.webp)
 
-**Individual Row Output (out):** The output of the row's pattern. Outputs 10 volts if:
-
-```
-A) The clock signal is sent to the Global Clock or Individual Clock input jack
-           AND
-B) The pattern ought to trigger on this absoluteStep
-```
+**Individual Row Output (out):** Sends 10V on the clocks marked `x` in the examples above.
 
 **Individual Row EOC Output (eoc):** Sends a trigger on the 1st step of the row's pattern.
+
+The output stays high as long as the incoming clock is high. Try changing the pulse width on your clock.
 
 ### Displays:
 
@@ -147,6 +147,8 @@ The display shows a few things:
 - Top row: Which step number the sequence is currently on, starting with 1
 - Bottom row: The total length of the pattern
 - If the display is red, that means the pattern has a pending change and will switch to the newly typed pattern when it reaches step 1. ie: changing the pattern is sync'd to the old pattern length. Click the display to force the pattern to reset on the next clock.
+
+Rack's **Randomize** writes new formulas in all the rows.
 
 _Inspired by Frank Buss's Formula, Ryan Kirkbride's FoxDot, SuperCollider_
 
