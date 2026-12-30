@@ -80,6 +80,9 @@ def referenced_assets():
             if plugin_variable.search(contents):
                 add_ref(refs, asset, rel_file)
 
+    # Portaloof selects files at runtime from this directory.
+    for image in re.findall(r"doc/images/[^\s]+\.jpg", (REPO_ROOT / "Makefile").read_text()):
+        add_ref(refs, image, "Makefile")
     return refs
 
 
@@ -152,13 +155,36 @@ def package_roots(target_path):
     ]
 
 
-def packaged_paths(root):
+def plugin_directory(root):
     root_entries = [entry for entry in root.iterdir() if entry.is_dir()]
     if len(root_entries) == 1 and (root_entries[0] / "plugin.json").exists():
-        plugin_root = root_entries[0]
-    else:
-        plugin_root = root
+        return root_entries[0]
+    return root
 
+
+def manual_errors(source, plugin):
+    def files(root):
+        return {p.relative_to(root) for p in (root / "manual").rglob("*") if p.is_file()}
+
+    source = source / "doc"
+    expected = {p for p in files(source) if p.parts[:3] != ("manual", "images", "panels")}
+    packaged = files(plugin)
+    errors = []
+    for path in sorted(expected - packaged):
+        errors.append(f"Missing {path}")
+    for path in sorted(packaged - expected):
+        errors.append(f"Unexpected {path}")
+    for path in sorted(expected & packaged):
+        original = source / path
+        content = (subprocess.check_output(["sed", "-f", REPO_ROOT / "scripts/docs/library.sed", original])
+                   if path.suffix == ".md" else original.read_bytes())
+        if content != (plugin / path).read_bytes():
+            errors.append(f"Outdated {path}")
+    return errors
+
+
+def packaged_paths(root):
+    plugin_root = plugin_directory(root)
     files = []
     for file_path in walk_files(plugin_root):
         try:
@@ -169,7 +195,7 @@ def packaged_paths(root):
     return set(files)
 
 
-def validate_one(target, refs):
+def validate_one(target, refs, source=None):
     files = packaged_paths(target["root"])
     missing = []
 
@@ -181,15 +207,18 @@ def validate_one(target, refs):
         if not present:
             missing.append((asset, locations))
 
-    if not missing:
+    errors = manual_errors(source, plugin_directory(target["root"])) if source else []
+    if not missing and not errors:
         print(f"OK: {target['label']}")
         return 0
 
-    print(f"Missing packaged assets in {target['label']}:", file=sys.stderr)
+    print(f"Packaged asset errors in {target['label']}:", file=sys.stderr)
     for asset, locations in missing:
         print(f"  Missing packaged asset: {asset}", file=sys.stderr)
         print(f"    referenced by: {', '.join(locations)}", file=sys.stderr)
-    return len(missing)
+    for error in errors:
+        print(f"  {error}", file=sys.stderr)
+    return len(missing) + len(errors)
 
 
 def main():
@@ -209,7 +238,7 @@ def main():
             roots.extend(package_roots(Path(arg).resolve()))
 
         for root in roots:
-            failures += validate_one(root, refs)
+            failures += validate_one(root, refs, REPO_ROOT)
     finally:
         for root in roots:
             root["cleanup"]()

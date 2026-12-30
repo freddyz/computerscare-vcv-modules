@@ -1,6 +1,6 @@
 {
   "slug": "computerscare",
-  "version": "2.4.7",
+  "version": "2.4.8",
   "name": "computerscare",
   "brand": "computerscare",
   "author": "computerscare",
@@ -9,190 +9,190 @@
   "pluginUrl": "https://github.com/freddyz/computerscare-vcv-modules",
   "authorUrl": "https://github.com/freddyz/computerscare-vcv-modules",
   "sourceUrl": "https://github.com/freddyz/computerscare-vcv-modules",
-  "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/README.MD",
+  "manualUrl": "https://library.vcvrack.com/computerscare#manual",
+  "changelogUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/CHANGELOG.MD",
   "modules": [
     {
       "slug": "computerscare-settings",
       "name": "Settings",
       "description": "Save patch versions and branches, configure global computerscare tools",
       "tags": ["Utility"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/settings.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-settings#manual"
     },
     {
       "slug": "computerscare-knolypobs",
       "name": "Knoly Pobs",
       "description": "16 knobs with polyphonic output",
       "tags": ["Polyphonic", "Utility"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/knoly-pobs.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-knolypobs#manual"
     },
     {
       "slug": "computerscare-volypector",
       "name": "Voly Pector",
       "description": "16 polyphonic CV bands with compact UI, edit by Band or by Channel",
       "tags": ["Polyphonic", "Utility", "Random"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/volypector.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-volypector#manual"
     },
     {
       "slug": "computerscare-bolyputtons",
       "name": "Boly Puttons",
       "description": "16 momentary or latch buttons with polyphonic output and optional input",
       "tags": ["Polyphonic", "Utility"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/boly-puttons.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-bolyputtons#manual"
     },
     {
       "slug": "computerscare-debug",
       "name": "Debug",
       "description": "Debugger, poly sample & hold, poly volt meter",
       "tags": ["Polyphonic", "Utility", "Random", "Sample and hold"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/debug.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-debug#manual"
     },
     {
       "slug": "computerscare-ohpeas",
       "name": "Oh Peas!",
       "description": "Quad Quantenuverter. \nAttenuverter, Offsetter, Microtonal Quantizer",
       "tags": ["Polyphonic", "Quantizer", "Utility", "Quad"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/oh-peas.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-ohpeas#manual"
     },
     {
       "slug": "computerscare-fatherandson",
       "name": "Father and Son Patch Sequencer",
       "description": "Patch Sequencer - 10 in, 10 out patch matrix with 16 scenes",
       "tags": ["Polyphonic", "Utility", "Sequencer", "Switch"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/father-and-son.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-fatherandson#manual"
     },
     {
       "slug": "computerscare-laundry-soup",
       "name": "Laundry Soup",
       "description": "Rhythm sequencer, pulse generator, text-based",
       "tags": ["Sequencer", "Clock modulator", "Random", "Polyphonic"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/laundry-soup.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-laundry-soup#manual"
     },
     {
       "slug": "computerscare-i-love-cookies",
       "name": "I Love Cookies",
       "description": "Text-based CV and signal sequencer",
       "tags": ["Sequencer", "Utility", "Random", "Polyphonic", "Switch"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/i-love-cookies.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-i-love-cookies#manual"
     },
     {
       "slug": "computerscare-roly-pouter",
       "name": "Roly Pouter",
       "description": "Polyphonic router",
       "tags": ["Polyphonic", "Utility"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/roly-pouter.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-roly-pouter#manual"
     },
     {
       "slug": "computerscare-toly-pools",
       "name": "Toly Pools",
-      "description": "Polyphonic toolset including rotator, number-of-channels selector.  Deprecated: Replaced by Toly Pools v2.",
+      "description": "Polyphonic toolset including rotator, number-of-channels selector.",
       "tags": ["Polyphonic", "Utility", "Attenuator"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/toly-pools.md",
       "hidden": true
     },
     {
       "slug": "computerscare-toly-pools-v2",
-      "name": "Toly Pools v2",
+      "name": "Toly Pools",
       "description": "Polyphonic toolset including rotator, number-of-channels selector",
       "tags": ["Polyphonic", "Utility", "Attenuator"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/toly-pools-v2.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-toly-pools-v2#manual"
     },
     {
       "slug": "computerscare-soly-pequencer",
       "name": "Soly Pequencer",
       "description": "Sequentially step through the channels of a polyphonic signal.",
       "tags": ["Polyphonic", "Sequencer"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/soly-pequencer.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-soly-pequencer#manual"
     },
     {
       "slug": "computerscare-foly-pace",
       "name": "Foly Pace",
       "description": "Draw a face",
       "tags": ["Visual", "Polyphonic"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/foly-pace.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-foly-pace#manual"
     },
     {
       "slug": "computerscare-blank",
       "name": "Custom Blank",
       "description": "Customizable, resizable, lovable blank panel. \nLoad your own PNG, JPEG, BMP, or GIF.",
       "tags": ["Blank", "Visual"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/custom-blank.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-blank#manual"
     },
     {
       "slug": "computerscare-blank-expander",
       "name": "Custom Blank Expander",
       "description": "Allows CV Control of Computerscare Custom Blank GIF Animation",
       "tags": ["Blank", "Visual"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/custom-blank.md#expander"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-blank-expander#manual"
     },
     {
       "slug": "computerscare-stoly-fick-pigure",
       "name": "Stoly Fick Pigure",
       "description": "Draw a stick figure",
       "tags": ["Visual", "Polyphonic"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/stoly-fick-pigure.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-stoly-fick-pigure#manual"
     },
     {
       "slug": "computerscare-goly-penerator",
       "name": "Goly Penerator",
       "description": "Polyphonic constant CV signal generation",
       "tags": ["Polyphonic", "Utility"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/goly-penerator.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-goly-penerator#manual"
     },
     {
       "slug": "computerscare-moly-patrix",
       "name": "Moly Patrix",
       "description": "Polyphonic mix matrix",
       "tags": ["Polyphonic", "Utility", "Mixer"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/moly-patrix.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-moly-patrix#manual"
     },
     {
       "slug": "computerscare-horse-a-doodle-doo",
       "name": "Horse A Doodle Doo",
       "description": "Melody, rhythm generator.  Generate complex repeatable sequences with the turn of a single knob.  Fully Polyphonic.",
       "tags": ["Sequencer", "Clock Modulator", "Polyphonic", "Random"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/horse-a-doodle-do.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-horse-a-doodle-doo#manual"
     },
     {
       "slug": "computerscare-portaloof",
       "name": "Portaloof",
       "description": "Visual experimentation.  A Kaleidoscopic mirror pointed back at your Rack, and yourself.",
       "tags": ["Visual"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/portaloof.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-portaloof#manual"
     },
     {
       "slug": "computerscare-sloly-pit",
       "name": "Sloly Pit",
       "description": "Polyphonic signal router and splitter with 16 configurable outputs",
       "tags": ["Polyphonic", "Utility"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/sloly-pit.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-sloly-pit#manual"
     },
     {
       "slug": "computerscare-blunch",
       "name": "Blunch",
       "description": "Text-based polyphonic trigger sequencer with programmable patterns",
       "tags": ["Sequencer", "Clock generator", "Clock modulator", "Polyphonic"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/blunch.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-blunch#manual"
     },
     {
       "slug": "computerscare-mely-porge",
       "name": "Mely Porge",
       "description": "Polyphonic input processor with 16 insert channels",
       "tags": ["Polyphonic", "Utility", "Mixer", "Attenuator", "VCA"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/mely-porge.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-mely-porge#manual"
     },
     {
       "slug": "computerscare-phlooper",
       "name": "Phlooper",
       "description": "Sixteen independent stereo loops with gradual time and speed phasing",
       "tags": ["Looper", "Sampler", "Polyphonic"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/phlooper.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-phlooper#manual"
     },
     {
       "slug": "computerscare-beekapoo",
       "name": "Beekapoo",
       "description": "Turn a section of a patch into a module",
       "tags": ["Utility", "Sequencer", "Random"],
-      "manualUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/doc/beekapoo.md"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-beekapoo#manual"
     }
   ]
 }

@@ -47,6 +47,7 @@ vcv () {
 			;;
 		logs) tail -n 60 -F "${VCVMON_DEV_LOG:-$VCVMON_RACK/vcvmon.log}" ;;
 		build|check) (cd "$VCVMON_REPO" && scripts/dev.sh "$action") ;;
+		docs) node "$VCVMON_REPO/scripts/docs/preview.mjs" "$@" ;;
 		preview) (cd "$VCVMON_REPO" && scripts/preview-module.sh "$@") ;;
 		help|-h|--help)
 			print -r -- 'vcv dev                       Build, launch and watch dev Rack
@@ -59,6 +60,7 @@ vcv plugins build NAME        Clone if configured and build a source plugin
 vcv preset [NAME]             List or apply dev plugin presets
 vcv pause|resume|rebuild      Control the dev watcher
 vcv status|logs               Inspect the dev watcher
+vcv docs [module]             Preview manuals with live reload
 vcv build|check|preview       Run project tools'
 			;;
 		*) print -u2 "Unknown command: $action. Try vcv help"; return 1 ;;
@@ -78,7 +80,7 @@ vcvmon () {
 
 _vcv_complete () {
 	if (( CURRENT == 2 )); then
-		compadd dev open dist plugins preset pause resume rebuild status logs build check preview help
+		compadd dev open dist plugins preset pause resume rebuild status logs build check preview docs help
 	elif [[ $words[2] == dev && CURRENT -eq 3 ]]; then
 		compadd -- --once
 	elif [[ $words[2] == plugins && CURRENT -eq 3 ]]; then

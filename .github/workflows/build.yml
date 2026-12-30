@@ -83,6 +83,9 @@ jobs:
       - name: Check Prettier formatting
         run: npm run format:check
 
+      - name: Test manual preview
+        run: node --test tests/docs-preview.test.mjs
+
       # Platform jobs already build the plugin. Keep all standalone tests here.
       - name: Run tests
         run: RACK_DIR="$HOME/Rack-SDK" scripts/dev.sh unit-test

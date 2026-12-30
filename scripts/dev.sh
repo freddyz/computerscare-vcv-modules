@@ -271,6 +271,7 @@ run_tests() {
     fi
     JANSSON_FLAGS=("-I$JANSSON_ROOT/include" "$JANSSON_ROOT/lib/libjansson.a")
   fi
+  python3 tests/test_manuals.py
   python3 tests/test_packaged_assets.py
   g++ -O1 -std=c++11 -I src -I"$RACK_INCLUDE_DIR" -I"$RACK_DEP_INCLUDE_DIR" tests/module_history_test.cpp "${JANSSON_FLAGS[@]}" -o /tmp/cs_module_history_test
   /tmp/cs_module_history_test

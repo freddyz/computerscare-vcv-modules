@@ -6,7 +6,7 @@ import json
 import re
 
 ROOT = Path(__file__).resolve().parent.parent
-MANUAL = ROOT / 'doc/blunch.md'
+MANUAL = ROOT / 'doc/manual/computerscare-blunch.md'
 OUTPUT = ROOT / 'src/Blunch/BlunchHelp.hpp'
 
 def plain(text):
@@ -91,11 +91,12 @@ def language_topics(manual):
     return topics
 
 def generate():
-    manual = MANUAL.read_text()
-    overview = plain(manual.split('## Quick start')[0].split('\n', 1)[1]) + '\n\n' + prose(section(manual, 'Quick start')) + '\n\n' + prose(section(manual, 'Pages, lines, and blocks'))
+    # Rack's text-only help omits standalone manual illustrations.
+    manual = re.sub(r'^!\[[^\]]*\]\([^)]+\)\n\n', '', MANUAL.read_text(), flags=re.M)
+    overview = plain(manual.split('## Quick start')[0]) + '\n\n' + prose(section(manual, 'Quick start')) + '\n\n' + prose(section(manual, 'Pages, lines, and blocks'))
     controls = [(name, prose(section(manual, name))) for name in ('Controls', 'Inputs', 'Outputs', 'Keyboard shortcuts')]
     q = lambda value: json.dumps(value, ensure_ascii=False)
-    out = ['// Generated from doc/blunch.md by scripts/generate-blunch-help.py.',
+    out = ['// Generated from doc/manual/computerscare-blunch.md by', '// scripts/generate-blunch-help.py.',
            '// clang-format off', '#pragma once', '#include "../components/TerminalSettings.hpp"',
            'inline computerscare::TerminalSetting blunchHelp() {',
            '  using Entry = computerscare::TerminalSetting;',

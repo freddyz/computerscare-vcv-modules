@@ -1,0 +1,196 @@
+body {
+  margin: 0;
+  color: #444;
+  font:
+    15px/1.5 "Avenir Next",
+    "Segoe UI",
+    sans-serif;
+  overflow-wrap: anywhere;
+}
+nav {
+  background: #333;
+  color: white;
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  padding: 0.8em max(1em, (100% - 50em)/2);
+}
+nav a {
+  color: white;
+  font-weight: 600;
+}
+select {
+  font: inherit;
+  min-width: 0;
+  padding: 0.25em;
+  max-width: 60%;
+}
+small {
+  margin-left: auto;
+  color: #ccc;
+}
+main {
+  max-width: 50em;
+  padding: 2em 3em;
+  margin: auto;
+}
+a {
+  color: #00a0f9;
+  text-decoration: none;
+}
+:is(p, li) a {
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+p,
+table {
+  margin: 1rem 0;
+}
+h1,
+h2,
+h3,
+h4,
+h5,
+h6,
+strong {
+  font-weight: 500;
+}
+h1 {
+  font-size: 2em;
+  margin-bottom: 1.5rem;
+}
+h2 {
+  font-size: 1.7em;
+  font-weight: 400;
+  margin: 2.5rem 0 0.75rem;
+}
+h3,
+h4 {
+  font-size: 1.5em;
+  margin: 1.5rem 0 0.5rem;
+}
+h4,
+h6 {
+  font-weight: 400;
+}
+h5,
+h6 {
+  font-size: 1em;
+}
+ul {
+  padding-left: 1em;
+}
+li ul,
+ol {
+  padding-left: 2em;
+}
+img {
+  display: block;
+  margin: auto;
+  max-width: 100%;
+  height: auto;
+}
+code {
+  font: 0.9em monospace;
+  background: #0001;
+  padding: 1px 5px;
+  border-radius: 3px;
+}
+pre code {
+  display: block;
+  overflow: auto;
+  tab-size: 2;
+  padding: 0.5em;
+  color: black;
+  background: #f8f8f8;
+}
+blockquote {
+  margin: 1em 0;
+  padding-left: 1em;
+  border-left: 4px solid #888;
+}
+table {
+  width: 100%;
+  border-collapse: collapse;
+}
+td,
+th {
+  text-align: left;
+  padding: 0.35em 0.65em;
+  border: 1px solid #888;
+}
+hr {
+  border: 0;
+  border-top: 1px solid #ddd;
+  margin: 2em 0;
+}
+aside,
+.broken {
+  color: #961600;
+  background: #ffe4db;
+  outline: 1px solid #d64520;
+}
+aside {
+  padding: 1em;
+}
+@media (max-width: 600px) {
+  main {
+    padding: 1em;
+  }
+  small {
+    display: none;
+  }
+}
+
+header {
+  max-width: 76em;
+  margin: auto;
+  padding: 0 3em;
+}
+header + main {
+  padding-top: 0;
+}
+header hr {
+  margin: 1em 0;
+}
+.listing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2.5em;
+}
+.panel {
+  max-width: 100%;
+  margin: 1rem 0;
+  color: #666;
+  font-size: 0.9em;
+}
+.panel img {
+  max-height: 760px;
+  object-fit: contain;
+}
+.info {
+  flex: 1 1 18em;
+  min-width: 0;
+}
+.tags a {
+  display: inline-block;
+  background: #eee;
+  color: #444;
+  padding: 0.2em 0.6em;
+  margin-bottom: 0.2em;
+  border-radius: 0.25em;
+}
+@media (max-width: 600px) {
+  header {
+    padding: 0 1em;
+  }
+  .listing {
+    gap: 0;
+  }
+}

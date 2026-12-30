@@ -14,6 +14,15 @@ The default output is `build/previews/phlooper/`, already excluded from Git by t
 # Render Settings and test patch saves, menu bar, toolbar and shortcuts.
 scripts/preview-module.sh settings --controls
 
+# Use any full module slug from plugin.json for its browser panel.
+scripts/preview-module.sh computerscare-knolypobs --browser
+
+# Include Rack rails and background for manual images (00-rack.png).
+scripts/preview-module.sh blunch --browser --rack
+
+# Render the Debug manual triptych with 1 HP between panels.
+scripts/preview-module.sh debug-modes
+
 # Render Blunch using its actual browser widget.
 scripts/preview-module.sh blunch
 
@@ -49,7 +58,9 @@ Regenerate screenshots whenever requested; do not serve older captures. The comp
 
 For jack-style comparisons, browser previews also support `mely-porge`, `voly-pector`, and `laundry-soup`.
 
-Group and menu captures use a hidden GLFW window for native window dimensions. Use `scripts/preview-module.sh groups` to render the current family, basic polyphonic utilities, advanced polyphonic utilities, and visualization modules. The family is checked against all non-hidden entries in `plugin.json`. The utility groups use real offline patches and Rack cables. Portaloof processes a fresh capture of the displayed modules. No audio device or existing patch is opened. Generated files stay in `build/previews/groups/`; copy approved documentation images into `doc/images/`.
+Group and menu captures use a hidden GLFW window for native window dimensions. Use `scripts/preview-module.sh groups` to render the current family, basic polyphonic utilities, advanced polyphonic utilities, and visualization modules. The family is checked against all non-hidden entries in `plugin.json`. The utility groups use real offline patches and Rack cables. Portaloof processes a fresh capture of the displayed modules. No audio device or existing patch is opened. Generated files stay in `build/previews/groups/`; put instructional images in `doc/manual/images/`.
+
+Edit manuals in `doc/manual/`. Put GitHub-only module shots in `doc/manual/images/panels/` and use a standalone Markdown image on its own line. Both `vcv docs` and `make dist` omit these images. Rack supplies its own panel above the manual. The root `manual/` directory is generated during packaging.
 
 For interaction tests, window recreation, stress cases and benchmarks see
 [Rack integration tests](../../tests/integration/README.md). For example,
