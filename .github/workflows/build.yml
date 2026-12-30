@@ -1,7 +1,7 @@
 name: Build
 # Runs on every push and pull request.
-# Routine pushes/PRs: validation, Windows, Linux, and Apple Silicon.
-# Master pushes, v* tags, and manual full builds also build Intel and universal Mac.
+# Routine pushes/PRs: validation, Windows, and Linux.
+# Master pushes, v* tags, and manual full builds also build Mac packages.
 # Non-tag builds upload artifacts with a git sha version stamp.
 #
 # TO MAKE A RELEASE:
@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       full_build:
-        description: Also build Mac Intel and the universal package
+        description: Build Mac packages (Apple Silicon, Intel, and universal)
         type: boolean
         default: false
 
@@ -127,11 +127,12 @@ jobs:
 
   build-mac:
     needs: check-version
-    if: ${{ !cancelled() && !failure() }}
+    if: >-
+      !cancelled() && !failure() &&
+      ((github.event_name == 'push' && github.ref == 'refs/heads/master') ||
+       startsWith(github.ref, 'refs/tags/v') || inputs.full_build)
     name: Mac
     runs-on: macos-latest
-    env:
-      FULL_BUILD: ${{ (github.event_name == 'push' && github.ref == 'refs/heads/master') || startsWith(github.ref, 'refs/tags/v') || inputs.full_build }}
     steps:
       - uses: actions/checkout@v6
         with:
@@ -160,12 +161,9 @@ jobs:
             )
           }
           build_arch arm64 arm64
-          if [[ "$FULL_BUILD" == true ]]; then
-            build_arch x64 x86_64
-          fi
+          build_arch x64 x86_64
 
       - name: Create universal plugin
-        if: env.FULL_BUILD == 'true'
         run: |
           slug=$(jq -r .slug plugin.json)
           version=$(jq -r .version plugin.json)
@@ -186,14 +184,12 @@ jobs:
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
-        if: env.FULL_BUILD == 'true'
         with:
           path: ${{ runner.temp }}/mac-x64/source/dist/*.vcvplugin
           name: ${{ steps.version.outputs.artifact-prefix }}-mac-x64
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v7
-        if: env.FULL_BUILD == 'true'
         with:
           path: dist/*.vcvplugin
           name: ${{ steps.version.outputs.artifact-prefix }}-mac-universal
@@ -202,6 +198,10 @@ jobs:
   validate-packaged-assets:
     name: Validate packaged assets
     needs: [build, build-mac]
+    # Routine builds have only Windows and Linux packages.
+    if: >-
+      !cancelled() && needs.build.result == 'success' &&
+      (needs.build-mac.result == 'success' || needs.build-mac.result == 'skipped')
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
