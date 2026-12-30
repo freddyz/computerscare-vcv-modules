@@ -1,4 +1,4 @@
-![Sloly Pit panel](images/computerscare-sloly-pit.webp)
+![Sloly Pit panel](images/panels/computerscare-sloly-pit.webp)
 
 Polyphonic utility for splitting a polyphonic input into multiple mono or polyphonic outputs
 

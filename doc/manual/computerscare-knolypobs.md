@@ -1,4 +1,4 @@
-![Knoly Pobs panel](images/computerscare-knolypobs.webp)
+![Knoly Pobs panel](images/panels/computerscare-knolypobs.webp)
 
 Sixteen knobs set the voltages on a single polyphonic output. **Poly Channels** sets how many channels to send.
 

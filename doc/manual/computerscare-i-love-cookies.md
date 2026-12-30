@@ -1,4 +1,4 @@
-![I Love Cookies panel](images/computerscare-i-love-cookies.webp)
+![I Love Cookies panel](images/panels/computerscare-i-love-cookies.webp)
 
 Sequence signals and CV by typing a pattern of knob values, inputs and voltages. Because after all, don't we all love cookies?
 

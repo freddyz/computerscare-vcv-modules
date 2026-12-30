@@ -1,4 +1,4 @@
-![Beekapoo panel](images/computerscare-beekapoo.webp)
+![Beekapoo panel](images/panels/computerscare-beekapoo.webp)
 
 Turn a section of a patch into a module. Cables going into or out of the selection are exposed on the Beekapoo front panel.
 

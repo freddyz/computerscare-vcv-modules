@@ -1,1 +1,1 @@
-[Mely Porge manual](../manual/computerscare-mely-porge.md)
+[Mely Porge manual](manual/computerscare-mely-porge.md)

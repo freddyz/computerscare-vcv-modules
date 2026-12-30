@@ -1,1 +1,1 @@
-[Knoly Pobs manual](../manual/computerscare-knolypobs.md)
+[Knoly Pobs manual](manual/computerscare-knolypobs.md)

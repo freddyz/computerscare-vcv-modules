@@ -1,1 +1,1 @@
-[Debug manual](../manual/computerscare-debug.md)
+[Debug manual](manual/computerscare-debug.md)

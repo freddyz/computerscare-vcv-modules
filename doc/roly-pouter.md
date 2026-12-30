@@ -1,1 +1,1 @@
-[Roly Pouter manual](../manual/computerscare-roly-pouter.md)
+[Roly Pouter manual](manual/computerscare-roly-pouter.md)

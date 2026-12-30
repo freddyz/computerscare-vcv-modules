@@ -1,1 +1,1 @@
-[Moly Patrix manual](../manual/computerscare-moly-patrix.md)
+[Moly Patrix manual](manual/computerscare-moly-patrix.md)

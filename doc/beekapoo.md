@@ -1,1 +1,1 @@
-[Beekapoo manual](../manual/computerscare-beekapoo.md)
+[Beekapoo manual](manual/computerscare-beekapoo.md)

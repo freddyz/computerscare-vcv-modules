@@ -1,1 +1,1 @@
-[Oh Peas! manual](../manual/computerscare-ohpeas.md)
+[Oh Peas! manual](manual/computerscare-ohpeas.md)

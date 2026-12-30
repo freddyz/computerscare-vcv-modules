@@ -1,4 +1,4 @@
-![Mely Porge panel](images/computerscare-mely-porge.webp)
+![Mely Porge panel](images/panels/computerscare-mely-porge.webp)
 
 Process up to 16 channels of a polyphonic signal with a separate insert for each channel.
 

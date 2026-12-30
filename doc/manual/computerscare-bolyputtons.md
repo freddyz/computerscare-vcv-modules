@@ -1,4 +1,4 @@
-![Boly Puttons panel](images/computerscare-bolyputtons.webp)
+![Boly Puttons panel](images/panels/computerscare-bolyputtons.webp)
 
 Sixteen buttons switch the channels of a polyphonic output between **A** (button up) and **B** (button down). Set the up and down voltages in the right-click menu, or patch CV into **A** and **B**.
 

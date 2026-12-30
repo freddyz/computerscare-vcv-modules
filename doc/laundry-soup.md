@@ -1,1 +1,1 @@
-[Laundry Soup manual](../manual/computerscare-laundry-soup.md)
+[Laundry Soup manual](manual/computerscare-laundry-soup.md)

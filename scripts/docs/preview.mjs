@@ -1,6 +1,6 @@
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
-import { execFile, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import { createServer } from "node:http";
 import { join, extname } from "node:path";
@@ -76,7 +76,14 @@ ${link(plugin.sourceUrl, "Source code")}${link(plugin.changelogUrl, "Changelog")
 function render(page, pages, images, dir, version, plugin) {
   const parsed = new Map();
   function get(name) {
-    if (!parsed.has(name)) parsed.set(name, parse(read(join(dir, name))));
+    if (!parsed.has(name)) {
+      const source = execFileSync(
+        "sed",
+        ["-f", join(repo, "scripts/docs/library.sed"), join(dir, name)],
+        { encoding: "utf8" },
+      );
+      parsed.set(name, parse(source));
+    }
     return parsed.get(name);
   }
   const { tokens } = get(page);
@@ -157,7 +164,7 @@ export function preview(root = repo, generatePanel = renderPanel) {
     }
     return panels.get(slug);
   }
-  const dir = join(root, "manual");
+  const dir = join(root, "doc/manual");
   const manifest = join(root, "plugin.json");
   const assets = new Map(
     ["preview.css", "reload.js"].map((name) => [
@@ -181,7 +188,11 @@ export function preview(root = repo, generatePanel = renderPanel) {
       path.slice(dir.length + 1).replaceAll("\\", "/"),
     );
     const images = new Set(
-      names.filter((name) => types[extname(name).toLowerCase()]),
+      names.filter(
+        (name) =>
+          !name.startsWith("images/panels/") &&
+          types[extname(name).toLowerCase()],
+      ),
     );
     const plugin = JSON.parse(read(manifest));
     const pages = new Map([["plugin.md", plugin.name]]);
@@ -268,7 +279,7 @@ if (
     positional.length > 1 ||
     args.includes("--help") ||
     !/^[\w-]+$/.test(slug) ||
-    !readdirSync(join(repo, "manual")).includes(slug + ".md")
+    !readdirSync(join(repo, "doc/manual")).includes(slug + ".md")
   ) {
     console.log("Usage: vcv docs [module slug, e.g. blunch] [--no-open]");
     process.exit(args.includes("--help") ? 0 : 1);

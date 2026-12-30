@@ -1,4 +1,4 @@
-![Soly Pequencer panel](images/computerscare-soly-pequencer.webp)
+![Soly Pequencer panel](images/panels/computerscare-soly-pequencer.webp)
 
 Step through the voltages of a polyphonic input. A polyphonic **Clock** can advance multiple sequences independently.
 

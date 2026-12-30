@@ -1,4 +1,4 @@
-![Foly Pace panel](images/computerscare-foly-pace.webp)
+![Foly Pace panel](images/panels/computerscare-foly-pace.webp)
 
 Draws a photorealistic face. Powered by machine learning, AI, and advanced algorithms.
 

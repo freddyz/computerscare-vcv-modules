@@ -1,1 +1,1 @@
-[Boly Puttons manual](../manual/computerscare-bolyputtons.md)
+[Boly Puttons manual](manual/computerscare-bolyputtons.md)

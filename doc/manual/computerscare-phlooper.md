@@ -1,4 +1,4 @@
-![Phlooper panel](images/computerscare-phlooper.webp)
+![Phlooper panel](images/panels/computerscare-phlooper.webp)
 
 Phlooper is a sampler geared towards phased playback of the same sample, a la Steve Reich. Small differences in loop length or speed let their repetitions drift apart, creating interesting (maybe?) sounds.
 

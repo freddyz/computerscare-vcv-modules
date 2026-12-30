@@ -1,1 +1,1 @@
-[Foly Pace manual](../manual/computerscare-foly-pace.md)
+[Foly Pace manual](manual/computerscare-foly-pace.md)

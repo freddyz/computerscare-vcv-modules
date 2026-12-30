@@ -1,4 +1,4 @@
-// Generated from manual/computerscare-blunch.md by
+// Generated from doc/manual/computerscare-blunch.md by
 // scripts/generate-blunch-help.py.
 // clang-format off
 #pragma once

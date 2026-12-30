@@ -1,4 +1,4 @@
-![Blunch panel](images/computerscare-blunch.webp)
+![Blunch panel](images/panels/computerscare-blunch.webp)
 
 Blunch is a text-based clock and trigger sequencer. Write and edit patterns live for up to 16 independent clocks.
 

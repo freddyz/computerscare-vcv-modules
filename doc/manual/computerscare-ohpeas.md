@@ -1,4 +1,4 @@
-![Oh Peas! Quad Quantenuverter](images/ohpeas-basic-1.webp)
+![Oh Peas! Quad Quantenuverter](images/panels/ohpeas-basic-1.webp)
 
 4-Channel attenuverter, offsetter, quantizer
 

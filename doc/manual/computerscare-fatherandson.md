@@ -1,4 +1,4 @@
-![Father & Son Patch Sequencer](images/patch-sequencer-basic-2.webp)
+![Father & Son Patch Sequencer](images/panels/patch-sequencer-basic-2.webp)
 
 Patch matrix with 16 scenes. Inputs are on the left, outputs are along the bottom. Turn on a few buttons in the same column and those inputs get added together.
 

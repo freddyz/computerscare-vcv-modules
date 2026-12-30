@@ -1,1 +1,1 @@
-[Soly Pequencer manual](../manual/computerscare-soly-pequencer.md)
+[Soly Pequencer manual](manual/computerscare-soly-pequencer.md)

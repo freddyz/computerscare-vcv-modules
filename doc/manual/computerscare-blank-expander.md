@@ -1,4 +1,4 @@
-![Custom Blank Expander panel](images/computerscare-blank-expander.webp)
+![Custom Blank Expander panel](images/panels/computerscare-blank-expander.webp)
 
 Control GIF playback with clock and reset signals. Connect the expander to the left side of [Custom Blank](computerscare-blank.md).
 

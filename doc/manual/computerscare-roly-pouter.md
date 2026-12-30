@@ -1,4 +1,4 @@
-![Roly Pouter panel](images/computerscare-roly-pouter.webp)
+![Roly Pouter panel](images/panels/computerscare-roly-pouter.webp)
 
 Re-route the channels of a polyphonic signal. Each knob selects the source channel for the corresponding output channel.
 

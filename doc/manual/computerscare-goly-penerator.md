@@ -1,4 +1,4 @@
-![Goly Penerator panel](images/computerscare-goly-penerator.webp)
+![Goly Penerator panel](images/panels/computerscare-goly-penerator.webp)
 
 Generate constant polyphonic CV according to various formulas.
 

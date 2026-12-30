@@ -1,4 +1,4 @@
-![Computerscare Custom Blank with Expander](images/custom-blank-with-expander.webp)
+![Computerscare Custom Blank with Expander](images/panels/custom-blank-with-expander.webp)
 
 - Resizable (click & drag the sides of the module)
 - Add your own PNG, JPEG, BMP, or Animated GIF

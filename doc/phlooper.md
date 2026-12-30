@@ -1,1 +1,1 @@
-[Phlooper manual](../manual/computerscare-phlooper.md)
+[Phlooper manual](manual/computerscare-phlooper.md)

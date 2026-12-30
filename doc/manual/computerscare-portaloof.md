@@ -1,4 +1,4 @@
-![Portaloof showing live Rack feedback](images/portaloof-basic.webp)
+![Portaloof showing live Rack feedback](images/panels/portaloof-basic.webp)
 
 Visual feedback Module. The effect is like plugging a video camera into a TV and then pointing the camera back at the TV.
 

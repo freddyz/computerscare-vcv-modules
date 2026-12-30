@@ -1,4 +1,4 @@
-![Debug showing voltages](images/computerscare-debug.webp)
+![Debug showing voltages](images/panels/computerscare-debug.webp)
 
 Polyphonic voltmeter, sample & hold, and random voltage source.
 

@@ -1,4 +1,4 @@
-![Moly Patrix](images/moly-patrix.jpg)
+![Moly Patrix](images/panels/moly-patrix.jpg)
 
 Polyphonic matrix mixer
 

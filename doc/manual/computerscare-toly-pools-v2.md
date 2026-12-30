@@ -1,4 +1,4 @@
-![Toly Pools panel](images/computerscare-toly-pools-v2.webp)
+![Toly Pools panel](images/panels/computerscare-toly-pools-v2.webp)
 
 Rotate a polyphonic signal and choose its output channel count. A rotation of 1 moves input channel 2 to output channel 1.
 

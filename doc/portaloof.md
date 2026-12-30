@@ -1,1 +1,1 @@
-[Portaloof manual](../manual/computerscare-portaloof.md)
+[Portaloof manual](manual/computerscare-portaloof.md)

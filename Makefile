@@ -19,7 +19,7 @@ SOURCES += $(wildcard src/BlunchLanguage/*.cpp)
 
 # Add files to the ZIP package when running `make dist`
 # The compiled plugin is automatically added.
-DISTRIBUTABLES += $(wildcard LICENSE*) res presets manual
+DISTRIBUTABLES += $(wildcard LICENSE*) res presets manual/*.md manual/images
 # Portaloof runtime images
 DISTRIBUTABLES += doc/images/computerscare-1.4-all-modules.jpg doc/images/all-computerscare-modules-v1.jpg doc/images/all-computerscare-modules.jpg doc/images/computerscare-poly-utilities.jpg
 
@@ -36,3 +36,21 @@ endif
 ifdef ARCH_MAC
 dist: export COPYFILE_DISABLE = 1
 endif
+
+# Rack copies DISTRIBUTABLES verbatim. Keep GitHub's originals in doc/manual.
+.PHONY: library-manual
+dist: library-manual
+library-manual:
+	@set -eu; \
+	if test -e manual && ! test -f manual/.generated; then \
+	  echo "Refusing to replace an existing manual directory" >&2; exit 1; \
+	fi; \
+	mkdir -p manual; touch manual/.generated; \
+	rm -rf manual/*.md manual/images; mkdir -p manual/images; \
+	for page in doc/manual/*.md; do \
+	  sed -f scripts/docs/library.sed "$$page" > "manual/$${page##*/}"; \
+	done; \
+	for image in doc/manual/images/*; do \
+	  case "$$image" in */panels) continue;; esac; \
+	  cp -R "$$image" manual/images/; \
+	done

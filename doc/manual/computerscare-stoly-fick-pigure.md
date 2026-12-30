@@ -1,4 +1,4 @@
-![Stoly Fick Pigure panel](images/computerscare-stoly-fick-pigure.webp)
+![Stoly Fick Pigure panel](images/panels/computerscare-stoly-fick-pigure.webp)
 
 Animate a stick figure with CV.
 

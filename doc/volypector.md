@@ -1,1 +1,1 @@
-[Voly Pector manual](../manual/computerscare-volypector.md)
+[Voly Pector manual](manual/computerscare-volypector.md)

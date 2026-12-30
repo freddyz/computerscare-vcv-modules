@@ -1,1 +1,1 @@
-[Blunch manual](../manual/computerscare-blunch.md)
+[Blunch manual](manual/computerscare-blunch.md)

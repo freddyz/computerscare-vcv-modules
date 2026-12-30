@@ -1,6 +1,6 @@
 # Blunch random-template customization
 
-Advanced reference for changing the recipe catalogue. For playing and editing sequences, see the [Blunch user reference](../../manual/computerscare-blunch.md).
+Advanced reference for changing the recipe catalogue. For playing and editing sequences, see the [Blunch user reference](../manual/computerscare-blunch.md).
 
 Edit [res/programs/blunch-random.json](../../res/programs/blunch-random.json) to change the recipes. Blunch reads this file for each new module and each Randomize, so no C++ edits or recompilation are needed. When running an installed plugin, edit the copy in that plugin’s `res/programs` directory. Keep changes in your source copy too, since installing a new plugin version replaces its resources.
 

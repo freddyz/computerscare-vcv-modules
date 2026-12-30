@@ -1,1 +1,1 @@
-[Stoly Fick Pigure manual](../manual/computerscare-stoly-fick-pigure.md)
+[Stoly Fick Pigure manual](manual/computerscare-stoly-fick-pigure.md)

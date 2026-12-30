@@ -22,12 +22,13 @@ async function start(t, root, generatePanel) {
 
 test("each published page renders with working local links", async (t) => {
   const get = await start(t);
-  for (const name of readdirSync(new URL("../manual/", import.meta.url)).filter(
-    (name) => name.endsWith(".md"),
-  )) {
+  for (const name of readdirSync(
+    new URL("../doc/manual/", import.meta.url),
+  ).filter((name) => name.endsWith(".md"))) {
     const response = await get(name);
     assert.equal(response.status, 200, name);
     const html = await response.text();
+    assert.doesNotMatch(html, /images\/panels\//, name);
     assert.match(html, /User Manual<\/h1>/, name);
     assert.doesNotMatch(html, /<aside>/, name);
     if (name === "plugin.md") {
@@ -55,13 +56,13 @@ test("each published page renders with working local links", async (t) => {
 test("editing pages and adding images refreshes diagnostics", async (t) => {
   const root = mkdtempSync(join(tmpdir(), "manual-test-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
-  mkdirSync(join(root, "manual/images"), { recursive: true });
+  mkdirSync(join(root, "doc/manual/images"), { recursive: true });
   writeFileSync(
     join(root, "plugin.json"),
     JSON.stringify({ name: "Test", modules: [] }),
   );
   writeFileSync(
-    join(root, "manual/plugin.md"),
+    join(root, "doc/manual/plugin.md"),
     "[Link](other.md#New-Heading) ![Image](images/test.png)\n\n<script>alert(1)</script>",
   );
   const get = await start(t, root);
@@ -69,14 +70,14 @@ test("editing pages and adding images refreshes diagnostics", async (t) => {
   const html = await (await get("")).text();
   assert.match(html, /<aside>.*other.md#New-Heading.*images\/test.png/);
   assert.doesNotMatch(html, /<script>alert/);
-  writeFileSync(join(root, "manual/other.md"), "## New heading");
-  writeFileSync(join(root, "manual/images/test.png"), "image");
+  writeFileSync(join(root, "doc/manual/other.md"), "## New heading");
+  writeFileSync(join(root, "doc/manual/images/test.png"), "image");
   assert.notEqual(await (await get("version")).text(), version);
   assert.match(
     await (await get("")).text(),
     /<aside>.*other.md#New-Heading<\/aside>/,
   );
-  writeFileSync(join(root, "manual/other.md"), "## New Heading");
+  writeFileSync(join(root, "doc/manual/other.md"), "## New Heading");
   assert.doesNotMatch(await (await get("")).text(), /<aside>/);
 });
 
@@ -97,4 +98,32 @@ test("render only published panels and reuse them during live reload", async (t)
     assert.equal(await response.text(), "local panel");
   }
   assert.deepEqual(calls, ["computerscare-blunch"]);
+});
+
+test("only the panel directory is excluded, regardless of image order", async (t) => {
+  const root = mkdtempSync(join(tmpdir(), "manual-panels-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const dir = join(root, "doc/manual");
+  mkdirSync(join(dir, "images/panels"), { recursive: true });
+  writeFileSync(
+    join(root, "plugin.json"),
+    JSON.stringify({ name: "Test", modules: [] }),
+  );
+  writeFileSync(join(dir, "images/example.png"), "example");
+  writeFileSync(join(dir, "images/panels/intro.png"), "panel");
+  writeFileSync(
+    join(dir, "plugin.md"),
+    [
+      "![First](images/example.png)",
+      "![Panel](./images/panels/intro.png)",
+      "Instructions",
+      "![Panel](images/panels/intro.png)",
+    ].join("\n\n"),
+  );
+  const get = await start(t, root);
+  const html = await (await get("")).text();
+  assert.match(html, /images\/example.png/);
+  assert.match(html, /Instructions/);
+  assert.doesNotMatch(html, /intro.png|<aside>/);
+  assert.equal((await get("images/panels/intro.png")).status, 404);
 });

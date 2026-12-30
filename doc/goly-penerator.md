@@ -1,1 +1,1 @@
-[Goly Penerator manual](../manual/computerscare-goly-penerator.md)
+[Goly Penerator manual](manual/computerscare-goly-penerator.md)

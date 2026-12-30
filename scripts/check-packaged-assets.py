@@ -166,14 +166,19 @@ def manual_errors(source, plugin):
     def files(root):
         return {p.relative_to(root) for p in (root / "manual").rglob("*") if p.is_file()}
 
-    expected, packaged = files(source), files(plugin)
+    source = source / "doc"
+    expected = {p for p in files(source) if p.parts[:3] != ("manual", "images", "panels")}
+    packaged = files(plugin)
     errors = []
     for path in sorted(expected - packaged):
         errors.append(f"Missing {path}")
     for path in sorted(packaged - expected):
         errors.append(f"Unexpected {path}")
     for path in sorted(expected & packaged):
-        if (source / path).read_bytes() != (plugin / path).read_bytes():
+        original = source / path
+        content = (subprocess.check_output(["sed", "-f", REPO_ROOT / "scripts/docs/library.sed", original])
+                   if path.suffix == ".md" else original.read_bytes())
+        if content != (plugin / path).read_bytes():
             errors.append(f"Outdated {path}")
     return errors
 

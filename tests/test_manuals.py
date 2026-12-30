@@ -6,7 +6,7 @@ import re
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-MANUAL = ROOT / "manual"
+MANUAL = ROOT / "doc/manual"
 MANIFEST = json.loads((ROOT / "plugin.json").read_text())
 LIBRARY = "https://library.vcvrack.com/" + MANIFEST["slug"]
 PAGES = {m["slug"] + ".md" for m in MANIFEST["modules"] if not m.get("hidden")}
@@ -33,10 +33,10 @@ class ManualsTest(unittest.TestCase):
     def test_indexes(self):
         self.assertEqual({url for _, url in links((MANUAL / "plugin.md").read_text())}, PAGES)
         readme = {url for _, url in links((ROOT / "README.MD").read_text())}
-        self.assertIn("./manual/plugin.md", readme)
+        self.assertIn("./doc/manual/plugin.md", readme)
         for module in MANIFEST["modules"]:
             if not module.get("hidden"):
-                self.assertIn("./manual/" + module["slug"] + ".md", readme)
+                self.assertIn("./doc/manual/" + module["slug"] + ".md", readme)
 
     def test_markdown_and_assets(self):
         images = {p.relative_to(MANUAL).as_posix() for p in (MANUAL / "images").rglob("*") if p.is_file()}
@@ -45,7 +45,7 @@ class ManualsTest(unittest.TestCase):
             text = page.read_text()
             self.assertTrue(text.strip(), page.name)
             if page.name in PAGES:
-                self.assertTrue(any(image for image, _ in links(text)), f"Missing panel image in {page.name}")
+                self.assertRegex(text, r"^!\[[^]]+\]\(images/panels/[^)]+\)\n\n", page.name)
             self.assertNotRegex(prose(text), r"</?[A-Za-z][^>]*>", page.name)
             for image, url in links(text):
                 if not image and url.startswith(("https://", "http://")):
