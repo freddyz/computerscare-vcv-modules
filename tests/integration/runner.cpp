@@ -17,6 +17,21 @@
 #include "../../src/ComputerscareSlolyPit.cpp"
 #undef modelComputerscareSlolyPit
 
+#define modelComputerscareOhPeas modelOhPeasPreview
+#include "../../src/ComputerscareOhPeas.cpp"
+#undef modelComputerscareOhPeas
+#include "ohpeas-checks.hpp"
+#define modelComputerscareLaundrySoup modelLaundryPreview
+#include "../../src/ComputerscareLaundrySoup.cpp"
+#undef modelComputerscareLaundrySoup
+#include "laundry-soup-checks.hpp"
+#define numFields cookieFieldCount
+#define modelComputerscareILoveCookies modelCookiesPreview
+#include "../../src/ComputerscareILoveCookies.cpp"
+#undef modelComputerscareILoveCookies
+#undef numFields
+#include "formula-checks.hpp"
+
 #include "../../src/DevWatcherToolbar.hpp"
 #include "../../src/PatchSaveNaming.hpp"
 #include "../../src/Settings/VersionBrowser.hpp"
@@ -125,7 +140,13 @@ int main(int argc, char** argv) {
     plugin.path = argv[1];
     plugin.slug = "computerscare";
     pluginInstance = &plugin;
-    if (suite == "vatch-persions") {
+    if (suite == "formulas") {
+      checkFormulas();
+    } else if (suite == "laundry-soup") {
+      checkLaundrySoup();
+    } else if (suite == "ohpeas") {
+      checkOhPeas();
+    } else if (suite == "vatch-persions") {
       modelComputerscareVatchPersions->plugin = &plugin;
       auto panel = std::unique_ptr<app::ModuleWidget>(modelComputerscareVatchPersions->createModuleWidget(nullptr));
       capture(panel.get(), std::string(argv[3]) + "/00-browser.png", scale);

@@ -1,8 +1,10 @@
+#include <atomic>
 #include <iomanip>
 #include <sstream>
 #include <string>
 
 #include "Computerscare.hpp"
+#include "FormulaField.hpp"
 #include "dtpulse.hpp"
 
 struct ComputerscareLaundrySoup;
@@ -78,7 +80,7 @@ struct ComputerscareLaundrySoup : Module {
   LaundrySmallDisplay* smallLetterDisplays[numFields];
 
   std::string currentFormula[numFields];
-  std::string currentTextFieldValue[numFields];
+  computerscare::FormulaText formulas[numFields];
   std::string upcomingFormula[numFields];
 
   rack::dsp::SchmittTrigger manualResetTriggers[numFields];
@@ -88,14 +90,22 @@ struct ComputerscareLaundrySoup : Module {
   int checkCounter = 0;
   int checkCounterLimit = 10000;
 
-  int channelCountEnum[numFields];
-  int channelCount[numFields];
+  int channelCountEnum[numFields] = {};
+  int channelCount[numFields] = {};
 
+  enum OutputMode { FOLLOW_CLOCK, TOGGLE, TRIGGER };
+  std::atomic<int> outputMode[numFields]{};
+  std::atomic<bool> invert[numFields]{};
+  int lastMode[numFields] = {};
+  struct Voice {
+    bool high = false;
+    dsp::PulseGenerator pulse;
+  };
+  Voice voices[numFields][16];
   bool activePolyStep[numFields][16] = {{false}};
 
   bool shouldChange[numFields] = {false};
   bool changeImminent[numFields] = {false};
-  bool manualSet[numFields];
   bool inError[numFields];
 
   bool jsonLoaded = false;
@@ -105,7 +115,6 @@ struct ComputerscareLaundrySoup : Module {
   ComputerscareLaundrySoup() {
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
     for (int i = 0; i < numFields; i++) {
-      manualSet[i] = false;
       inError[i] = false;
 
       setNextAbsoluteSequence(i);
@@ -137,10 +146,16 @@ struct ComputerscareLaundrySoup : Module {
   json_t* dataToJson() override {
     json_t* rootJ = json_object();
 
+    auto* modes = json_array();
+    auto* inverted = json_array();
+    json_object_set_new(rootJ, "outputMode", modes);
+    json_object_set_new(rootJ, "invert", inverted);
     json_t* sequencesJ = json_array();
     json_t* channelCountJ = json_array();
     for (int i = 0; i < numFields; i++) {
-      json_t* sequenceJ = json_string(currentTextFieldValue[i].c_str());
+      json_array_append_new(modes, json_integer(outputMode[i].load()));
+      json_array_append_new(inverted, json_boolean(invert[i].load()));
+      json_t* sequenceJ = json_string(formulas[i].read().text.c_str());
       json_array_append_new(sequencesJ, sequenceJ);
       json_t* channelJ = json_integer(channelCountEnum[i]);
       json_array_append_new(channelCountJ, channelJ);
@@ -152,44 +167,31 @@ struct ComputerscareLaundrySoup : Module {
   }
 
   void dataFromJson(json_t* rootJ) override {
-    std::string val;
-    int count;
-    json_t* sequencesJ = json_object_get(rootJ, "sequences");
-    if (sequencesJ) {
-      for (int i = 0; i < numFields; i++) {
-        json_t* sequenceJ = json_array_get(sequencesJ, i);
-        if (sequenceJ) val = json_string_value(sequenceJ);
-        // currentFormula[i] = val;
-        // currentTextFieldValue[i] = val;
-        currentTextFieldValue[i] = val;
-        // upcomingFormula[i]=val;
-        manualSet[i] = true;
-      }
-    } else {
-      json_t* textJLegacy = json_object_get(rootJ, "data");
-      if (textJLegacy) {
-        json_t* seqJLegacy = json_object_get(textJLegacy, "sequences");
-
-        if (seqJLegacy) {
-          for (int i = 0; i < numFields; i++) {
-            json_t* sequenceJ = json_array_get(seqJLegacy, i);
-            if (sequenceJ) val = json_string_value(sequenceJ);
-            // currentFormula[i] = val;
-            // lastValue[i] = val;
-            currentTextFieldValue[i] = val;
-            // upcomingFormula[i]=val;
-            manualSet[i] = true;
-          }
-        }
-      }
+    auto rowValue = [rootJ](const char* key, int row) {
+      auto* value = json_object_get(rootJ, key);
+      return json_is_array(value) ? json_array_get(value, row) : value;
+    };
+    for (int i = 0; i < numFields; ++i) {
+      auto mode = json_integer_value(rowValue("outputMode", i));
+      outputMode[i] =
+          mode >= FOLLOW_CLOCK && mode <= TRIGGER ? int(mode) : FOLLOW_CLOCK;
+      invert[i] = json_is_true(rowValue("invert", i));
     }
+    auto* sequences = json_object_get(rootJ, "sequences");
+    if (!sequences)
+      sequences = json_object_get(json_object_get(rootJ, "data"), "sequences");
+    for (int i = 0; i < numFields; ++i) {
+      auto* value = json_array_get(sequences, i);
+      if (json_is_string(value)) formulas[i].load(json_string_value(value));
+    }
+    int count;
     json_t* channelCountEnumJ = json_object_get(rootJ, "channelCount");
     if (channelCountEnumJ) {
       for (int i = 0; i < numFields; i++) {
         json_t* countJ = json_array_get(channelCountEnumJ, i);
         if (countJ) {
           count = json_integer_value(countJ);
-          channelCountEnum[i] = count;
+          channelCountEnum[i] = count >= -1 && count <= 16 ? count : -1;
         }
       }
     }
@@ -200,19 +202,27 @@ struct ComputerscareLaundrySoup : Module {
   void onAdd() override {}
 
   void checkTextField(int channel) {
-    std::string textFieldValue = currentTextFieldValue[channel];
+    std::string textFieldValue;
+    if (!formulas[channel].take(textFieldValue)) return;
+    if (textFieldValue == currentFormula[channel]) {
+      shouldChange[channel] = false;
+      upcomingFormula[channel] = currentFormula[channel];
+      inError[channel] = false;
+      return;
+    }
+    if (textFieldValue == upcomingFormula[channel] && shouldChange[channel]) {
+      inError[channel] = false;
+      return;
+    }
 
-    if (textFieldValue != currentFormula[channel] &&
-        textFieldValue != upcomingFormula[channel]) {
-      LaundryPoly lp = LaundryPoly(textFieldValue);
-      if (!lp.inError && matchParens(textFieldValue)) {
-        upcomingFormula[channel] = textFieldValue;
-        setNextAbsoluteSequence(channel);
-        inError[channel] = false;
-      } else {
-        DEBUG("Channel %i in error", channel);
-        inError[channel] = true;
-      }
+    LaundryPoly lp = LaundryPoly(textFieldValue);
+    if (!lp.inError && matchParens(textFieldValue)) {
+      upcomingFormula[channel] = textFieldValue;
+      setNextAbsoluteSequence(channel);
+      inError[channel] = false;
+    } else {
+      DEBUG("Channel %i in error", channel);
+      inError[channel] = true;
     }
   }
 
@@ -223,14 +233,11 @@ struct ComputerscareLaundrySoup : Module {
     }
   }
 
-  void randomizeAField(int i) {
-    currentTextFieldValue[i] = randomFormula();
-    manualSet[i] = true;
-    setNextAbsoluteSequence(i);
-  }
+  void randomizeAField(int i) { formulas[i].load(randomFormula()); }
 
   void setNextAbsoluteSequence(int index) { shouldChange[index] = true; }
   void checkChannelCount(int index) {
+    int oldWidth = channelCount[index];
     if (channelCountEnum[index] == -1) {
       if (currentFormula[index].find("#") != std::string::npos) {
         channelCount[index] = 16;
@@ -242,6 +249,8 @@ struct ComputerscareLaundrySoup : Module {
     } else {
       channelCount[index] = channelCountEnum[index];
     }
+    for (int ch = channelCount[index]; ch < oldWidth; ++ch)
+      voices[index][ch] = Voice{};
   }
   void setAbsoluteSequenceFromQueue(int index) {
     laundryPoly[index] = LaundryPoly(upcomingFormula[index]);
@@ -252,6 +261,12 @@ struct ComputerscareLaundrySoup : Module {
     }
   }
   void checkIfShouldChange(int index) {
+    // An undo can arrive between the periodic text check and the cycle
+    // boundary.
+    if (shouldChange[index] && formulas[index].pending) {
+      checkTextField(index);
+      if (formulas[index].pending) return;
+    }
     if (shouldChange[index]) {
       setAbsoluteSequenceFromQueue(index);
       shouldChange[index] = false;
@@ -292,6 +307,7 @@ struct ComputerscareLaundrySoup : Module {
   void resetOneOfThem(int i) {
     for (int ch = 0; ch < 16; ch++) {
       laundryPoly[i].lss[ch].readHead = -1;
+      voices[i][ch] = Voice{};
     }
   }
 };
@@ -300,7 +316,6 @@ void ComputerscareLaundrySoup::process(const ProcessArgs& args) {
   bool globalGateIn = globalClockTrigger.isHigh();
   bool atFirstStep = false;
   bool atFirstStepPoly[16] = {};
-  bool atLastStepAfterIncrement = false;
   bool clocked =
       globalClockTrigger.process(inputs[GLOBAL_CLOCK_INPUT].getVoltage());
   bool currentTriggerIsHigh = false;
@@ -326,11 +341,8 @@ void ComputerscareLaundrySoup::process(const ProcessArgs& args) {
   if (checkCounter > checkCounterLimit) {
     if (!jsonLoaded) {
       for (int i = 0; i < numFields; i++) {
-        currentTextFieldValue[i] =
-            i < numFields - 1 ? std::to_string(i + 1) : randomFormula();
-        manualSet[i] = true;
-      }
-      for (int i = 0; i < numFields; i++) {
+        formulas[i].initialize(i < numFields - 1 ? std::to_string(i + 1)
+                                                 : randomFormula());
         checkTextField(i);
         checkChannelCount(i);
         checkIfShouldChange(i);
@@ -347,6 +359,12 @@ void ComputerscareLaundrySoup::process(const ProcessArgs& args) {
   checkCounter++;
 
   for (int i = 0; i < numFields; i++) {
+    const int mode = outputMode[i].load();
+    const bool inverted = invert[i].load();
+    if (mode != lastMode[i]) {
+      for (auto& voice : voices[i]) voice = Voice{};
+      lastMode[i] = mode;
+    }
     numOutputChannels = channelCount[i];
     currentResetActive = inputs[RESET_INPUT + i].isConnected();
     currentResetTriggered =
@@ -358,30 +376,23 @@ void ComputerscareLaundrySoup::process(const ProcessArgs& args) {
     currentManualResetClicked = manualResetTriggers[i].process(
         params[INDIVIDUAL_RESET_PARAM + i].getValue());
 
-    if (this->laundryPoly[i].maxSteps > 0) {
-      if (inputs[CLOCK_INPUT + i].isConnected()) {
-        if (currentTriggerClocked || globalManualClockClicked) {
-          incrementInternalStep(i);
-          for (int ch = 0; ch < numOutputChannels; ch++) {
-            activePolyStep[i][ch] =
-                (this->laundryPoly[i].lss[ch].peekWorkingStep() == 1);
-          }
-          atLastStepAfterIncrement =
-              this->laundryPoly[i].maxChannelAtLastStep();
-          if (atLastStepAfterIncrement) checkIfShouldChange(i);
+    const bool local = inputs[CLOCK_INPUT + i].isConnected();
+    const bool gate = local ? currentTriggerIsHigh : globalGateIn;
+    const bool advance =
+        globalManualClockClicked ||
+        (local ? currentTriggerClocked
+               : inputs[GLOBAL_CLOCK_INPUT].isConnected() && clocked);
+    if (laundryPoly[i].maxSteps > 0) {
+      if (advance) {
+        incrementInternalStep(i);
+        for (int ch = 0; ch < numOutputChannels; ch++) {
+          activePolyStep[i][ch] = laundryPoly[i].lss[ch].peekWorkingStep() == 1;
+          if (!activePolyStep[i][ch]) continue;
+          auto& voice = voices[i][ch];
+          if (mode == TOGGLE) voice.high = !voice.high;
+          if (mode == TRIGGER) voice.pulse.trigger(1e-3f);
         }
-      } else {
-        if ((inputs[GLOBAL_CLOCK_INPUT].isConnected() && clocked) ||
-            globalManualClockClicked) {
-          incrementInternalStep(i);
-          for (int ch = 0; ch < numOutputChannels; ch++) {
-            activePolyStep[i][ch] =
-                (this->laundryPoly[i].lss[ch].peekWorkingStep() == 1);
-          }
-          atLastStepAfterIncrement =
-              this->laundryPoly[i].maxChannelAtLastStep();
-          if (atLastStepAfterIncrement) checkIfShouldChange(i);
-        }
+        if (laundryPoly[i].maxChannelAtLastStep()) checkIfShouldChange(i);
       }
 
       for (int ch = 0; ch < numOutputChannels; ch++) {
@@ -410,65 +421,29 @@ void ComputerscareLaundrySoup::process(const ProcessArgs& args) {
         }
       }
     }
-    // this always assumes 16 channel poly output.  It is a waste if the user
-    // doesnt want poly
     outputs[TRG_OUTPUT + i].setChannels(numOutputChannels);
     outputs[FIRST_STEP_OUTPUT + i].setChannels(numOutputChannels);
-
-    if (inputs[CLOCK_INPUT + i].isConnected()) {
-      for (int ch = 0; ch < numOutputChannels; ch++) {
-        outputs[TRG_OUTPUT + i].setVoltage(
-            (currentTriggerIsHigh && activePolyStep[i][ch]) ? 10.0f : 0.0f, ch);
-        outputs[FIRST_STEP_OUTPUT + i].setVoltage(
-            (currentTriggerIsHigh && atFirstStepPoly[ch]) ? 10.f : 0.0f, ch);
-      }
-    } else {
-      for (int ch = 0; ch < numOutputChannels; ch++) {
-        outputs[TRG_OUTPUT + i].setVoltage(
-            (globalGateIn && activePolyStep[i][ch]) ? 10.0f : 0.0f, ch);
-        outputs[FIRST_STEP_OUTPUT + i].setVoltage(
-            (globalGateIn && atFirstStepPoly[ch]) ? 10.f : 0.0f, ch);
-      }
+    for (int ch = 0; ch < numOutputChannels; ch++) {
+      auto& voice = voices[i][ch];
+      bool high = gate && activePolyStep[i][ch];
+      if (mode == TOGGLE) high = voice.high;
+      if (mode == TRIGGER) high = voice.pulse.process(args.sampleTime);
+      outputs[TRG_OUTPUT + i].setVoltage(high != inverted ? 10.f : 0.f, ch);
+      outputs[FIRST_STEP_OUTPUT + i].setVoltage(
+          gate && atFirstStepPoly[ch] ? 10.f : 0.f, ch);
     }
   }
 }
 
-struct LaundryTF2 : ComputerscareTextField {
-  ComputerscareLaundrySoup* module = nullptr;
-  // int fontSize = 16;
-  int rowIndex = 0;
-
-  LaundryTF2(int i) {
-    rowIndex = i;
-    ComputerscareTextField();
-  };
-
+struct LaundryTF2 : computerscare::FormulaField<ComputerscareLaundrySoup> {
+  explicit LaundryTF2(int row) : FormulaField(row) {}
   void draw(const DrawArgs& args) override {
-    if (module) {
-      if (module->manualSet[rowIndex]) {
-        text = module->currentTextFieldValue[rowIndex];
-        module->manualSet[rowIndex] = false;
-      }
-      std::string value = text.c_str();
-      module->currentTextFieldValue[rowIndex] = value;
+    if (module)
       inError = module->inError[rowIndex];
-      /* if (value != module->currentFormula[rowIndex] )
-       {
-         module->currentTextFieldValue[rowIndex] = value;
-         inError = true;
-       }
-       else {
-         inError = false;
-       }*/
-    } else {
+    else
       text = randomFormula();
-    }
-
     ComputerscareTextField::draw(args);
   }
-
-  // void draw(const DrawArgs &args) override;
-  // int getTextPosition(math::Vec mousePos) override;
 };
 
 struct LaundrySmallDisplay : SmallLetterDisplay {
@@ -490,41 +465,18 @@ struct LaundrySmallDisplay : SmallLetterDisplay {
   }
 };
 
-struct LaundryChannelItem : MenuItem {
-  ComputerscareLaundrySoup* module;
-  int channels;
-  int row;
-  void onAction(const event::Action& e) override {
-    if (row > -1) {
-      module->channelCountEnum[row] = channels;
-    } else {
-      for (int i = 0; i < numFields; i++) {
-        module->channelCountEnum[i] = channels;
-      }
-    }
+// Each submenu edits either one row or the whole bank.
+struct LaundryRows {
+  int begin, end;
+  template <class T>
+  bool matches(T* settings, int value) const {
+    for (int i = begin; i < end; ++i)
+      if (settings[i] != value) return false;
+    return true;
   }
-};
-
-struct LaundryChannelsItem : MenuItem {
-  ComputerscareLaundrySoup* module;
-  int row;
-  Menu* createChildMenu() override {
-    Menu* menu = new Menu;
-    for (int channels = -1; channels <= 16; channels++) {
-      LaundryChannelItem* item = new LaundryChannelItem;
-      item->row = row;
-      if (channels < 0)
-        item->text = "Automatic";
-      else
-        item->text = string::f("%d", channels);
-      if (row > -1) {
-        item->rightText = CHECKMARK(module->channelCountEnum[row] == channels);
-      }
-      item->module = module;
-      item->channels = channels;
-      menu->addChild(item);
-    }
-    return menu;
+  template <class T>
+  void set(T* settings, int value) const {
+    for (int i = begin; i < end; ++i) settings[i] = value;
   }
 };
 
@@ -582,7 +534,7 @@ struct ComputerscareLaundrySoupWidget : ModuleWidget {
       textFieldTemp->box.size = mm2px(Vec(64, 7));
       textFieldTemp->multiline = false;
       textFieldTemp->color = nvgRGB(0xC0, 0xE7, 0xDE);
-      textFieldTemp->text = "";
+      textFieldTemp->sync();
 
       laundryTextFields[i] = textFieldTemp;
       addChild(textFieldTemp);
@@ -610,22 +562,61 @@ struct ComputerscareLaundrySoupWidget : ModuleWidget {
         dynamic_cast<ComputerscareLaundrySoup*>(this->laundry);
     if (!module) return;
 
-    menu->addChild(new MenuEntry);
-
-    for (int i = -1; i < numFields; i++) {
-      LaundryChannelsItem* channelsItem = new LaundryChannelsItem;
-      channelsItem->text = i == -1 ? "Set All Channels Polyphony"
-                                   : string::f("Channel %d Polyphony", i + 1);
-      ;
-      channelsItem->rightText = RIGHT_ARROW;
-      channelsItem->module = module;
-      channelsItem->row = i;
-      menu->addChild(channelsItem);
-
-      if (i == -1) {
-        MenuLabel* spacerLabel = new MenuLabel();
-        menu->addChild(spacerLabel);
-      }
+    static const char* modes[] = {"Follow Clock", "Gate Toggle",
+                                  "Trigger (1 ms)"};
+    for (bool poly : {false, true}) {
+      menu->addChild(new MenuSeparator);
+      menu->addChild(createSubmenuItem(
+          poly ? "Set Channel Polyphony" : "Output Mode", "",
+          [module, poly](Menu* channels) {
+            for (int row = -1; row < numFields; ++row) {
+              if (row == 0) channels->addChild(new MenuSeparator);
+              LaundryRows rows{row < 0 ? 0 : row,
+                               row < 0 ? numFields : row + 1};
+              auto label =
+                  row < 0 ? "All Channels" : string::f("Channel %d", row + 1);
+              auto polyName = [](int n) -> std::string {
+                return n < 0 ? "Automatic" : std::to_string(n);
+              };
+              std::string status;
+              if (row >= 0) {
+                status = poly ? polyName(module->channelCountEnum[row])
+                              : modes[module->outputMode[row].load()];
+                if (!poly && module->invert[row]) status += " (inverted)";
+              }
+              auto addChoices = [=](Menu* sub) {
+                if (poly) {
+                  for (int n = -1; n <= 16; ++n)
+                    sub->addChild(createCheckMenuItem(
+                        polyName(n), "",
+                        [=] {
+                          return rows.matches(module->channelCountEnum, n);
+                        },
+                        [=] { rows.set(module->channelCountEnum, n); }));
+                  return;
+                }
+                for (int i = 0; i < 3; ++i)
+                  sub->addChild(createCheckMenuItem(
+                      modes[i], "",
+                      [=] { return rows.matches(module->outputMode, i); },
+                      [=] { rows.set(module->outputMode, i); }));
+                sub->addChild(new MenuSeparator);
+                sub->addChild(createCheckMenuItem(
+                    "Invert", "",
+                    [=] { return rows.matches(module->invert, true); },
+                    [=] {
+                      rows.set(module->invert,
+                               !rows.matches(module->invert, true));
+                    }));
+              };
+              if (!poly && row < 0) {
+                channels->addChild(createMenuLabel("Set all channels:"));
+                addChoices(channels);
+              } else
+                channels->addChild(
+                    createSubmenuItem(label, status, addChoices));
+            }
+          }));
     }
   }
   /*This is a deprecated method, but since I used ModuleWidget::toJson to save
@@ -647,8 +638,7 @@ struct ComputerscareLaundrySoupWidget : ModuleWidget {
          json_t *sequenceJ = json_array_get(seqJLegacy, i);
          if (sequenceJ) {
            val = json_string_value(sequenceJ);
-           laundry->currentTextFieldValue[i] = val;
-           laundry->manualSet[i] = true;
+           laundry->formulas[i].load(val);
          }
 
        }

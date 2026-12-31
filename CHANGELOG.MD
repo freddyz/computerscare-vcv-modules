@@ -1,5 +1,8 @@
 # 2.4.8
 
+- **Oh Peas!, Laundry Soup, I Love Cookies** — Undo formula edits.
+- **Laundry Soup** — Add Gate Toggle, Trigger and Invert per channel.
+- **Oh Peas!** — Mix Mode and knob ranges.
 - Add module manuals to the VCV Library.
 
 # 2.4.7

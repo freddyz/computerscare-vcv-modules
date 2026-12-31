@@ -34,6 +34,25 @@ The main input sets the polyphony for that column. Patch a mono LFO into Offset 
 
 **Scale Presets:** Common preset scales are available in the `Scale Presets >` submenu.
 
+**Knob ranges:** Right-click any of the 16 Range and Offset knobs (including the little CV knobs) and choose **Range**. Try ÷20 on a Range knob. Now a 10V gate gives you 1V with the knob turned all the way up.
+
+Right-click the panel and use **Set Knob** for a whole row or **Set Channel** for a whole column. The knobs stay where they are, so changing a range changes the output.
+
+**Range Presets** sets all four columns at once.
+
+| Preset           | Range CV | Range | Offset CV | Offset |
+| ---------------- | -------- | ----- | --------- | ------ |
+| Standard         | ×1       | ×1    | ×1        | ×1     |
+| Gate → Pitch     | ÷10      | ÷20   | ÷10       | ÷10    |
+| Pitch Modulation | ÷100     | ×1    | ÷100      | ÷100   |
+| 10 V VCA         | ÷10      | ÷10   | ×1        | ×1     |
+
+For **10 V VCA**, center the Range knob and turn Range CV all the way up. A 0–10V envelope now takes you from silence to unity gain. Presets leave Mix Mode and Gain Mode alone.
+
+**Mix Mode:** Patch only the fourth output to mix all four columns. Patch the second output too and you get two mixes, 1 + 2 and 3 + 4. Either jack ends a mix. Use both to get the same mix before and after quantization.
+
+Each column applies its own range and offset before mixing. Mono signals and offsets with nothing plugged into the main input add to every voice. Mix Mode is off by default.
+
 **Gain Mode:** Each column has its own setting in `Gain Mode >`.
 
 **Bipolar:** Default behavior. The effective gain can go negative, so the input can be inverted.

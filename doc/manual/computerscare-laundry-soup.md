@@ -87,7 +87,7 @@ Available operators: `+` add, `-` subtract, `*` multiply, `/` divide, `^` power,
 
 ### Polyphony
 
-Right-click to set the polyphony of one row or all the rows. On **Automatic**, `1;2;3` gives you 3 channels, one for each pattern. Put a `#` anywhere in the formula and you get all 16. If you only want the first 4, set that row's polyphony to 4.
+Right-click and choose **Set Channel Polyphony** for one row or all six. On **Automatic**, `1;2;3` gives you 3 channels, one for each pattern. Put a `#` anywhere in the formula and you get all 16. If you only want the first 4, set that row's polyphony to 4.
 
 ### Polyphonic channel number:
 
@@ -134,11 +134,33 @@ Separate patterns with semicolons to give different patterns to different polyph
 
 ![ComputerscarePatchSequencer](images/laundry-soup-outputs-1.webp)
 
-**Individual Row Output (out):** Sends 10V on the clocks marked `x` in the examples above.
+Right-click **Output Mode** and pick a mode for all six rows, or open a channel submenu to change just one. A checkmark at the top means all six rows agree.
 
-**Individual Row EOC Output (eoc):** Sends a trigger on the 1st step of the row's pattern.
+- **Follow Clock** (default) sends 10V on the clocks marked `x` above. Try changing the pulse width on your clock.
+- **Gate Toggle** flips between 0V and 10V on each `x`. Reset starts you back at 0V.
+- **Trigger (1 ms)** sends a 1 ms pulse on each `x`.
 
-The output stays high as long as the incoming clock is high. Try changing the pulse width on your clock.
+Here's `2` over eight clocks. Each character is 1 ms. `█` is 10V and `_` is 0V.
+
+```
+Clock          ██__██__██__██__██__██__██__██__
+Follow Clock   ██______██______██______██______
+Gate Toggle    ████████________████████________
+Trigger        █_______█_______█_______█_______
+```
+
+Here's `311` twice through. With three hits per cycle, Gate Toggle starts the second cycle low.
+
+```
+Clock          ██__██__██__██__██__██__██__██__██__██__
+Follow Clock   ██__________██__██__██__________██__██__
+Gate Toggle    ████████████____████____________████____
+Trigger        █___________█___█___█___________█___█___
+```
+
+**Invert** swaps 0V and 10V in any of the three modes.
+
+**Individual Row EOC Output (eoc):** Always follows the clock on the first step of the pattern, regardless of Output Mode.
 
 ### Displays:
 

@@ -3,6 +3,7 @@
 #include <string>
 
 #include "Computerscare.hpp"
+#include "FormulaField.hpp"
 #include "dtpulse.hpp"
 
 struct ComputerscareILoveCookies;
@@ -68,12 +69,11 @@ struct ComputerscareILoveCookies : Module {
   AbsoluteSequence newABSQueue[numFields];
 
   std::string currentFormula[numFields];
-  std::string currentTextFieldValue[numFields];
+  computerscare::FormulaText formulas[numFields];
 
   std::string upcomingFormula[numFields];
   std::string lastValue[numFields];
 
-  bool manualSet[numFields];
   bool inError[numFields];
   bool shouldChange[numFields] = {false};
   bool changeImminent[numFields] = {false};
@@ -92,7 +92,6 @@ struct ComputerscareILoveCookies : Module {
   ComputerscareILoveCookies() {
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
     for (int i = 0; i < numFields; i++) {
-      manualSet[i] = false;
       inError[i] = false;
 
       currentFormula[i] = "";
@@ -131,7 +130,7 @@ struct ComputerscareILoveCookies : Module {
     json_t* knobRangeJ = json_integer(knobRangeEnum);
 
     for (int i = 0; i < numFields; i++) {
-      json_t* sequenceJ = json_string(currentTextFieldValue[i].c_str());
+      json_t* sequenceJ = json_string(formulas[i].read().text.c_str());
       json_array_append_new(sequencesJ, sequenceJ);
     }
     json_object_set_new(rootJ, "sequences", sequencesJ);
@@ -141,40 +140,14 @@ struct ComputerscareILoveCookies : Module {
   }
 
   void dataFromJson(json_t* rootJ) override {
-    std::string val;
-    json_t* sequencesJ = json_object_get(rootJ, "sequences");
-    if (sequencesJ) {
-      for (int i = 0; i < numFields; i++) {
-        json_t* sequenceJ = json_array_get(sequencesJ, i);
-        if (sequenceJ) {
-          val = json_string_value(sequenceJ);
-
-          // currentFormula[i] = val;
-          // currentTextFieldValue[i] = val;
-          currentTextFieldValue[i] = val;
-
-          manualSet[i] = true;
-        }
-      }
-      jsonLoaded = true;
-    } else {
-      json_t* textJLegacy = json_object_get(rootJ, "data");
-      if (textJLegacy) {
-        json_t* seqJLegacy = json_object_get(textJLegacy, "sequences");
-
-        if (seqJLegacy) {
-          for (int i = 0; i < numFields; i++) {
-            json_t* sequenceJ = json_array_get(seqJLegacy, i);
-            if (sequenceJ) val = json_string_value(sequenceJ);
-            // currentFormula[i] = val;
-            // lastValue[i] = val;
-            currentTextFieldValue[i] = val;
-            // upcomingFormula[i]=val;
-            manualSet[i] = true;
-          }
-        }
-      }
+    auto* sequences = json_object_get(rootJ, "sequences");
+    if (!sequences)
+      sequences = json_object_get(json_object_get(rootJ, "data"), "sequences");
+    for (int i = 0; i < numFields; ++i) {
+      auto* value = json_array_get(sequences, i);
+      if (json_is_string(value)) formulas[i].load(json_string_value(value));
     }
+    if (json_is_array(json_object_get(rootJ, "sequences"))) jsonLoaded = true;
     json_t* knobRangeJ = json_object_get(rootJ, "knobRange");
     if (knobRangeJ) {
       knobRangeEnum = json_integer_value(knobRangeJ);
@@ -219,11 +192,7 @@ struct ComputerscareILoveCookies : Module {
     }
   }
 
-  void randomizeAField(int i) {
-    currentTextFieldValue[i] = randomCookieFormula();
-    manualSet[i] = true;
-    setNextAbsoluteSequence(i);
-  }
+  void randomizeAField(int i) { formulas[i].load(randomCookieFormula()); }
   void setNextAbsoluteSequence(int index) {
     newABSQueue[index] =
         AbsoluteSequence(upcomingFormula[index], knobandinputlookup);
@@ -235,6 +204,12 @@ struct ComputerscareILoveCookies : Module {
     newABS[index].incrementAndCheck();
   }
   void checkIfShouldChange(int index) {
+    // An undo can arrive between the periodic text check and the cycle
+    // boundary.
+    if (shouldChange[index] && formulas[index].pending) {
+      checkTextField(index);
+      if (formulas[index].pending) return;
+    }
     if (shouldChange[index]) {
       setAbsoluteSequenceFromQueue(index);
       shouldChange[index] = false;
@@ -302,19 +277,27 @@ struct ComputerscareILoveCookies : Module {
     return (input + offset) * multiplier;
   }
   void checkTextField(int channel) {
-    std::string textFieldValue = currentTextFieldValue[channel];
+    std::string textFieldValue;
+    if (!formulas[channel].take(textFieldValue)) return;
+    if (textFieldValue == currentFormula[channel]) {
+      shouldChange[channel] = false;
+      upcomingFormula[channel] = currentFormula[channel];
+      inError[channel] = false;
+      return;
+    }
+    if (textFieldValue == upcomingFormula[channel] && shouldChange[channel]) {
+      inError[channel] = false;
+      return;
+    }
 
-    if (textFieldValue != currentFormula[channel] &&
-        textFieldValue != upcomingFormula[channel]) {
-      AbsoluteSequence pendingSequence =
-          AbsoluteSequence(textFieldValue, knobandinputlookup);
-      if (!pendingSequence.inError && matchParens(textFieldValue)) {
-        upcomingFormula[channel] = textFieldValue;
-        setNextAbsoluteSequence(channel);
-        inError[channel] = false;
-      } else {
-        inError[channel] = true;
-      }
+    AbsoluteSequence pendingSequence =
+        AbsoluteSequence(textFieldValue, knobandinputlookup);
+    if (!pendingSequence.inError && matchParens(textFieldValue)) {
+      upcomingFormula[channel] = textFieldValue;
+      setNextAbsoluteSequence(channel);
+      inError[channel] = false;
+    } else {
+      inError[channel] = true;
     }
   }
 };
@@ -341,11 +324,6 @@ void ComputerscareILoveCookies::process(const ProcessArgs& args) {
 
   if (checkCounter > checkCounterLimit) {
     if (!jsonLoaded) {
-      for (int i = 0; i < numFields; i++) {
-        // currentTextFieldValue[i] = i < numFields - 1 ? std::to_string(i + 1)
-        // : "abcd";
-        manualSet[i] = true;
-      }
       for (int i = 0; i < numFields; i++) {
         checkTextField(i);
         checkIfShouldChange(i);
@@ -466,27 +444,13 @@ struct CookiesKnobRangeItem : MenuItem {
     MenuItem::step();
   }
 };
-struct CookiesTF2 : ComputerscareTextField {
-  ComputerscareILoveCookies* module = nullptr;
-  int rowIndex = 0;
-
-  CookiesTF2(int i) {
-    rowIndex = i;
-    dimWithRoom = false;
-    ComputerscareTextField();
-  };
+struct CookiesTF2 : computerscare::FormulaField<ComputerscareILoveCookies> {
+  explicit CookiesTF2(int row) : FormulaField(row) {}
   void draw(const DrawArgs& args) override {
-    if (module) {
-      if (module->manualSet[rowIndex]) {
-        text = module->currentTextFieldValue[rowIndex];
-        module->manualSet[rowIndex] = false;
-      }
-      std::string value = text.c_str();
-      module->currentTextFieldValue[rowIndex] = value;
+    if (module)
       inError = module->inError[rowIndex];
-    } else {
+    else
       text = "we,love{}@9,cook(ies)";
-    }
     ComputerscareTextField::draw(args);
   }
 };
@@ -650,6 +614,7 @@ struct ComputerscareILoveCookiesWidget : ModuleWidget {
       textField->multiline = false;
       textField->color = nvgRGB(0xC0, 0xE7, 0xDE);
       textField->module = module;
+      textField->sync();
       addChild(textField);
       cookiesTextFields[i] = textField;
 
@@ -691,8 +656,7 @@ struct ComputerscareILoveCookiesWidget : ModuleWidget {
         json_t *sequenceJ = json_array_get(sequencesJ, i);
         if (sequenceJ) {
           val = json_string_value(sequenceJ);
-          cookies->currentTextFieldValue[i] = val;
-          cookies->manualSet[i] = true;
+          cookies->formulas[i].load(val);
         }
       }
       cookies->jsonLoaded = true;
