@@ -17,6 +17,11 @@
 #include "../../src/ComputerscareSlolyPit.cpp"
 #undef modelComputerscareSlolyPit
 
+#define modelComputerscarePatchSequencer modelFatherSonPreview
+#include "../../src/ComputerscarePatchSequencer.cpp"
+#undef modelComputerscarePatchSequencer
+#include "father-and-son-checks.hpp"
+
 #define modelComputerscareOhPeas modelOhPeasPreview
 #include "../../src/ComputerscareOhPeas.cpp"
 #undef modelComputerscareOhPeas
@@ -142,6 +147,9 @@ int main(int argc, char** argv) {
     pluginInstance = &plugin;
     if (suite == "formulas") {
       checkFormulas();
+    } else if (suite == "father-and-son") {
+      modelFatherSonPreview->plugin = &plugin;
+      checkFatherAndSon();
     } else if (suite == "laundry-soup") {
       checkLaundrySoup();
     } else if (suite == "ohpeas") {

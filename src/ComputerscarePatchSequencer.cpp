@@ -1,16 +1,14 @@
-#include <iomanip>
-#include <sstream>
+#include <array>
+#include <atomic>
 #include <string>
 
 #include "Computerscare.hpp"
 
-const int maxSteps = 16;
-const int numInputs = 10;
-const int numOutputs = 10;
-
-struct ComputerscareDebug;
-
 struct ComputerscarePatchSequencer : Module {
+  static constexpr int maxSteps = 16;
+  static constexpr int numInputs = 10;
+  static constexpr int numOutputs = 10;
+
   enum ParamIds {
     STEPS_PARAM,
     MANUAL_CLOCK_PARAM,
@@ -25,6 +23,7 @@ struct ComputerscarePatchSequencer : Module {
     ENUMS(INPUT_JACKS, 10),
     RANDOMIZE_INPUT,
     RESET_INPUT,
+    SCAN_INPUT,
     NUM_INPUTS
   };
   enum OutputIds { OUTPUTS, NUM_OUTPUTS = OUTPUTS + 10 };
@@ -42,32 +41,44 @@ struct ComputerscarePatchSequencer : Module {
 
   int address = 0;
   int editAddress = 0;
-  int addressPlusOne = 1;
-  int editAddressPlusOne = 1;
+  std::atomic<int> addressPlusOne{1}, editAddressPlusOne{1};
+  std::atomic<int> requestedActive{-1}, requestedEdit{-1};
   int counter = 513;
   int matrixButtonCounter = 0;
 
-  int numAddresses = 2;
+  std::atomic<int> numAddresses{2};
   bool switch_states[maxSteps][10][10] = {};
 
+  enum Theme { CLASSIC, FAVRE };
+  int theme = FAVRE;
+  std::atomic<bool> clockedScan{false};
   bool onlyRandomizeActive = true;
 
-  float input_values[numInputs * 16] = {0.0};
-  float sums[numOutputs * 16] = {0.0};
+  enum Combination {
+    SUM,
+    MAXIMUM,
+    MINIMUM,
+    AVERAGE,
+    LOGIC_AND,
+    LOGIC_OR,
+    LOGIC_XOR,
+    LOGIC_NAND,
+    LOGIC_NOR,
+    LOGIC_XNOR
+  };
+  std::atomic<int> combination{SUM};
 
-  int randomizationStepEnum = 0;  // 0: edit step, 1: active step, 2: all steps
-  int randomizationOutputBoundsEnum =
-      1;  // 0: randomize exactly one per output, 1: randomize exactly one per
-          // output, 2: randomize 1 or more, 3: randomize 0 or more
+  enum StepScope { EDIT_STEP, ACTIVE_STEP, ALL_STEPS };
+  int initializationStepEnum = EDIT_STEP;
+  int randomizationStepEnum = EDIT_STEP;
+  int randomizationOutputBoundsEnum = 1;
 
-  int channelCount[numOutputs];
-  int channelCountEnum = -1;
+  std::atomic<int> channelCountEnum{-1};
 
   ComputerscarePatchSequencer() {
     config(NUM_PARAMS, NUM_INPUTS, NUM_OUTPUTS, NUM_LIGHTS);
     configParam(STEPS_PARAM, 1.f, 16.f, 2.0f, "Number of Steps");
     for (int i = 0; i < numOutputs; i++) {
-      channelCount[i] = 0;
       configInput(INPUT_JACKS + i, "Row " + std::to_string(i + 1));
       configOutput(OUTPUTS + i, "Column " + std::to_string(i + 1));
     }
@@ -87,46 +98,85 @@ struct ComputerscarePatchSequencer : Module {
     configButton(EDIT_PARAM, "Edit Next Scene");
     configButton(EDIT_PREV_PARAM, "Edit Previous Scene");
 
+    configInput(SCAN_INPUT, "Scan");
     configInput(TRG_INPUT, "Clock");
     configInput(RESET_INPUT, "Reset Trigger");
     configInput(RANDOMIZE_INPUT, "Randomize Trigger");
   }
   void process(const ProcessArgs& args) override;
 
-  void updateChannelCount() {
-    int currentMax;
-
-    for (int j = 0; j < numOutputs; j++) {
-      if (channelCountEnum == -1) {
-        currentMax = 0;
-        for (int i = 0; i < numInputs; i++) {
-          if (switch_states[address][i][j] &&
-              inputs[INPUT_JACKS + i].isConnected()) {
-            currentMax =
-                std::max(currentMax, inputs[INPUT_JACKS + i].getChannels());
-          }
+  // Specialize the inner loops once per sample. Missing voices don't take
+  // part in reductions (in particular, a missing voice isn't a zero vote).
+  template <Combination mode>
+  void combine(int channels) {
+    for (int j = 0; j < numOutputs; ++j) {
+      auto& out = outputs[OUTPUTS + j];
+      if (!out.isConnected()) continue;
+      float values[16] = {};
+      int counts[16] = {};
+      int width = 0;
+      for (int i = 0; i < numInputs; ++i) {
+        if (!switch_states[address][i][j]) continue;
+        auto& in = inputs[INPUT_JACKS + i];
+        const int n = in.getChannels();
+        for (int c = 0; c < n; ++c) {
+          const float v = in.getVoltage(c);
+          if (mode == MAXIMUM)
+            values[c] = c < width ? std::max(values[c], v) : v;
+          else if (mode == MINIMUM)
+            values[c] = c < width ? std::min(values[c], v) : v;
+          else if (mode >= LOGIC_AND)
+            values[c] += v >= 1.f ? 1.f : 0.f;
+          else
+            values[c] += v;
+          if (mode >= AVERAGE) ++counts[c];
         }
-      } else {
-        currentMax = channelCountEnum;
+        width = std::max(width, n);
       }
-      if (channelCount[j] != currentMax) {
-        channelCount[j] = currentMax;
-        outputs[OUTPUTS + j].setChannels(currentMax);
+      const int n = channels < 0 ? width : channels;
+      out.setChannels(n);
+      for (int c = 0; c < n; ++c) {
+        float v = values[c];
+        if (mode == AVERAGE && counts[c]) v /= counts[c];
+        if (mode >= LOGIC_AND && counts[c]) {
+          const int high = int(v);
+          // A-166 XOR detects a mix of high and low inputs. With one
+          // source, use the gate itself so XNOR can act as an inverter.
+          const bool different =
+              high > 0 && (counts[c] == 1 || high < counts[c]);
+          bool gate = false;
+          switch (mode) {
+            case LOGIC_AND:
+              gate = high == counts[c];
+              break;
+            case LOGIC_OR:
+              gate = high > 0;
+              break;
+            case LOGIC_XOR:
+              gate = different;
+              break;
+            case LOGIC_NAND:
+              gate = high != counts[c];
+              break;
+            case LOGIC_NOR:
+              gate = high == 0;
+              break;
+            case LOGIC_XNOR:
+              gate = !different;
+              break;
+            default:
+              break;
+          }
+          v = gate ? 10.f : 0.f;
+        }
+        out.setVoltage(v, c);
       }
     }
   }
 
-  int getRandomizationStepEnum() { return randomizationStepEnum; }
-
-  int getRandomizationOutputBoundsEnum() {
-    return randomizationOutputBoundsEnum;
-  }
-
-  void setRandomizationStepEnum(int randomizationStep) {
-    randomizationStepEnum = randomizationStep;
-  }
-  void setRandomizationOutputBoundsEnum(int randomizationOutputBounds) {
-    randomizationOutputBoundsEnum = randomizationOutputBounds;
+  bool matchesStep(int scope, int step) const {
+    return scope == ALL_STEPS || (scope == EDIT_STEP && step == editAddress) ||
+           (scope == ACTIVE_STEP && step == address);
   }
 
   void onRandomize() override { randomizePatchMatrix(); }
@@ -164,9 +214,7 @@ struct ComputerscarePatchSequencer : Module {
       connectedOutputs[i] = outputs[OUTPUTS + i].isConnected();
     }
     for (int k = 0; k < maxSteps; k++) {
-      if ((randomizationStepEnum == 0 && k == editAddress) ||
-          (randomizationStepEnum == 1 && k == address) ||
-          randomizationStepEnum == 2) {
+      if (matchesStep(randomizationStepEnum, k)) {
         for (int i = 0; i < 10; i++) {
           randomIndex = numConnectedInputs > 0
                             ? connectedInputIndices[floor(random::uniform() *
@@ -188,9 +236,7 @@ struct ComputerscarePatchSequencer : Module {
   void randomizeMatrixIncludingDisconnected() {
     int randomIndex;
     for (int k = 0; k < maxSteps; k++) {
-      if ((randomizationStepEnum == 0 && k == editAddress) ||
-          (randomizationStepEnum == 1 && k == address) ||
-          randomizationStepEnum == 2) {
+      if (matchesStep(randomizationStepEnum, k)) {
         for (int i = 0; i < 10; i++) {
           randomIndex = floor(random::uniform() * 10);
 
@@ -212,17 +258,29 @@ struct ComputerscarePatchSequencer : Module {
     }
   }
 
-  void onReset() override {
-    for (int k = 0; k < maxSteps; k++) {
-      for (int i = 0; i < 10; i++) {
-        for (int j = 0; j < 10; j++) {
-          switch_states[k][i][j] = 0;
-        }
-      }
+  void onReset(const ResetEvent& e) override {
+    // Initialize only the selected matrices. Keep the sequence length.
+    for (int k = 0; k < maxSteps; ++k) {
+      if (!matchesStep(initializationStepEnum, k)) continue;
+      for (auto& row : switch_states[k])
+        for (bool& cell : row) cell = false;
     }
-  };  // end randomize()
+  }
 
   void dataFromJson(json_t* rootJ) override {
+    const auto mode = json_integer_value(json_object_get(rootJ, "combination"));
+    combination = mode >= SUM && mode <= LOGIC_XNOR ? int(mode) : SUM;
+    theme = json_integer_value(json_object_get(rootJ, "theme")) == FAVRE
+                ? FAVRE
+                : CLASSIC;
+    clockedScan = json_is_true(json_object_get(rootJ, "clockedScan"));
+    // Patches saved before step-specific initialization reset the entire
+    // module.
+    json_t* scope = json_object_get(rootJ, "initializationStepEnum");
+    initializationStepEnum = json_is_integer(scope)
+                                 ? clamp((int)json_integer_value(scope),
+                                         (int)EDIT_STEP, (int)ALL_STEPS)
+                                 : ALL_STEPS;
     // button states
     json_t* button_statesJ = json_object_get(rootJ, "buttons");
     if (button_statesJ) {
@@ -246,19 +304,20 @@ struct ComputerscarePatchSequencer : Module {
     json_t* randomizationStepEnumJ =
         json_object_get(rootJ, "randomizationStepEnum");
     if (randomizationStepEnumJ) {
-      setRandomizationStepEnum(json_integer_value(randomizationStepEnumJ));
+      randomizationStepEnum = json_integer_value(randomizationStepEnumJ);
     }
 
     json_t* channelCountEnumJ = json_object_get(rootJ, "channelCountEnum");
     if (channelCountEnumJ) {
-      channelCountEnum = json_integer_value(channelCountEnumJ);
+      channelCountEnum =
+          clamp((int)json_integer_value(channelCountEnumJ), -1, 16);
     }
 
     json_t* randomizationOutputBoundsEnumJ =
         json_object_get(rootJ, "randomizationOutputBoundsEnum");
     if (randomizationOutputBoundsEnumJ) {
-      setRandomizationOutputBoundsEnum(
-          json_integer_value(randomizationOutputBoundsEnumJ));
+      randomizationOutputBoundsEnum =
+          json_integer_value(randomizationOutputBoundsEnumJ);
     }
   }
   json_t* dataToJson() override {
@@ -278,10 +337,15 @@ struct ComputerscarePatchSequencer : Module {
                         json_boolean(onlyRandomizeActive));
     json_object_set_new(rootJ, "channelCountEnum",
                         json_integer(channelCountEnum));
+    json_object_set_new(rootJ, "combination", json_integer(combination.load()));
+    json_object_set_new(rootJ, "theme", json_integer(theme));
+    json_object_set_new(rootJ, "clockedScan", json_boolean(clockedScan.load()));
+    json_object_set_new(rootJ, "initializationStepEnum",
+                        json_integer(initializationStepEnum));
     json_object_set_new(rootJ, "randomizationStepEnum",
-                        json_integer(getRandomizationStepEnum()));
+                        json_integer(randomizationStepEnum));
     json_object_set_new(rootJ, "randomizationOutputBoundsEnum",
-                        json_integer(getRandomizationOutputBoundsEnum()));
+                        json_integer(randomizationOutputBoundsEnum));
     return rootJ;
   }
 };
@@ -289,6 +353,10 @@ struct ComputerscarePatchSequencer : Module {
 void ComputerscarePatchSequencer::process(const ProcessArgs& args) {
   int numStepsKnobPosition =
       (int)clamp(roundf(params[STEPS_PARAM].getValue()), 1.0f, 16.0f);
+
+  if (requestedActive.load() >= 0)
+    address = std::min(requestedActive.exchange(-1), numStepsKnobPosition - 1);
+  if (requestedEdit.load() >= 0) editAddress = requestedEdit.exchange(-1);
 
   if (++matrixButtonCounter >= 16) {
     matrixButtonCounter = 0;
@@ -302,7 +370,6 @@ void ComputerscarePatchSequencer::process(const ProcessArgs& args) {
     }
   }
   if (counter > 512) {
-    updateChannelCount();
     for (int i = 0; i < 10; i++) {
       for (int j = 0; j < 10; j++) {
         // update the green lights (step you are editing) and the red lights
@@ -334,108 +401,99 @@ void ComputerscarePatchSequencer::process(const ProcessArgs& args) {
     editAddress = editAddress % maxSteps;
   }
 
-  if (nextAddressRead.process(params[MANUAL_CLOCK_PARAM].getValue()) ||
-      clockTrigger.process(inputs[TRG_INPUT].getVoltage() / 2.f)) {
-    numAddresses = (int)clamp(
-        roundf(params[STEPS_PARAM]
-                   .getValue() /*+ inputs[STEPS_INPUT].getVoltage()*/),
-        1.0f, 16.0f);
-
-    address = address + 1;
-    address = address % numAddresses;
-  }
-
-  if (resetTriggerButton.process(params[RESET_PARAM].getValue()) ||
-      resetTriggerInput.process(inputs[RESET_INPUT].getVoltage() / 2.f)) {
-    numAddresses =
-        (int)clamp(roundf(params[STEPS_PARAM].getValue()), 1.0f, 16.0f);
-
+  const bool manual =
+      nextAddressRead.process(params[MANUAL_CLOCK_PARAM].getValue());
+  const bool clock =
+      clockTrigger.process(inputs[TRG_INPUT].getVoltage() / 2.f) || manual;
+  const bool resetButton =
+      resetTriggerButton.process(params[RESET_PARAM].getValue());
+  const bool reset =
+      resetTriggerInput.process(inputs[RESET_INPUT].getVoltage() / 2.f) ||
+      resetButton;
+  const bool scanning = inputs[SCAN_INPUT].isConnected();
+  const bool continuous = scanning && !clockedScan.load();
+  if (reset && !continuous) {
     address = 0;
+  } else if (scanning && (continuous || clock)) {
+    // Wrap the negative half of a bipolar ramp around the end of the sequence.
+    float volts = inputs[SCAN_INPUT].getVoltage();
+    if (!std::isfinite(volts)) volts = 0.f;
+    if (volts < 0.f) volts += 10.f;
+    address = clamp(int(clamp(volts, 0.f, 10.f) * numStepsKnobPosition / 10.f),
+                    0, numStepsKnobPosition - 1);
+  } else if (clock) {
+    address = (address + 1) % numStepsKnobPosition;
   }
 
-  addressPlusOne = address + 1;
-  editAddressPlusOne = editAddress + 1;
+  addressPlusOne.store(address + 1, std::memory_order_relaxed);
+  editAddressPlusOne.store(editAddress + 1, std::memory_order_relaxed);
 
-  bool connectedOutputs[numOutputs] = {};
-  bool neededInputs[numInputs] = {};
-  bool anyOutputConnected = false;
-  for (int j = 0; j < numOutputs; j++) {
-    connectedOutputs[j] =
-        outputs[OUTPUTS + j].isConnected() && channelCount[j] > 0;
-    anyOutputConnected = anyOutputConnected || connectedOutputs[j];
-  }
-
-  if (!anyOutputConnected) {
-    return;
-  }
-
-  for (int j = 0; j < numOutputs; j++) {
-    if (!connectedOutputs[j]) {
-      continue;
-    }
-
-    for (int c = 0; c < channelCount[j]; c++) {
-      sums[j * 16 + c] = 0.0;
-    }
-
-    for (int i = 0; i < numInputs; i++) {
-      if (switch_states[address][i][j] &&
-          inputs[INPUT_JACKS + i].isConnected()) {
-        neededInputs[i] = true;
-      }
-    }
-  }
-
-  for (int i = 0; i < numInputs; i++) {
-    if (!neededInputs[i]) {
-      continue;
-    }
-
-    for (int c = 0; c < 16; c++) {
-      input_values[i * 16 + c] = 0.f;
-    }
-    inputs[INPUT_JACKS + i].readVoltages(&input_values[i * 16]);
-  }
-
-  for (int j = 0; j < numOutputs; j++) {
-    if (!connectedOutputs[j]) {
-      continue;
-    }
-
-    for (int i = 0; i < numInputs; i++) {
-      if (!neededInputs[i] || !switch_states[address][i][j]) {
-        continue;
-      }
-
-      for (int c = 0; c < channelCount[j]; c++) {
-        sums[j * 16 + c] += input_values[i * 16 + c];
-      }
-    }
-  }
-
-  for (int j = 0; j < numOutputs; j++) {
-    if (!connectedOutputs[j]) {
-      continue;
-    }
-
-    for (int c = 0; c < channelCount[j]; c++) {
-      outputs[OUTPUTS + j].setVoltage(sums[j * 16 + c], c);
-    }
+  const int channels = channelCountEnum.load();
+  switch (combination.load()) {
+    case MAXIMUM:
+      return combine<MAXIMUM>(channels);
+    case MINIMUM:
+      return combine<MINIMUM>(channels);
+    case AVERAGE:
+      return combine<AVERAGE>(channels);
+    case LOGIC_AND:
+      return combine<LOGIC_AND>(channels);
+    case LOGIC_OR:
+      return combine<LOGIC_OR>(channels);
+    case LOGIC_XOR:
+      return combine<LOGIC_XOR>(channels);
+    case LOGIC_NAND:
+      return combine<LOGIC_NAND>(channels);
+    case LOGIC_NOR:
+      return combine<LOGIC_NOR>(channels);
+    case LOGIC_XNOR:
+      return combine<LOGIC_XNOR>(channels);
+    default:
+      return combine<SUM>(channels);
   }
 }
 
 ////////////////////////////////////
-struct NumberDisplayWidget3 : TransparentWidget {
-  int* value = nullptr;
-  ComputerscarePatchSequencer* module = nullptr;
-  std::string fontPath = "res/fonts/Segment7Standard.ttf";
-
-  NumberDisplayWidget3() {
-
-  };
+struct FatherSonStepsKnob : MediumDotSnapKnob {
+  FatherSonStepsKnob() { box.size = Vec(32, 32); }
 
   void draw(const DrawArgs& args) override {
-    // Background
+    const float scale = box.size.x / sw->box.size.x;
+    nvgSave(args.vg);
+    nvgScale(args.vg, scale, scale);
+    MediumDotSnapKnob::draw(args);
+    nvgRestore(args.vg);
+  }
+};
+
+struct NumberDisplayWidget3 : TransparentWidget {
+  std::atomic<int>* value = nullptr;
+  ComputerscarePatchSequencer* module = nullptr;
+  bool onKnob = false;
+  int previewValue = 16;
+  std::string fontPath = "res/fonts/Segment7Standard.ttf";
+
+  void onButton(const event::Button& e) override {
+    if (!module || value == &module->numAddresses ||
+        e.button != GLFW_MOUSE_BUTTON_LEFT || e.action != GLFW_PRESS)
+      return;
+    e.consume(this);
+    const bool edit = value == &module->editAddressPlusOne;
+    const int count = edit ? ComputerscarePatchSequencer::maxSteps
+                           : module->numAddresses.load();
+    auto* request = edit ? &module->requestedEdit : &module->requestedActive;
+    auto* menu = createMenu();
+    menu->addChild(createMenuLabel(edit ? "Edit step" : "Active step"));
+    for (int step = 1; step <= count; ++step) {
+      menu->addChild(createCheckMenuItem(
+          std::to_string(step), "",
+          [this, step] { return value->load() == step; },
+          [request, step] { request->store(step - 1); }));
+    }
+  }
+
+  void draw(const DrawArgs& args) override {
+    if (onKnob) return;
     NVGcolor backgroundColor = nvgRGB(0x00, 0x00, 0x00);
 
     nvgBeginPath(args.vg);
@@ -453,25 +511,95 @@ struct NumberDisplayWidget3 : TransparentWidget {
     std::shared_ptr<Font> font = getFont();
     if (font) {
       // text
-      nvgFontSize(args.vg, 18);
+      nvgFontSize(args.vg, onKnob ? 24 : 18);
       nvgFontFaceId(args.vg, font->handle);
-      nvgTextLetterSpacing(args.vg, 2.5);
-
-      std::stringstream to_display;
-      if (module) {
-        to_display << std::setw(3) << *value;
-      } else {
-        to_display << std::setw(3) << "16";
-      }
-
-      Vec textPos = Vec(6.0f, 17.0f);
-      NVGcolor textColor = nvgRGB(0xC0, 0xE7, 0xDE);
-      nvgFillColor(args.vg, textColor);
-      nvgText(args.vg, textPos.x, textPos.y, to_display.str().c_str(), NULL);
+      nvgTextAlign(args.vg, (onKnob ? NVG_ALIGN_CENTER : NVG_ALIGN_RIGHT) |
+                                NVG_ALIGN_MIDDLE);
+      nvgTextLetterSpacing(args.vg, onKnob ? 0.f : 1.5f);
+      auto text = std::to_string(value ? value->load() : previewValue);
+      nvgFillColor(args.vg, nvgRGB(0xC0, 0xE7, 0xDE));
+      nvgText(args.vg, onKnob ? box.size.x / 2 : box.size.x - 5.f,
+              box.size.y / 2 + (onKnob ? 0.f : 1.5f), text.c_str(), nullptr);
     }
   }
   std::shared_ptr<Font> getFont() {
     return APP->window->loadFont(asset::plugin(pluginInstance, fontPath));
+  }
+};
+
+template <typename Base, int themeId>
+struct FatherSonThemeLight : Base {
+  bool previewOn = true;
+  void step() override {
+    using F = ComputerscarePatchSequencer;
+    auto* m = static_cast<F*>(this->module);
+    this->visible = m ? m->theme == themeId : themeId == F::FAVRE && previewOn;
+    if (this->visible) Base::step();
+  }
+};
+using FatherSonClassicDot =
+    FatherSonThemeLight<ComputerscareSmallLight<ComputerscareRedLight>,
+                        ComputerscarePatchSequencer::CLASSIC>;
+using FatherSonClassicGreen =
+    FatherSonThemeLight<ComputerscareHugeLight<ComputerscareGreenLight>,
+                        ComputerscarePatchSequencer::CLASSIC>;
+using FatherSonFavreLight =
+    FatherSonThemeLight<app::ModuleLightWidget,
+                        ComputerscarePatchSequencer::FAVRE>;
+
+// Preserve Rack's normal light blending in dim rooms.
+static float favreContrast() {
+  return clamp(2.f * settings::rackBrightness - 1.f, 0.f, 1.f);
+}
+
+struct FatherSonEditLight : FatherSonFavreLight {
+  FatherSonEditLight() {
+    box.size = Vec(15.6f, 15.6f);
+    bgColor = borderColor = nvgRGBA(0, 0, 0, 0);
+    addBaseColor(nvgRGB(0, 132, 101));
+  }
+  void drawLight(const DrawArgs& args) override {
+    FatherSonFavreLight::drawLight(args);
+    if (color.a <= 0.f) return;
+    const float strength = favreContrast();
+    if (strength <= 0.f) return;
+    nvgSave(args.vg);
+    nvgGlobalCompositeOperation(args.vg, NVG_SOURCE_OVER);
+    const float radius = box.size.x / 2.f;
+    nvgBeginPath(args.vg);
+    nvgCircle(args.vg, radius, radius, radius);
+    auto face = nvgRGB(0, 220, 145);
+    face.a = strength * color.a;
+    nvgFillColor(args.vg, face);
+    nvgFill(args.vg);
+    nvgRestore(args.vg);
+  }
+};
+
+struct FatherSonActiveLight : FatherSonFavreLight {
+  std::array<Vec, 4> corners;
+  FatherSonActiveLight() {
+    box.size = Vec(26, 26);
+    bgColor = borderColor = nvgRGBA(0, 0, 0, 0);
+    addBaseColor(nvgRGB(190, 42, 33));
+  }
+  void drawLight(const DrawArgs& args) override {
+    if (color.a <= 0.f) return;
+    auto* vg = args.vg;
+    nvgSave(vg);
+    // Use a translucent face over the white panel. Rack draws the halo.
+    nvgGlobalCompositeOperation(vg, NVG_SOURCE_OVER);
+    nvgBeginPath(vg);
+    nvgMoveTo(vg, corners[0].x, corners[0].y);
+    for (int k = 1; k < 4; ++k) nvgLineTo(vg, corners[k].x, corners[k].y);
+    nvgClosePath(vg);
+    nvgCircle(vg, 13, 13, 9.f);
+    nvgPathWinding(vg, NVG_HOLE);
+    NVGcolor face = color;
+    face.a *= .72f;
+    nvgFillColor(vg, face);
+    nvgFill(vg);
+    nvgRestore(vg);
   }
 };
 
@@ -490,40 +618,47 @@ struct ComputerscarePatchSequencerWidget : ModuleWidget {
 
     for (int i = 0; i < 10; i++) {
       for (int j = 0; j < 10; j++) {
-        // the part you click
-        addParam(createParam<LEDButton>(
-            Vec(35 + column_spacing * j + 2, top_row + row_spacing * i + 4),
-            module, ComputerscarePatchSequencer::SWITCHES + i + j * 10));
+        const int index = i + j * 10;
+        const int light = ComputerscarePatchSequencer::SWITCH_LIGHTS + index;
+        const Vec origin(35 + column_spacing * j, top_row + row_spacing * i);
+        auto* button = createParam<LEDButton>(
+            Vec(33 + column_spacing * j, top_row + row_spacing * i), module,
+            ComputerscarePatchSequencer::SWITCHES + index);
+        // Tile the matrix with gapless hit boxes. Keep the SVG centered.
+        const Vec cellSize(column_spacing, row_spacing);
+        const Vec inset = cellSize.minus(button->box.size).div(2);
+        button->box.size = cellSize;
+        button->fb->box.pos = inset;
+        addParam(button);
+        auto* active = createLightCentered<FatherSonActiveLight>(
+            button->box.getCenter(), module, light + 100);
+        auto* edit = createLightCentered<FatherSonEditLight>(
+            button->box.getCenter(), module, light);
+        edit->previewOn = i == (j * 3 + 1) % 10;
+        active->previewOn = j % 3 ? i == (j * 7 + 2) % 10 : edit->previewOn;
+        // Fixed per-cell distortion so the shape stays put as steps change.
+        unsigned seed = index + 1;
+        auto extent = [&]() {
+          seed = seed * 1664525u + 1013904223u;
+          return 10.f + 3.f * float(seed >> 24) / 255.f;
+        };
+        for (int k = 0; k < 4; ++k) {
+          float x = (k == 0 || k == 3) ? -extent() : extent();
+          float y = k < 2 ? -extent() : extent();
+          active->corners[k] = active->box.size.div(2).plus(Vec(x, y));
+        }
+        addChild(active);
+        addChild(edit);
+        addChild(createLight<FatherSonClassicGreen>(origin.plus(Vec(.4f, 2.4f)),
+                                                    module, light));
 
-        // green light indicates the state of the matrix that is being edited
-        // ModuleLightWidget *bigOne =
-        // ModuleLightWidget::create<ComputerscareHugeLight<ComputerscareGreenLight>>(Vec(35
-        // + column_spacing * j +0.4, top_row + row_spacing * i +2.4 ), module,
-        // ComputerscarePatchSequencer::SWITCH_LIGHTS  + i + j * 10);
-        addChild(createLight<ComputerscareHugeLight<ComputerscareGreenLight>>(
-            Vec(35 + column_spacing * j + 0.4, top_row + row_spacing * i + 2.4),
-            module, ComputerscarePatchSequencer::SWITCH_LIGHTS + i + j * 10));
-
-        // addParam(createParam<LEDButton>(Vec(35 + column_spacing * j+2,
-        // top_row + row_spacing * i+4), module,
-        // ComputerscarePatchSequencer::SWITCHES + i + j * 10));
-
-        // addChild(bigOne);
-
-        double xpos = 35 + column_spacing * j + 6.3 + rand() % 8 - 4;
-        double ypos = top_row + row_spacing * i + 8.3 + rand() % 8 - 4;
-        // red light indicates the state of the matrix that is the active step
-        // computerscarered
-        // addParam(createParam<ComputerscareSmallLight>(Vec(xpos, ypos),
-        // module, ComputerscarePatchSequencer::SWITCH_LIGHTS  + i + j * 10 +
-        // 100));
-        addChild(createLight<ComputerscareSmallLight<ComputerscareRedLight>>(
-            Vec(xpos - rdy, ypos + rdx), module,
-            ComputerscarePatchSequencer::SWITCH_LIGHTS + i + j * 10 + 100));
-
-        addChild(createLight<ComputerscareSmallLight<ComputerscareRedLight>>(
-            Vec(xpos + rdx, ypos + rdy), module,
-            ComputerscarePatchSequencer::SWITCH_LIGHTS + i + j * 10 + 100));
+        // Keep the two randomly offset dots in Classic.
+        const float x = origin.x + 6.3f + rand() % 8 - 4;
+        const float y = origin.y + 8.3f + rand() % 8 - 4;
+        addChild(createLight<FatherSonClassicDot>(Vec(x - rdy, y + rdx), module,
+                                                  light + 100));
+        addChild(createLight<FatherSonClassicDot>(Vec(x + rdx, y + rdy), module,
+                                                  light + 100));
       }
 
       addInput(createInput<JackLargePointingDown>(
@@ -561,26 +696,27 @@ struct ComputerscarePatchSequencerWidget : ModuleWidget {
     addInput(createInput<JackLargePointingDown>(
         Vec(270, 0), module, ComputerscarePatchSequencer::RANDOMIZE_INPUT));
 
+    addInput(createInputCentered<JackLargePointingUp>(
+        Vec(70, 41), module, ComputerscarePatchSequencer::SCAN_INPUT));
+
     // active step display
     NumberDisplayWidget3* display = new NumberDisplayWidget3();
-    display->box.pos = Vec(56, 40);
-    display->box.size = Vec(50, 20);
+    display->box.pos = Vec(96, 40);
+    display->box.size = Vec(46, 20);
     display->value = module ? &module->addressPlusOne : nullptr;
     display->module = module;
     addChild(display);
 
-    // number of steps display
-    NumberDisplayWidget3* stepsDisplay = new NumberDisplayWidget3();
-    stepsDisplay->box.pos = Vec(150, 40);
-    stepsDisplay->box.size = Vec(50, 20);
+    auto* stepsKnob = createParamCentered<FatherSonStepsKnob>(
+        Vec(172, 52), module, ComputerscarePatchSequencer::STEPS_PARAM);
+    addParam(stepsKnob);
+    auto* stepsDisplay = new NumberDisplayWidget3();
+    stepsDisplay->box = stepsKnob->box;
+    stepsDisplay->onKnob = true;
+    stepsDisplay->fontPath = "res/fonts/Oswald-Regular.ttf";
     stepsDisplay->module = module;
     stepsDisplay->value = module ? &module->numAddresses : nullptr;
     addChild(stepsDisplay);
-
-    // number-of-steps dial.   Discrete, 16 positions
-    ParamWidget* stepsKnob = createParam<LrgKnob>(
-        Vec(108, 30), module, ComputerscarePatchSequencer::STEPS_PARAM);
-    addParam(stepsKnob);
 
     // editAddressNext button
     addParam(createParam<LEDButton>(Vec(227, 41), module,
@@ -592,9 +728,10 @@ struct ComputerscarePatchSequencerWidget : ModuleWidget {
 
     // currently editing step #:
     NumberDisplayWidget3* displayEdit = new NumberDisplayWidget3();
-    displayEdit->box.pos = Vec(246, 40);
-    displayEdit->box.size = Vec(50, 20);
+    displayEdit->box.pos = Vec(247, 40);
+    displayEdit->box.size = Vec(46, 20);
     displayEdit->module = module;
+    displayEdit->previewValue = 12;
     displayEdit->value = module ? &module->editAddressPlusOne : nullptr;
     addChild(displayEdit);
     fatherSon = module;
@@ -613,43 +750,6 @@ struct ComputerscarePatchSequencerWidget : ModuleWidget {
 
   ComputerscarePatchSequencer* fatherSon = nullptr;
 };
-struct OnlyRandomizeActiveMenuItem : MenuItem {
-  ComputerscarePatchSequencer* patchSequencer = nullptr;
-  OnlyRandomizeActiveMenuItem() {}
-  void onAction(const event::Action& e) override {
-    patchSequencer->onlyRandomizeActive = !patchSequencer->onlyRandomizeActive;
-  }
-  void step() override {
-    rightText = patchSequencer->onlyRandomizeActive ? "✔" : "";
-    MenuItem::step();
-  }
-};
-struct WhichStepToRandomizeItem : MenuItem {
-  ComputerscarePatchSequencer* patchSequencer;
-  int stepEnum;
-  void onAction(const event::Action& e) override {
-    patchSequencer->setRandomizationStepEnum(stepEnum);
-  }
-  void step() override {
-    rightText =
-        CHECKMARK(patchSequencer->getRandomizationStepEnum() == stepEnum);
-    MenuItem::step();
-  }
-};
-
-struct WhichRandomizationOutputBoundsItem : MenuItem {
-  ComputerscarePatchSequencer* patchSequencer;
-  int boundsEnum;
-  void onAction(const event::Action& e) override {
-    patchSequencer->setRandomizationOutputBoundsEnum(boundsEnum);
-  }
-  void step() override {
-    rightText = CHECKMARK(patchSequencer->getRandomizationOutputBoundsEnum() ==
-                          boundsEnum);
-    MenuItem::step();
-  }
-};
-
 struct FatherSonChannelItem : MenuItem {
   ComputerscarePatchSequencer* module;
   int channels;
@@ -683,8 +783,16 @@ void ComputerscarePatchSequencerWidget::appendContextMenu(Menu* menu) {
       dynamic_cast<ComputerscarePatchSequencer*>(this->module);
   if (!patchSequencer) return;
 
-  MenuLabel* spacerLabel = new MenuLabel();
-  menu->addChild(spacerLabel);
+  menu->addChild(new MenuSeparator);
+  menu->addChild(createIndexPtrSubmenuItem("Themes", {"Classic", "Favre"},
+                                           &patchSequencer->theme));
+
+  menu->addChild(createIndexSubmenuItem(
+      "Combination mode",
+      {"Sum", "Max", "Min", "Average", "AND", "OR", "XOR", "NAND", "NOR",
+       "XNOR"},
+      [patchSequencer] { return patchSequencer->combination.load(); },
+      [patchSequencer](size_t mode) { patchSequencer->combination = mode; }));
 
   FatherSonChannelsItem* channelsItem = new FatherSonChannelsItem;
   channelsItem->text = "Output Polyphony";
@@ -692,51 +800,32 @@ void ComputerscarePatchSequencerWidget::appendContextMenu(Menu* menu) {
   channelsItem->module = patchSequencer;
   menu->addChild(channelsItem);
 
-  menu->addChild(new MenuEntry);
-
-  MenuLabel* modeLabel = new MenuLabel();
-  modeLabel->text = "Randomization Options";
-  menu->addChild(modeLabel);
-
-  OnlyRandomizeActiveMenuItem* onlyRandomizeActiveMenuItem =
-      new OnlyRandomizeActiveMenuItem();
-  onlyRandomizeActiveMenuItem->text = "Only Randomize Active Connections";
-  onlyRandomizeActiveMenuItem->patchSequencer = patchSequencer;
-  menu->addChild(onlyRandomizeActiveMenuItem);
-
-  menu->addChild(construct<MenuLabel>());
+  menu->addChild(new MenuSeparator);
+  menu->addChild(createBoolMenuItem(
+      "Clocked scan", "",
+      [patchSequencer] { return patchSequencer->clockedScan.load(); },
+      [patchSequencer](bool enabled) {
+        patchSequencer->clockedScan = enabled;
+      }));
+  menu->addChild(new MenuSeparator);
+  const std::vector<std::string> steps = {"Edit step", "Active step",
+                                          "All steps"};
   menu->addChild(
-      construct<MenuLabel>(&MenuLabel::text, "Which Step to Randomize"));
-  menu->addChild(construct<WhichStepToRandomizeItem>(
-      &MenuItem::text, "Edit step", &WhichStepToRandomizeItem::patchSequencer,
-      patchSequencer, &WhichStepToRandomizeItem::stepEnum, 0));
-  menu->addChild(construct<WhichStepToRandomizeItem>(
-      &MenuItem::text, "Active step", &WhichStepToRandomizeItem::patchSequencer,
-      patchSequencer, &WhichStepToRandomizeItem::stepEnum, 1));
-  menu->addChild(construct<WhichStepToRandomizeItem>(
-      &MenuItem::text, "All steps", &WhichStepToRandomizeItem::patchSequencer,
-      patchSequencer, &WhichStepToRandomizeItem::stepEnum, 2));
-
-  // randomization output bounds
-  menu->addChild(construct<MenuLabel>());
-  menu->addChild(construct<MenuLabel>(&MenuLabel::text,
-                                      "Output Row Randomization Method"));
-  menu->addChild(construct<WhichRandomizationOutputBoundsItem>(
-      &MenuItem::text, "One or none",
-      &WhichRandomizationOutputBoundsItem::patchSequencer, patchSequencer,
-      &WhichRandomizationOutputBoundsItem::boundsEnum, 0));
-  menu->addChild(construct<WhichRandomizationOutputBoundsItem>(
-      &MenuItem::text, "Exactly one",
-      &WhichRandomizationOutputBoundsItem::patchSequencer, patchSequencer,
-      &WhichRandomizationOutputBoundsItem::boundsEnum, 1));
-  menu->addChild(construct<WhichRandomizationOutputBoundsItem>(
-      &MenuItem::text, "Zero or more",
-      &WhichRandomizationOutputBoundsItem::patchSequencer, patchSequencer,
-      &WhichRandomizationOutputBoundsItem::boundsEnum, 2));
-  menu->addChild(construct<WhichRandomizationOutputBoundsItem>(
-      &MenuItem::text, "One or more",
-      &WhichRandomizationOutputBoundsItem::patchSequencer, patchSequencer,
-      &WhichRandomizationOutputBoundsItem::boundsEnum, 3));
+      createIndexPtrSubmenuItem("Which step to initialize", steps,
+                                &patchSequencer->initializationStepEnum));
+  menu->addChild(
+      createIndexPtrSubmenuItem("Which step to randomize", steps,
+                                &patchSequencer->randomizationStepEnum));
+  menu->addChild(createIndexPtrSubmenuItem(
+      "Output column randomization method",
+      {"One or none", "Exactly one", "Zero or more", "One or more"},
+      &patchSequencer->randomizationOutputBoundsEnum));
+  menu->addChild(createSubmenuItem(
+      "Randomization options", "", [patchSequencer](Menu* sub) {
+        sub->addChild(
+            createBoolPtrMenuItem("Only randomize active connections", "",
+                                  &patchSequencer->onlyRandomizeActive));
+      }));
 }
 
 Model* modelComputerscarePatchSequencer =
