@@ -24,30 +24,45 @@ struct VersionFolders {
     if (stem.empty() || stem == "." || stem == "..")
       throw std::runtime_error("Choose a patch filename first.");
     collect(source);
-    scan(current);
-    auto parent = system::getDirectory(current);
-    auto folder = system::getFilename(current);
-    bool shared = folder == "Versions";
+    // The save location depends on the open file, never on family inference.
+    bool shared = foldedFilename(system::getFilename(current)) == "versions";
+    auto home = shared ? system::getDirectory(current) : current;
+    versions = shared ? current : system::join(home, "Versions");
+    scan(home);
+    auto folder = system::getFilename(home);
     // A folder called take is also evidence for a branch like take-blue,
     // even when the original take.vcv has been moved away.
-    bool inserted = !shared && known.insert(folder).second;
+    bool inserted = known.insert(folder).second;
     auto localRoot = family(stem, known);
-    bool matches =
-        !shared && (folder == stem ||
+    bool matches = (folder == stem ||
                     (!localRoot.empty() && family(folder, known) == localRoot));
     if (inserted && !matches) known.erase(folder);
     if (inserted && matches && branchBase(stem, known) == folder &&
         stem != folder)
       branchParent = folder;
-    bool siblings = !shared && !matches && hasRelatedPatch(stem, known);
-    auto base = (matches || shared) ? parent : current;
-    scan(base);
-    versions = system::join(base, "Versions");
+    bool siblings = !matches && !shared && hasRelatedPatch(stem, known);
+    if (shared && !matches) {
+      // A lone original next to Versions isn't a renamed project. Two
+      // related files in that directory are the same evidence as opening
+      // either of them directly. files[0] is the open file in Versions.
+      int related = 0;
+      auto homeRoot = family(stem, known);
+      for (size_t i = 1; i < files.size() && !homeRoot.empty(); ++i) {
+        if (family(system::getStem(files[i]), known) == homeRoot &&
+            ++related == 2) {
+          siblings = true;
+          break;
+        }
+      }
+    }
     scan(versions);
+    auto base = matches ? system::getDirectory(home) : home;
+    scan(base);
+    if (matches) scan(system::join(base, "Versions"));
     auto root = family(stem, known);
     if (root.empty() || root == "." || root == "..") root = stem;
     auto initial = stem;
-    if (shared) {
+    if (shared && !matches) {
       // Find the original alongside Versions, including names like Buchla281.
       for (auto name = stem; !name.empty();) {
         if (system::exists(system::join(base, name + ".vcv"))) {
@@ -63,15 +78,19 @@ struct VersionFolders {
     auto exact = system::join(base, initial);
     // Prefer an established project over loose siblings outside it.
     if (matches)
-      project = current;
+      project = home;
     else if (system::isDirectory(exact))
       project = exact;
     else if (system::isDirectory(candidate) && candidate != versions)
       project = candidate;
     else
-      project = siblings ? current : exact;
-    scan(project);
-    if (candidate != project) scan(candidate);
+      project = siblings ? home : exact;
+    // A project may have its own Versions folder as well as older saves
+    // alongside the original. Only inspect these specific directories.
+    for (const auto& dir : {project, candidate}) {
+      scan(dir);
+      if (dir != versions) scan(system::join(dir, "Versions"));
+    }
     destination = location == Alongside  ? current
                   : location == Versions ? versions
                                          : project;

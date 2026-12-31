@@ -92,7 +92,7 @@ inline std::vector<std::string> parseWords(const std::string& text) {
 }
 enum SaveLocation { Project, Alongside, Versions };
 struct Options {
-  int location = Project;
+  int location = Versions;
   std::string separator;
   int digits = 1;
   bool prompt = false, useCustom = false;

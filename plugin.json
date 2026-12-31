@@ -13,11 +13,11 @@
   "changelogUrl": "https://github.com/freddyz/computerscare-vcv-modules/blob/master/CHANGELOG.MD",
   "modules": [
     {
-      "slug": "computerscare-settings",
-      "name": "Settings",
-      "description": "Save patch versions and branches, configure global computerscare tools",
+      "slug": "computerscare-vatch-persions",
+      "name": "Vatch Persions",
+      "description": "Patch versioning and history. Save numbered versions, create branches, save a copy and browse earlier patches.",
       "tags": ["Utility"],
-      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-settings#manual"
+      "manualUrl": "https://library.vcvrack.com/computerscare/computerscare-vatch-persions#manual"
     },
     {
       "slug": "computerscare-knolypobs",

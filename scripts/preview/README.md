@@ -11,8 +11,8 @@ This builds the plugin and, when needed, a small development runner, then render
 The default output is `build/previews/phlooper/`, already excluded from Git by the repository's `build` rule. Seven PNGs show the empty module, four-loop playback, sixteen-loop playback, a zoomed region, overdubbing, muted playback with per-channel controls hidden, and a mute/solo background comparison. Audio is generated and recorded through the module's real processing code. The runner uses isolated scratch storage under the output directory.
 
 ```sh
-# Render Settings and test patch saves, menu bar, toolbar and shortcuts.
-scripts/preview-module.sh settings --controls
+# Render Vatch Persions and test patch saves, menu bar, toolbar and shortcuts.
+scripts/preview-module.sh vatch-persions --controls
 
 # Use any full module slug from plugin.json for its browser panel.
 scripts/preview-module.sh computerscare-knolypobs --browser

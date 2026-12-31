@@ -11,7 +11,7 @@ args=("$@")
 source "$REPO_DIR/scripts/rack/options.sh"
 suite=""
 case "$MODULE" in
-  settings) if [[ "$PREVIEW_MODE" == controls ]]; then suite=settings; fi ;;
+  vatch-persions) if [[ "$PREVIEW_MODE" == controls ]]; then suite=vatch-persions; fi ;;
   window-reopen) suite=window-reopen ;;
   blunch) if [[ "$PREVIEW_MODE" == controls || -n "${!BLUNCH_@}" ]]; then suite=blunch; fi ;;
   beekapoo) if [[ -n "${!BEEKAPOO_@}" ]]; then suite=beekapoo; fi ;;
@@ -26,7 +26,7 @@ if [[ -n "$suite" ]]; then
 fi
 case "$MODULE" in
   groups) RENDERER=glfw ;; # Portaloof needs the native window dimensions.
-  debug-modes|debug-volts|goly-sigmoid|settings|phlooper|blunch|beekapoo|mely-porge|voly-pector|laundry-soup|computerscare-*) ;;
+  debug-modes|debug-volts|goly-sigmoid|vatch-persions|phlooper|blunch|beekapoo|mely-porge|voly-pector|laundry-soup|computerscare-*) ;;
   *) echo "$USAGE" >&2; exit 2 ;;
 esac
 source "$REPO_DIR/scripts/rack/run.sh"

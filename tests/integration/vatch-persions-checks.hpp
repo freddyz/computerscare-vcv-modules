@@ -1,5 +1,5 @@
 #pragma once
-// Isolated scene with no Settings module present, as after removing the panel.
+// Isolated scene with no Vatch Persions module present, as after removing the panel.
 void checkSettings(const std::string& output, float scale) {
   using namespace rack;
   auto require = [](bool ok, const char* reason) {
@@ -26,23 +26,25 @@ void checkSettings(const std::string& output, float scale) {
     return found;
   };
   require(!findToolbar(), "Default is opt-in");
+  require(cssettings::prefs.naming.location == cssettings::Versions, "Fresh installs save in Versions");
   // Exercise the real controls before removing the module.
   {
-    auto* module = modelComputerscareSettings->createModule();
+    auto* module = modelComputerscareVatchPersions->createModule();
     APP->engine->addModule(module);
     std::unique_ptr<app::ModuleWidget> panel(
-        modelComputerscareSettings->createModuleWidget(module));
+        modelComputerscareVatchPersions->createModuleWidget(module));
+    require(panel->box.size.x == 4 * RACK_GRID_WIDTH, "Vatch Persions is 4 HP");
     auto press = [&](float y) {
       widget::EventContext hit;
       event::Button e;
       e.context = &hit;
-      e.pos = Vec(40, y);
+      e.pos = Vec(panel->box.size.x / 2, y);
       e.button = GLFW_MOUSE_BUTTON_LEFT;
       e.action = GLFW_PRESS;
       e.mods = 0;
       panel->onButton(e);
       require(hit.target && hit.target != panel.get(),
-              "Settings panel control missing");
+              "Vatch Persions panel control missing");
       event::DragDrop drop;
       drop.button = e.button;
       drop.origin = hit.target;
@@ -50,20 +52,35 @@ void checkSettings(const std::string& output, float scale) {
     };
     APP->patch->path =
         asset::user("control" + std::to_string(random::u32()) + "a.vcv");
-    press(100);
+    press(65);
     require(system::exists(APP->patch->path), "Version button did not save");
     auto* initialBadge = badge();
     require(initialBadge && initialBadge->title == "Version saved",
             "Panel confirms version even with toolbar and logo off");
     auto version = APP->patch->path;
-    press(155);
+    press(111);
     require(APP->patch->path != version && system::exists(APP->patch->path),
             "Branch button did not save");
     require(badge() == initialBadge && badge()->title == "Branch saved",
             "Rapid saves replace the badge");
-    press(245);
+    const auto branch = APP->patch->path;
+    press(157);
+    require(APP->patch->path == branch && badge() &&
+                badge()->title == "Copy saved",
+            "Save Copy button saves a copy without switching patches");
+    press(224);
+    auto* versions =
+        dynamic_cast<cssettings::VersionBrowser*>(scene->children.back());
+    require(versions, "Browse button opens version history");
+    scene->removeChild(versions);
+    delete versions;
+    press(288);
+    require(cssettings::prefs.logo && !findToolbar(), "Menu toggle is independent");
+    press(288);
+    require(!cssettings::prefs.logo, "Menu toggle did not turn off");
+    press(261);
     require(findToolbar(), "Toolbar button did not enable toolbar");
-    press(300);
+    press(317);
     auto* options = dynamic_cast<ui::MenuOverlay*>(scene->children.back());
     require(options, "Options button did not open a menu");
     scene->removeChild(options);
@@ -146,40 +163,40 @@ void checkSettings(const std::string& output, float scale) {
     APP->history->push(edit);
     int saved = APP->history->savedIndex;
     saves().writePatch(false, true);
-    auto snapshot = path("Versions/drone-v001.vcv");
-    require(system::exists(snapshot) && APP->patch->path == source &&
+    auto copyPath = path("Versions/drone-v001.vcv");
+    require(system::exists(copyPath) && APP->patch->path == source &&
                 saved == APP->history->savedIndex && !APP->history->isSaved(),
-            "Snapshot must preserve the open path and unsaved changes");
-    require(badge()->title == "Snapshot saved",
-            "Snapshot badge identifies the action");
+            "Save Copy must preserve the open path and unsaved changes");
+    require(badge()->title == "Copy saved",
+            "Save Copy badge identifies the action");
     badge()->step();
     require(badge()->box.getRight() < toolbar->box.pos.x ||
                 badge()->box.pos.y > toolbar->box.getBottom(),
             "Badge clears the expanded toolbar");
-    render(badge(), "10-snapshot.png");
+    render(badge(), "10-save-copy.png");
     auto unpack = path("inspect");
     system::createDirectories(unpack);
-    system::unarchiveToDirectory(snapshot, unpack);
+    system::unarchiveToDirectory(copyPath, unpack);
     auto* archive =
         json_load_file(path("inspect/patch.json").c_str(), 0, nullptr);
     require(archive && !json_is_true(json_object_get(archive, "unsaved")),
-            "Dirty snapshot must open clean");
+            "Dirty copy must open clean");
     json_decref(archive);
     n.location = Project;
     require(
-        saves().saveTargets(snapshot).version == path("drone/drone-v002.vcv"),
+        saves().saveTargets(copyPath).version == path("drone/drone-v002.vcv"),
         "Switch from shared to project uses original name before any project "
         "folder exists");
     saves().writePatch(false, false);
     require(APP->patch->path == path("drone/drone-v002.vcv"),
-            "Count snapshots after switching to project folder");
+            "Count copies after switching to project folder");
     n.location = Versions;
     saves().writePatch(false, true);
-    require(system::exists(path("Versions/drone-v003.vcv")) &&
+    require(system::exists(path("drone/Versions/drone-v003.vcv")) &&
                 APP->history->isSaved(),
-            "Clean snapshot stays clean and uses adjacent Versions");
+            "Clean copy stays clean and uses adjacent Versions");
     VersionTree tree;
-    scanVersions(tree, snapshot);
+    scanVersions(tree, copyPath);
     require(tree.entries.at("drone-v002").path == APP->patch->path &&
                 tree.entries.at("drone").path == source,
             "Browser finds project and original from Versions");
@@ -190,16 +207,32 @@ void checkSettings(const std::string& output, float scale) {
     require(saves().saveTargets(path("drone/bass.vcv")).version ==
                 path("drone/bass/bass-v001.vcv"),
             "Unrelated patch starts its own project");
+    auto nested = path("drone/Versions/drone-v003.vcv");
+    require(!system::exists(path("Versions/drone-v003.vcv")),
+            "Project-local Versions must stay inside the project");
+    for (auto& start : {source, copyPath, APP->patch->path, nested}) {
+      VersionTree history;
+      scanVersions(history, start);
+      require(history.entries.at("drone").path == source &&
+                  history.entries.at("drone-v001").path == copyPath &&
+                  history.entries.at("drone-v002").path == APP->patch->path &&
+                  history.entries.at("drone-v003").path == nested,
+              ("Missing previous saves when browsing " + start).c_str());
+    }
     // Exercise every source and destination with the highest number in a
     // different directory. Planning must never touch a file.
     std::ofstream(path("drone-v009.vcv")) << "loose";
     for (auto from :
-         {"drone.vcv", "drone/drone-v002.vcv", "Versions/drone-v003.vcv"}) {
+         {"drone.vcv", "drone/drone-v002.vcv", "Versions/drone-v001.vcv",
+          "drone/Versions/drone-v003.vcv"}) {
       for (int location : {Project, Versions, Alongside}) {
         n.location = location;
-        auto dest = location == Project    ? path("drone")
-                    : location == Versions ? path("Versions")
-                                           : system::getDirectory(path(from));
+        auto dest =
+            location == Project ? path("drone")
+            : location == Versions
+                ? path(std::string(from).find("drone/") == 0 ? "drone/Versions"
+                                                             : "Versions")
+                : system::getDirectory(path(from));
         auto planned = saves().saveTargets(path(from));
         auto expected = system::join(dest, "drone-v010.vcv");
         require(planned.version == expected && !system::exists(expected),
@@ -209,6 +242,94 @@ void checkSettings(const std::string& output, float scale) {
       }
     }
     n.location = Project;
+    {
+      auto before = APP->patch->path;
+      DEFER({
+        APP->patch->path = before;
+        n.location = Project;
+      });
+      auto contents = [](const std::string& file) {
+        std::ifstream input(file);
+        std::string text;
+        input >> text;
+        return text;
+      };
+      auto fails = [&](std::function<void()> action, const char* reason) {
+        bool failed = false;
+        try {
+          action();
+        } catch (const std::exception&) {
+          failed = true;
+        }
+        require(failed, reason);
+      };
+      auto home = path("tune");
+      system::createDirectory(home);
+      auto original = path("tune/tune.vcv");
+      std::ofstream(original) << "original";
+      APP->patch->path = original;
+      n.location = Alongside;
+      saves().writePatch(false, false);
+      require(APP->patch->path == path("tune/tune-v001.vcv") &&
+                  system::getEntries(home).size() == 2,
+              "Same folder creates no directory");
+      n.location = Versions;
+      saves().writePatch(false, false);
+      saves().writePatch(false, false);
+      require(APP->patch->path == path("tune/Versions/tune-v003.vcv") &&
+                  !system::exists(path("tune/Versions/Versions")) &&
+                  !system::exists(path("Versions/tune-v002.vcv")),
+              "Versions stays local and flat");
+      n.location = Project;
+      saves().writePatch(false, false);
+      require(APP->patch->path == path("tune/tune-v004.vcv") &&
+                  !system::exists(path("tune/tune")) &&
+                  contents(original) == "original",
+              "Returning to Project preserves the original and uses the "
+              "existing folder");
+      APP->patch->path = original;
+      auto occupied = path("tune/Versions/tune-fox.vcv");
+      std::ofstream(occupied) << "taken";
+      fails([&] { saves().writePatch(true, false, "Fox"); },
+            "Duplicate named branch across locations");
+      require(contents(occupied) == "taken" && APP->patch->path == original,
+              "Branch collision preserved file and active patch");
+      auto blocked = path("blocked");
+      system::createDirectory(blocked);
+      APP->patch->path = path("blocked/main.vcv");
+      std::ofstream(APP->patch->path) << "main";
+      std::ofstream(path("blocked/Versions")) << "keep";
+      n.location = Versions;
+      fails([&] { saves().writePatch(false, false); },
+            "File blocking Versions should stop save");
+      require(contents(path("blocked/Versions")) == "keep" &&
+                  system::getEntries(blocked).size() == 2,
+              "No fallback writes when Versions is blocked");
+      auto late = path("blocked/late.vcv");
+      fails(
+          [&] {
+            saveNewFile(late, [&](const std::string& temp) {
+              std::ofstream(temp) << "mine";
+              std::ofstream(late) << "theirs";
+            });
+          },
+          "Late collision must fail");
+      require(
+          contents(late) == "theirs" && system::getEntries(blocked).size() == 3,
+          "Late collision preserved bytes and cleaned temporary archive");
+      auto failed = path("blocked/failed.vcv");
+      fails(
+          [&] {
+            saveNewFile(failed, [](const std::string& temp) {
+              std::ofstream(temp) << "partial";
+              throw std::runtime_error("simulated archive failure");
+            });
+          },
+          "Archive error must propagate");
+      require(
+          !system::exists(failed) && system::getEntries(blocked).size() == 3,
+          "Failed save leaves no partial archive");
+    }
     auto checkFolder = [&](const char* sourceName, const char* expected) {
       auto result = VersionFolders(path(sourceName), Project).destination;
       require(result == path(expected),
@@ -223,6 +344,10 @@ void checkSettings(const std::string& output, float scale) {
     std::ofstream(path("renamed/take2-blue.vcv")) << "two";
     checkFolder("renamed/take1.vcv", "renamed");
     checkFolder("renamed/take2-blue.vcv", "renamed");
+    system::createDirectory(path("renamed/Versions"));
+    std::ofstream(path("renamed/Versions/take3.vcv")) << "three";
+    checkFolder("renamed/Versions/take3.vcv", "renamed");
+    require(!system::exists(path("renamed/take3")), "No nested project after a rename");
     checkFolder("renamed/taken.vcv", "renamed/taken");
     checkFolder("take1/take2.vcv", "take1");
     checkFolder("take/take-blue.vcv", "take");
@@ -315,7 +440,7 @@ void checkSettings(const std::string& output, float scale) {
             "Rejected name must not post a success");
     closeEditor(collision);
     std::puts(
-        "Snapshots, folder switching, browser discovery, custom words and "
+        "Copies, folder switching, browser discovery, custom words and "
         "named branch dialogs passed");
   }
   json_object_set_new(root, "minimalToolbar", json_true());
@@ -387,7 +512,7 @@ void checkSettings(const std::string& output, float scale) {
     using namespace cssettings;
     auto previous = APP->patch->path;
     DEFER({ APP->patch->path = previous; });
-    auto current = base + "snapshot.vcv";
+    auto current = base + "copy.vcv";
     APP->patch->path = current;
     auto next = [&] { return saves().saveTargets(current).version; };
     auto target = next();
@@ -396,47 +521,47 @@ void checkSettings(const std::string& output, float scale) {
     require(dialog && !dialog->vocabulary,
             "Named shortcut opens branch editor");
     key(GLFW_KEY_P);
-    require(!system::exists(target), "Snapshot blocked under branch editor");
+    require(!system::exists(target), "Save Copy blocked under branch editor");
     scene->removeChild(dialog);
     delete dialog;
     key(GLFW_KEY_P);
     require(system::exists(target) && APP->patch->path == current,
-            "Snapshot shortcut writes a copy without changing active file");
+            "Save Copy shortcut writes a copy without changing active file");
     toolbar->step();
-    bool camera = false;
+    bool foundCopyButton = false;
     for (auto* w : toolbar->children)
       if (auto* b = dynamic_cast<ui::Button*>(w))
-        if (b->text == "Save snapshot") {
-          require(!b->visible, "Compact toolbar hides camera");
-          camera = true;
+        if (b->text == "Save Copy") {
+          require(!b->visible, "Compact toolbar hides Save Copy");
+          foundCopyButton = true;
           prefs.minimal = false;
           toolbar->step();
-          require(b->visible, "Expanded toolbar shows camera");
+          require(b->visible, "Expanded toolbar shows Save Copy");
           target = next();
           b->onAction(click);
           require(system::exists(target) && APP->patch->path == current,
-                  "Toolbar camera saves a snapshot");
+                  "Toolbar button saves a copy");
         }
-    require(camera, "Missing camera button");
+    require(foundCopyButton, "Missing Save Copy button");
     auto* remap = ::settingsToJson();
     json_object_set_new(remap, "snapshotKey", json_integer(GLFW_KEY_K));
     json_object_set_new(remap, "browseKey", json_integer(GLFW_KEY_K));
     ::settingsFromJson(remap);
     json_decref(remap);
     require(
-        prefs.keys[Snapshot] == GLFW_KEY_K && prefs.keys[Browse] != GLFW_KEY_K,
+        prefs.keys[SaveCopy] == GLFW_KEY_K && prefs.keys[Browse] != GLFW_KEY_K,
         "Duplicate binding repaired on load");
     target = next();
     key(GLFW_KEY_P);
     require(!system::exists(target), "Previous shortcut no longer active");
     key(GLFW_KEY_K);
-    require(system::exists(target), "Remapped snapshot works");
-    require(badge()->title == "Snapshot saved",
-            "Remapped shortcut confirms snapshot");
+    require(system::exists(target), "Remapped Save Copy works");
+    require(badge()->title == "Copy saved",
+            "Remapped shortcut confirms Save Copy");
     auto* savedKeys = ::settingsToJson();
     require(json_integer_value(json_object_get(savedKeys, "snapshotKey")) ==
                 GLFW_KEY_K,
-            "Snapshot binding serialized");
+            "Save Copy binding serialized");
     json_decref(savedKeys);
     ::settingsFromJson(root);
     auto item = [](ui::Menu* menu, const std::string& name) {
@@ -509,7 +634,7 @@ void checkSettings(const std::string& output, float scale) {
     key(GLFW_KEY_P);
     require(!system::exists(target), "Old modifier combination still active");
     key(GLFW_KEY_P, GLFW_PRESS, prefs.modifiers.mask);
-    require(system::exists(target), "Alt+Shift snapshot did not fire");
+    require(system::exists(target), "Alt+Shift Save Copy did not fire");
     key(prefs.keys[SaveBranch], GLFW_PRESS, prefs.modifiers.mask);
     require(APP->patch->path != current && system::exists(APP->patch->path),
             "Shift-based branch shortcut should save without prompting");
@@ -774,6 +899,6 @@ void checkSettings(const std::string& output, float scale) {
   require(!badge(), "Opt-out persists and suppresses save confirmations");
   cssettings::prefs.confirmations = true;
   std::puts(
-      "Settings opt-in, logo menu, toolbar, version saves and shortcut checks "
+      "Vatch Persions opt-in, logo menu, toolbar, version saves and shortcut checks "
       "passed");
 }

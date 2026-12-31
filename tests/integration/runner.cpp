@@ -95,7 +95,7 @@ void checkMaxVisual(app::ModuleWidget* widget,bool& compact,const std::string& p
 #include "blunch/controls.hpp"
 #include "phlooper/playback.hpp"
 #include "watcher.hpp"
-#include "settings-checks.hpp"
+#include "vatch-persions-checks.hpp"
 }
 
 int main(int argc, char** argv) {
@@ -125,9 +125,9 @@ int main(int argc, char** argv) {
     plugin.path = argv[1];
     plugin.slug = "computerscare";
     pluginInstance = &plugin;
-    if (suite == "settings") {
-      modelComputerscareSettings->plugin = &plugin;
-      auto panel = std::unique_ptr<app::ModuleWidget>(modelComputerscareSettings->createModuleWidget(nullptr));
+    if (suite == "vatch-persions") {
+      modelComputerscareVatchPersions->plugin = &plugin;
+      auto panel = std::unique_ptr<app::ModuleWidget>(modelComputerscareVatchPersions->createModuleWidget(nullptr));
       capture(panel.get(), std::string(argv[3]) + "/00-browser.png", scale);
       checkSettings(argv[3], scale);
     } else if (suite == "shortcuts") {

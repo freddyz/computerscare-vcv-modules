@@ -2,7 +2,7 @@
 
 inline std::vector<plugin::Model*> previewModels() {
   return {
-      modelComputerscareSettings, modelComputerscareKnolyPobs, modelComputerscareVolyPector,
+      modelComputerscareVatchPersions, modelComputerscareKnolyPobs, modelComputerscareVolyPector,
       modelComputerscareBolyPuttons, modelComputerscareDebug,
       modelComputerscareOhPeas, modelComputerscarePatchSequencer,
       modelComputerscareLaundrySoup, modelComputerscareILoveCookies,

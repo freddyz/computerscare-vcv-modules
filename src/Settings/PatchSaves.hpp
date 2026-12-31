@@ -7,6 +7,7 @@
 
 #include "../PatchSaveNaming.hpp"
 #include "SaveBadge.hpp"
+#include "SaveFile.hpp"
 #include "Settings.hpp"
 #include "VersionFolders.hpp"
 
@@ -22,7 +23,9 @@ struct PatchSaves {
   void prepare(const VersionFolders& folders) {
     const auto& directory = folders.destination;
     if (!system::isDirectory(directory) &&
-        !system::createDirectories(directory))
+        (directory == folders.current ||
+         !system::isDirectory(folders.current) ||
+         !system::createDirectory(directory)))
       throw std::runtime_error("Could not create patch folder: " + directory);
   }
   SaveTargets plan(const VersionFolders& folders, const std::string& source,
@@ -94,7 +97,7 @@ struct PatchSaves {
                                   prefs.hint(NamedBranch, "Shift+click Branch"),
                                   [] { showBranchEditor(false); }));
     menu->addChild(createMenuItem(
-        "Save snapshot", prefs.hint(Snapshot, "Keep current patch"),
+        "Save Copy", prefs.hint(SaveCopy, "Keep current patch"),
         [this] { savePatch(false, true); }, source.empty()));
     menu->addChild(new MenuSeparator);
     menu->addChild(createMenuItem("Browse versions…", prefs.hint(Browse),
@@ -121,7 +124,7 @@ struct PatchSaves {
     }
     appendPreferences(menu);
   }
-  void writePatch(bool branch, bool snapshot, const std::string& word = "") {
+  void writePatch(bool branch, bool copyOnly, const std::string& word = "") {
     const std::string source = APP->patch->path;
     if (source.empty()) throw std::runtime_error("Save your patch first.");
     VersionFolders folders(source, prefs.naming.location);
@@ -133,22 +136,23 @@ struct PatchSaves {
     if (system::exists(target))
       throw std::runtime_error("File already exists: " + target);
     int previous = APP->history->savedIndex;
-    bool keepHistory = snapshot;
+    bool keepHistory = copyOnly;
     DEFER({
       if (keepHistory) APP->history->savedIndex = previous;
     });
     APP->history->setSaved();
     try {
-      APP->patch->save(target);
+      saveNewFile(target,
+                  [](const std::string& temp) { APP->patch->save(temp); });
     } catch (...) {
       keepHistory = true;
       throw;
     }
-    if (!snapshot) {
+    if (!copyOnly) {
       APP->patch->path = target;
       APP->patch->pushRecentPath(target);
     }
-    confirmSave(branch, snapshot);
+    confirmSave(branch, copyOnly);
   }
   void clickBranch() {
     if (APP->window->getMods() & GLFW_MOD_SHIFT)
@@ -156,15 +160,15 @@ struct PatchSaves {
     else
       savePatch(true);
   }
-  void savePatch(bool branch, bool snapshot = false) {
+  void savePatch(bool branch, bool copyOnly = false) {
     if (branch && prefs.naming.prompt) {
       showBranchEditor(false);
       return;
     }
-    if (APP->patch->path.empty() && !snapshot) APP->patch->saveDialog();
+    if (APP->patch->path.empty() && !copyOnly) APP->patch->saveDialog();
     if (APP->patch->path.empty()) return;
     try {
-      writePatch(branch, snapshot);
+      writePatch(branch, copyOnly);
     } catch (const std::exception& error) {
       showError(error.what());
     }

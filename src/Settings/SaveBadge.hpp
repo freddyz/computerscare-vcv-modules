@@ -116,7 +116,7 @@ struct SaveBadge : phlooper::WarpedBlock {
     nvgRestore(vg);
   }
 };
-inline void confirmSave(bool branch, bool snapshot) {
+inline void confirmSave(bool branch, bool copyOnly) {
   if (!prefs.confirmations || !APP->scene) return;
   SaveBadge* badge = nullptr;
   for (auto* child : APP->scene->children)
@@ -130,7 +130,7 @@ inline void confirmSave(bool branch, bool snapshot) {
     badge = new SaveBadge;
     APP->scene->addChild(badge);
   }
-  badge->title = snapshot ? "Snapshot saved"
+  badge->title = copyOnly ? "Copy saved"
                  : branch ? "Branch saved"
                           : "Version saved";
   badge->expires = system::getTime() + SaveBadge::duration;

@@ -14,13 +14,15 @@
 #endif
 
 #include "Settings/PatchSaves.hpp"
+#include "Settings/ToolbarIcon.hpp"
 
 namespace {
+using cssettings::ToolbarIcon;
 struct WatcherButton : ui::Button {
   std::function<void()> action;
   std::function<std::string()> tooltip;
   bool enabled = true;
-  int icon = 0;
+  ToolbarIcon icon = ToolbarIcon::Empty;
   WeakPtr<ui::Tooltip> tip;
   ~WatcherButton() override { clearTip(); }
   void clearTip() {
@@ -29,7 +31,7 @@ struct WatcherButton : ui::Button {
   }
   void onEnter(const EnterEvent& e) override {
     ui::Button::onEnter(e);
-    if (!icon && !tooltip) return;
+    if (icon == ToolbarIcon::Empty && !tooltip) return;
     clearTip();
     auto* t = new ui::Tooltip;
     t->text = tooltip ? tooltip() : text;
@@ -48,82 +50,15 @@ struct WatcherButton : ui::Button {
     nvgSave(args.vg);
     if (!enabled) nvgGlobalAlpha(args.vg, .4f);
     std::string label = text;
-    if (icon) text.clear();
+    if (icon != ToolbarIcon::Empty) text.clear();
     ui::Button::draw(args);
     text = label;
-    if (icon) {
+    if (icon != ToolbarIcon::Empty) {
       auto* vg = args.vg;
       nvgTranslate(vg, box.size.x * .5f, box.size.y * .5f);
       nvgStrokeColor(vg, nvgRGB(222, 227, 225));
       nvgFillColor(vg, nvgRGB(222, 227, 225));
-      nvgStrokeWidth(vg, 1.3f);
-      nvgBeginPath(vg);
-      if (icon == 1) {
-        nvgRect(vg, -4, -5, 2.5f, 10);
-        nvgRect(vg, 1.5f, -5, 2.5f, 10);
-        nvgFill(vg);
-      } else if (icon == 2) {
-        nvgMoveTo(vg, -3, -5);
-        nvgLineTo(vg, 5, 0);
-        nvgLineTo(vg, -3, 5);
-        nvgClosePath(vg);
-        nvgFill(vg);
-      } else if (icon == 3) {
-        nvgMoveTo(vg, -5, -5);
-        nvgLineTo(vg, 3, -5);
-        nvgLineTo(vg, 5, -3);
-        nvgLineTo(vg, 5, 5);
-        nvgLineTo(vg, -5, 5);
-        nvgClosePath(vg);
-        nvgRect(vg, -2, -5, 4, 4);
-        nvgRect(vg, -3, 1, 6, 4);
-        nvgStroke(vg);
-      } else if (icon == 4 || icon == 5) {
-        // The toolbar is anchored on the right, so it expands left.
-        const float direction = icon == 5 ? -1.f : 1.f;
-        for (float x : {-2.5f, 2.5f}) {
-          nvgMoveTo(vg, x - direction * 2.f, -4.5f);
-          nvgLineTo(vg, x + direction * 2.f, 0);
-          nvgLineTo(vg, x - direction * 2.f, 4.5f);
-        }
-        nvgStroke(vg);
-      } else if (icon == 9) {
-        nvgRoundedRect(vg, -7, -4, 14, 9, 1.5f);
-        nvgCircle(vg, 0, .5f, 2.75f);
-        nvgStroke(vg);
-        nvgBeginPath(vg);
-        nvgRect(vg, -3, -6, 6, 2);
-        nvgFill(vg);
-      } else if (icon == 8) {
-        nvgMoveTo(vg, -4, -5);
-        nvgLineTo(vg, -4, 5);
-        nvgLineTo(vg, 4, 5);
-        nvgMoveTo(vg, -4, 0);
-        nvgLineTo(vg, 4, 0);
-        nvgMoveTo(vg, -4, -5);
-        nvgLineTo(vg, 4, -5);
-        nvgStroke(vg);
-      } else if (icon == 7) {
-        nvgMoveTo(vg, -3, 5);
-        nvgLineTo(vg, -3, -5);
-        nvgMoveTo(vg, -3, 2);
-        nvgBezierTo(vg, -3, -1, 3, 1, 3, -4);
-        nvgStroke(vg);
-        nvgBeginPath(vg);
-        nvgCircle(vg, -3, -4, 1.6f);
-        nvgCircle(vg, 3, -4, 1.6f);
-        nvgFill(vg);
-      } else if (icon == 6) {
-        // Clockwise rebuild arrow.
-        nvgArc(vg, 0, 0, 5, 0, 5.65f, NVG_CW);
-        nvgStroke(vg);
-        nvgBeginPath(vg);
-        nvgMoveTo(vg, 5, -6);
-        nvgLineTo(vg, 5, -1);
-        nvgLineTo(vg, 0, -2);
-        nvgClosePath(vg);
-        nvgFill(vg);
-      }
+      cssettings::drawToolbarIcon(vg, icon);
     }
     nvgRestore(args.vg);
   }
@@ -135,7 +70,7 @@ struct WatcherToolbar : widget::OpaqueWidget {
   WatcherButton* rebuild = nullptr;
   WatcherButton* saveNext = nullptr;
   WatcherButton* saveBranch = nullptr;
-  WatcherButton* snapshot = nullptr;
+  WatcherButton* saveCopy = nullptr;
   WatcherButton* versions = nullptr;
   WatcherButton *options = nullptr, *sizeToggle = nullptr;
   bool minimal = false;
@@ -167,15 +102,14 @@ struct WatcherToolbar : widget::OpaqueWidget {
       return cssettings::saves().saveTooltip(true);
     };
     addChild(saveBranch);
-    snapshot = new WatcherButton;
-    snapshot->text = "Save snapshot";
-    snapshot->icon = 9;
-    snapshot->action = [] { cssettings::saves().savePatch(false, true); };
-    snapshot->tooltip = [] {
-      return "Save snapshot (keep current patch)\n" +
+    saveCopy = new WatcherButton;
+    saveCopy->text = "Save Copy";
+    saveCopy->action = [] { cssettings::saves().savePatch(false, true); };
+    saveCopy->tooltip = [] {
+      return "Save Copy (keep current patch)\n" +
              cssettings::saves().saveTooltip(false);
     };
-    addChild(snapshot);
+    addChild(saveCopy);
     versions = new WatcherButton;
     versions->text = "Versions";
     versions->action = cssettings::showVersions;
@@ -195,25 +129,25 @@ struct WatcherToolbar : widget::OpaqueWidget {
   }
   void layout() {
     bool dev = !control.empty();
-    snapshot->visible = !minimal;
-    snapshot->box = Rect(Vec(dev ? 565 : 201, 4), Vec(24, 20));
-    snapshot->clearTip();
+    saveCopy->visible = !minimal;
+    saveCopy->box = Rect(Vec(dev ? 565 : 201, 4), Vec(82, 20));
+    saveCopy->clearTip();
     versions->visible = !dev || !minimal;
-    versions->box = Rect(Vec(dev ? 594 : (minimal ? 52 : 230), 4),
+    versions->box = Rect(Vec(minimal ? 52 : saveCopy->box.getRight() + 5, 4),
                          Vec(minimal ? 20 : 78, 20));
-    versions->icon = minimal ? 8 : 0;
+    versions->icon = minimal ? ToolbarIcon::Browse : ToolbarIcon::Empty;
     versions->clearTip();
-    options->box = Rect(Vec(677, 4), Vec(62, 20));
+    options->box = Rect(Vec(versions->box.getRight() + 5, 4), Vec(62, 20));
     pause->visible = rebuild->visible = dev;
-    box.size = Vec(dev ? (minimal ? 118 : 775) : (minimal ? 124 : 411), 28);
     pause->box = Rect(Vec(minimal ? 22 : 205, 4), Vec(minimal ? 20 : 75, 20));
     rebuild->box = Rect(Vec(minimal ? 46 : 285, 4), Vec(minimal ? 20 : 78, 20));
-    rebuild->icon = minimal ? 6 : 0;
+    rebuild->icon = minimal ? ToolbarIcon::Rebuild : ToolbarIcon::Empty;
     rebuild->clearTip();
     saveNext->box =
         Rect(Vec(minimal ? 70 : 368, 4), Vec(minimal ? 20 : 95, 20));
-    sizeToggle->box = Rect(Vec(minimal ? 94 : 747, 4), Vec(20, 20));
-    sizeToggle->icon = minimal ? 5 : 4;
+    sizeToggle->box =
+        Rect(Vec(minimal ? 94 : options->box.getRight() + 8, 4), Vec(20, 20));
+    sizeToggle->icon = minimal ? ToolbarIcon::Expand : ToolbarIcon::Collapse;
     sizeToggle->text = minimal ? "Expand toolbar" : "Minimize toolbar";
     sizeToggle->clearTip();
     for (auto* b : {saveBranch, options}) {
@@ -221,19 +155,22 @@ struct WatcherToolbar : widget::OpaqueWidget {
       b->clearTip();
     }
     pause->icon =
-        minimal ? (state == "paused" || state == "queued" ? 2 : 1) : 0;
-    saveNext->icon = minimal ? 3 : 0;
+        minimal ? (state == "paused" || state == "queued" ? ToolbarIcon::Resume
+                                                          : ToolbarIcon::Pause)
+                : ToolbarIcon::Empty;
+    saveNext->icon = minimal ? ToolbarIcon::Version : ToolbarIcon::Empty;
     if (!dev) {
       saveBranch->visible = options->visible = true;
       saveNext->box.pos.x = 4;
       saveBranch->box =
           Rect(Vec(minimal ? 28 : 104, 4), Vec(minimal ? 20 : 92, 20));
-      options->box =
-          Rect(Vec(minimal ? 76 : 313, 4), Vec(minimal ? 20 : 62, 20));
+      options->box = Rect(Vec(minimal ? 76 : versions->box.getRight() + 5, 4),
+                          Vec(minimal ? 20 : 62, 20));
       options->text = minimal ? "…" : "Options";
-      sizeToggle->box.pos.x = minimal ? 100 : 383;
-      saveBranch->icon = minimal ? 7 : 0;
+      sizeToggle->box.pos.x = minimal ? 100 : options->box.getRight() + 8;
+      saveBranch->icon = minimal ? ToolbarIcon::Branch : ToolbarIcon::Empty;
     }
+    box.size = Vec(sizeToggle->box.getRight() + (minimal ? 4 : 8), 28);
     if (parent)
       box.pos.x = std::max(4.f, parent->box.size.x - box.size.x - 10.f);
   }
@@ -259,7 +196,7 @@ struct WatcherToolbar : widget::OpaqueWidget {
     if (parent)
       box.pos =
           Vec(std::max(4.f, parent->box.size.x - box.size.x - 10.f), 34.f);
-    snapshot->enabled = !APP->patch->path.empty();
+    saveCopy->enabled = !APP->patch->path.empty();
     double now = system::getTime();
     if (minimal != cssettings::prefs.minimal) {
       minimal = cssettings::prefs.minimal;
@@ -277,8 +214,10 @@ struct WatcherToolbar : widget::OpaqueWidget {
                   ? current
                   : "offline";
       pause->text = state == "paused" || state == "queued" ? "Resume" : "Pause";
-      pause->icon =
-          minimal ? (state == "paused" || state == "queued" ? 2 : 1) : 0;
+      pause->icon = minimal ? (state == "paused" || state == "queued"
+                                   ? ToolbarIcon::Resume
+                                   : ToolbarIcon::Pause)
+                            : ToolbarIcon::Empty;
       pause->enabled = rebuild->enabled =
           state != "offline" && state != "stopped" && state != "building";
     }

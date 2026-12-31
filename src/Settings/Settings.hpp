@@ -61,7 +61,7 @@ enum Shortcut {
   SaveVersion,
   SaveBranch,
   NamedBranch,
-  Snapshot,
+  SaveCopy,
   Browse,
   ShortcutCount
 };

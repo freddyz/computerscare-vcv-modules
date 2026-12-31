@@ -248,7 +248,7 @@ inline void renderModuleGroups(rack::plugin::Plugin& plugin,
   };
   std::vector<std::vector<M*>> family = {
       {modelComputerscareBeekapoo, modelComputerscarePhlooper, modelComputerscareBlunch,
-       modelComputerscareDebug, modelComputerscareOhPeas, modelComputerscareSettings},
+       modelComputerscareDebug, modelComputerscareOhPeas, modelComputerscareVatchPersions},
       {modelComputerscarePatchSequencer, modelComputerscareLaundrySoup,
        modelComputerscareILoveCookies, modelComputerscareHorseADoodleDoo,
        modelComputerscareMolyPatrix, modelComputerscareGolyPenerator},

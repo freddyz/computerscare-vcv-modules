@@ -39,7 +39,7 @@ void checkPatchSaves(rack::widget::Widget*& toolbar,Capture capture) {
     close(menu);return names;
   };
   std::string previous=APP->patch->path;
-  location("Patch folder");
+  location("Project folder");
   std::string scratch=asset::user("save-tests-"+std::to_string(random::u32()));system::createDirectories(scratch);
   auto source=[&](const char* filename){std::string path=system::join(scratch,filename);{std::ofstream file(path);file<<"original";}APP->patch->path=path;return path;};
   APP->patch->path.clear();
@@ -78,7 +78,7 @@ void checkPatchSaves(rack::widget::Widget*& toolbar,Capture capture) {
   std::string moved=system::join(scratch,"moved-patchxyz");
   require(system::rename(folder,moved),"Fixture folder moves");APP->patch->path=system::join(moved,"patchxyz3.vcv");click("Save branch");
   require(system::getDirectory(APP->patch->path)==moved,"Moving a folder preserves flat saves without absolute parent mappings");
-  location("Alongside current patch");
+  location("Same folder");
   APP->scene->removeChild(toolbar);delete toolbar;toolbar=nullptr;
   ::installDevWatcherToolbar();
   for(auto* child:APP->scene->children)for(auto* control:child->children)
@@ -87,7 +87,7 @@ void checkPatchSaves(rack::widget::Widget*& toolbar,Capture capture) {
   source("loose.vcv");click("Save version");require(APP->patch->path==system::join(scratch,"loose1.vcv"),"Folder mode off saves beside the current patch");
   json_t* settings=::settingsToJson();
   require(settings&&json_is_false(json_object_get(settings,"folderMode")),"Folder preference is persisted");json_decref(settings);
-  location("Patch folder");
+  location("Project folder");
   std::string manual=system::join(scratch,"manual");system::createDirectories(manual);
   APP->patch->path=system::join(manual,"manual.vcv");click("Save version");require(APP->patch->path==system::join(manual,"manual1.vcv"),"Existing same-name folder is not nested");
   source("full.vcv");std::string full=system::join(scratch,"full");system::createDirectories(full);

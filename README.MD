@@ -18,7 +18,7 @@
 
 ## Utilities
 
-- [Settings](./doc/manual/computerscare-settings.md) — Save patch versions and configure computerscare tools
+- [Vatch Persions](./doc/manual/computerscare-vatch-persions.md) — Patch versioning, history, branches and numbered copies
 - [Debug](./doc/manual/computerscare-debug.md): Polyphonic volt meter, sample & hold, and noise source
 - [Beekapoo](./doc/manual/computerscare-beekapoo.md): Turn a section of a patch into a module
 

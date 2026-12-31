@@ -17,7 +17,7 @@ Choose a module to open its manual.
 
 ## Utilities
 
-- [Settings](computerscare-settings.md)
+- [Vatch Persions](computerscare-vatch-persions.md)
 - [Debug](computerscare-debug.md)
 - [Beekapoo](computerscare-beekapoo.md)
 

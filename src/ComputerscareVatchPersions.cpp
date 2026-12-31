@@ -5,6 +5,7 @@
 #include "Settings/BranchEditor.hpp"
 #include "Settings/PatchSaves.hpp"
 #include "Settings/Settings.hpp"
+#include "Settings/ToolbarIcon.hpp"
 #include "Settings/VersionBrowser.hpp"
 
 namespace cssettings {
@@ -17,8 +18,8 @@ void showBranchEditor(bool vocabulary) {
   APP->scene->addChild(new BranchEditor(vocabulary));
 }
 void appendVersionPreferences(ui::Menu* menu) {
-  const std::vector<std::string> locations = {
-      "Patch folder", "Alongside current patch", "Versions subfolder"};
+  const std::vector<std::string> locations = {"Project folder", "Same folder",
+                                              "Versions subfolder"};
   menu->addChild(createSubmenuItem(
       "Save location", locations.at(prefs.naming.location),
       [locations](ui::Menu* sub) {
@@ -112,8 +113,10 @@ void loadLegacyPreferences() {
   auto* root = json_load_file(
       asset::user("computerscare-patch-saves.json").c_str(), 0, &error);
   if (!root) return;
-  prefs.naming.location =
-      json_is_false(json_object_get(root, "folderMode")) ? Alongside : Project;
+  if (json_is_boolean(json_object_get(root, "folderMode")))
+    prefs.naming.location = json_is_false(json_object_get(root, "folderMode"))
+                                ? Alongside
+                                : Project;
   prefs.minimal = json_is_true(json_object_get(root, "minimalToolbar"));
   json_decref(root);
 }
@@ -141,7 +144,7 @@ void appendShortcuts(ui::Menu* menu) {
       }));
   menu->addChild(new MenuSeparator);
   const char* names[ShortcutCount] = {"Save version", "Save branch",
-                                      "Save named branch", "Save snapshot",
+                                      "Save named branch", "Save Copy",
                                       "Browse versions"};
   for (int i = 0; i < ShortcutCount; i++) {
     menu->addChild(
@@ -248,7 +251,7 @@ struct Tools : widget::Widget {
     });
     if (key == prefs.keys.end()) return;
     auto command = static_cast<Shortcut>(key - prefs.keys.begin());
-    if ((command == Snapshot || command == Browse) && APP->patch->path.empty())
+    if ((command == SaveCopy || command == Browse) && APP->patch->path.empty())
       return;
     if (auto* selected = APP->event->getSelectedWidget()) {
       if (dynamic_cast<ui::TextField*>(selected) ||
@@ -268,7 +271,7 @@ struct Tools : widget::Widget {
       case NamedBranch:
         showBranchEditor(false);
         break;
-      case Snapshot:
+      case SaveCopy:
         saves().savePatch(false, true);
         break;
       case Browse:
@@ -290,20 +293,31 @@ void installTools() {
   }
   tools->sync();
 }
-struct SettingsModule : engine::Module {
-  SettingsModule() { config(0, 0, 0, 0); }
+struct VatchPersionsModule : engine::Module {
+  VatchPersionsModule() { config(0, 0, 0, 0); }
 };
 struct PanelButton : phlooper::WarpedDropdown {
-  enum Action { VERSION, BRANCH, TOOLBAR, OPTIONS };
+  enum Action {
+    VERSION,
+    BRANCH,
+    SAVE_COPY,
+    BROWSE,
+    TOOLBAR,
+    MENU,
+    OPTIONS,
+    COUNT
+  };
   Action action;
+  std::shared_ptr<window::Svg> mark;
   PanelButton(Action a) : action(a) {
-    configure(68, 48, 4, 3, 2.5f, 311 + a * 31);
-    textSize = 17;
+    if (a == MENU)
+      mark = APP->window->loadSvg(
+          asset::plugin(pluginInstance, "res/panels/SettingsLogo.svg"));
+    configure(43, a < TOOLBAR ? 39 : 23, 3, 2, 1.5f, 311 + a * 31);
+    textSize = 13;
     showLabel = false;
-    if (a == TOOLBAR || a == OPTIONS) {
-      faceColor = nvgRGB(62, 62, 62);
-      textColor = nvgRGB(245, 245, 245);
-    }
+    faceColor = a < BROWSE ? nvgRGB(78, 78, 78) : nvgRGB(58, 58, 58);
+    textColor = nvgRGB(245, 245, 245);
   }
   std::shared_ptr<window::Font> labelFont() override {
     return APP->window->loadFont(asset::plugin(
@@ -311,18 +325,38 @@ struct PanelButton : phlooper::WarpedDropdown {
   }
   bool fitLabel() const override { return true; }
   std::string label() override {
-    switch (action) {
-      case VERSION:
-        return "Version";
-      case BRANCH:
-        return "Branch";
-      case TOOLBAR:
-        return "Toolbar";
-      default:
-        return "...";
-    }
+    static const char* labels[] = {"Version", "Branch", "Copy",   "Browse",
+                                   "Toolbar", "Menu",   "Options"};
+    return labels[action];
+  }
+  WeakPtr<ui::Tooltip> tip;
+  ~PanelButton() override { clearTip(); }
+  void clearTip() {
+    if (tip) tip->requestDelete();
+    tip = nullptr;
+  }
+  void onEnter(const EnterEvent& e) override {
+    WarpedDropdown::onEnter(e);
+    if (!settings::tooltips || tip) return;
+    static const char* descriptions[] = {
+        "Save and switch to the next version",
+        "Save a new branch. Shift-click to name it",
+        "Save a copy and keep this patch open",
+        "Browse saved versions",
+        "Show or hide the version toolbar",
+        "Show or hide the computerscare menu",
+        "Versioning, shortcuts and other settings"};
+    auto* t = new ui::Tooltip;
+    t->text = descriptions[action];
+    tip = t;
+    APP->scene->addChild(t);
+  }
+  void onLeave(const LeaveEvent& e) override {
+    clearTip();
+    WarpedDropdown::onLeave(e);
   }
   bool isPressed() override {
+    if (action == MENU) return prefs.logo;
     return action == TOOLBAR ? prefs.toolbar
                              : APP->event->getDraggedWidget() == this;
   }
@@ -332,57 +366,79 @@ struct PanelButton : phlooper::WarpedDropdown {
     auto* vg = args.vg;
     auto center = area.getCenter();
     nvgFillColor(vg, foregroundColor());
-    if (action == OPTIONS) {
-      nvgBeginPath(vg);
-      for (int i = -1; i <= 1; i++)
-        nvgCircle(vg, center.x + i * 10, center.y, 2.6f);
-      nvgFill(vg);
-      return;
+    if (action < TOOLBAR) {
+      static const ToolbarIcon icons[] = {
+          ToolbarIcon::Version, ToolbarIcon::Branch, ToolbarIcon::SaveCopy,
+          ToolbarIcon::Browse};
+      float iconHeight = area.size.y * .60f;
+      nvgSave(vg);
+      nvgStrokeColor(vg, foregroundColor());
+      nvgTranslate(vg, center.x, area.pos.y + iconHeight * .52f);
+      nvgScale(vg, 1.32f, 1.32f);
+      drawToolbarIcon(vg, icons[action]);
+      nvgRestore(vg);
+      area.pos.y += iconHeight;
+      area.size.y -= iconHeight;
     }
     auto font = labelFont();
     if (!font) return;
     nvgFontFaceId(vg, font->handle);
+    if (mark) {
+      nvgSave(vg);
+      nvgTranslate(vg, area.pos.x, center.y - 5.5f);
+      nvgScale(vg, 10 / mark->getSize().x, 11 / mark->getSize().y);
+      mark->draw(vg);
+      nvgRestore(vg);
+      area.pos.x += 12;
+      area.size.x -= 12;
+    }
     auto text = label();
     auto fitted = fitText(vg, text, area);
     float bounds[4];
     nvgFontSize(vg, fitted.size);
     nvgTextBounds(vg, 0, 0, text.c_str(), nullptr, bounds);
-    nvgText(vg, center.x - (bounds[0] + bounds[2]) * .5f, fitted.origin.y,
-            text.c_str(), nullptr);
+    nvgText(vg, area.getCenter().x - (bounds[0] + bounds[2]) * .5f,
+            fitted.origin.y, text.c_str(), nullptr);
   }
   void onDragDrop(const DragDropEvent& e) override {
     if (e.origin != this || e.button != GLFW_MOUSE_BUTTON_LEFT) return;
-    if (action == TOOLBAR) {
-      prefs.toolbar = !prefs.toolbar;
+    clearTip();
+    if (action == TOOLBAR || action == MENU) {
+      bool& active = action == TOOLBAR ? prefs.toolbar : prefs.logo;
+      active = !active;
       installDevWatcherToolbar();
     } else if (action == OPTIONS)
       saves().appendMenu(createMenu());
+    else if (action == SAVE_COPY) {
+      if (APP->patch->path.empty())
+        osdialog_message(OSDIALOG_INFO, OSDIALOG_OK,
+                         "Save your patch before saving a copy.");
+      else
+        saves().savePatch(false, true);
+    } else if (action == BROWSE)
+      showVersions();
     else if (action == BRANCH)
       saves().clickBranch();
     else
       saves().savePatch(false);
   }
 };
-struct SettingsWidget : app::ModuleWidget {
-  SettingsWidget(SettingsModule* m) {
+struct VatchPersionsWidget : app::ModuleWidget {
+  VatchPersionsWidget(VatchPersionsModule* m) {
     setModule(m);
-    box.size = Vec(90, 380);
-    for (int i = 0; i < 4; i++) {
-      auto* b = new phlooper::WarpedBlock;
-      const float edges[] = {0, 54, 194, 335, 380};
-      b->configure(Rect(Vec(0, edges[i]),
-                        Vec(90, edges[i + 1] - edges[i] + (i == 3 ? 0 : 1))),
-                   4, 3, 413 + 47 * i,
-                   i == 2 ? nvgRGB(176, 176, 176) : nvgRGB(205, 205, 205));
-      addChild(b);
-    }
+    box.size = Vec(60, 380);
+    auto* background = new phlooper::WarpedBlock;
+    background->configure(Rect(Vec(), box.size), 4, 3, 413, nvgRGB(36, 36, 36));
+    addChild(background);
     auto* art = new ComputerscareSVGPanel;
     art->setBackground(APP->window->loadSvg(asset::plugin(
-        pluginInstance, "res/panels/ComputerscareSettingsPanel.svg")));
+        pluginInstance, "res/panels/ComputerscareVatchPersionsPanel.svg")));
     addChild(art);
-    for (int i = 0; i < 4; i++) {
+    const float y[PanelButton::COUNT] = {46, 92, 138, 205, 250, 277, 307};
+    for (int i = 0; i < PanelButton::COUNT; ++i) {
       auto* b = new PanelButton(PanelButton::Action(i));
-      b->box.pos = Vec(9, 81 + 56 * i + (i >= 2 ? 28 : 0));
+      float x = (box.size.x - b->box.size.x) / 2 - 1;
+      b->box.pos = Vec(x, y[i]);
       addChild(b);
     }
   }
@@ -392,9 +448,10 @@ struct SettingsWidget : app::ModuleWidget {
   }
 };
 }  // namespace cssettings
-Model* modelComputerscareSettings =
-    createModel<cssettings::SettingsModule, cssettings::SettingsWidget>(
-        "computerscare-settings");
+Model* modelComputerscareVatchPersions =
+    createModel<cssettings::VatchPersionsModule,
+                cssettings::VatchPersionsWidget>(
+        "computerscare-vatch-persions");
 
 json_t* settingsToJson() {
   using namespace cssettings;
@@ -446,7 +503,9 @@ void settingsFromJson(json_t* root) {
   auto* data = json_object_get(root, "versioning");
   if (json_is_object(data)) {
     auto loc = json_integer_value(json_object_get(data, "location"));
-    if (loc >= Project && loc <= Versions) n.location = int(loc);
+    if (json_is_integer(json_object_get(data, "location")) && loc >= Project &&
+        loc <= Versions)
+      n.location = int(loc);
     auto digits = json_integer_value(json_object_get(data, "digits"));
     n.digits = digits >= 1 && digits <= 4 ? int(digits) : 1;
     auto* sep = json_string_value(json_object_get(data, "separator"));
