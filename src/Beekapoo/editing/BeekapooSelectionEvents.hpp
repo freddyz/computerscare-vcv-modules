@@ -1,4 +1,5 @@
 #pragma once
+// Rack selection dependencies could spare us this key interception.
 // Scene handles selection Copy and Duplicate before dispatching hover keys to
 // its children. Scope that native command at the event root so its regular
 // selection serializer includes contained modules and routes exposed cable

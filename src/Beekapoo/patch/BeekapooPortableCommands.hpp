@@ -1,4 +1,5 @@
 #pragma once
+// Rack serialization context could replace these per-command scopes.
 // Native Rack commands share a serializer. Opt in at the command boundary,
 // leaving patch saves, autosaves and ordinary history snapshots reference-only.
 json_t* Beekapoo::portableJson() {

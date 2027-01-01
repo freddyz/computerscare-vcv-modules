@@ -1,7 +1,184 @@
 #pragma once
+template <class Add, class Require>
+void testBeekProtectedGestures(Add add, Require require) {
+  using namespace beekapoo;
+  auto* rack = APP->scene->rack;
+  rack->clear();
+  APP->history->clear();
+  auto* model = plugin::getModel("computerscare", "demo-gain");
+  auto* a = add(model, Vec());
+  auto* b = add(model, Vec(90, 0));
+  auto* outside = add(model, Vec(480, 0));
+  auto* owner = static_cast<Beekapoo*>(add(modelBeekapooPreview, Vec(300, 0)));
+  auto* source = a->getOutput(0);
+  auto wire = [&](app::ModuleWidget* target, int input) {
+    auto* c = new engine::Cable;
+    c->outputModule = a->module;
+    c->outputId = 0;
+    c->inputModule = target->module;
+    c->inputId = input;
+    APP->engine->addCable(c);
+    auto* cw = new app::CableWidget;
+    cw->setCable(c);
+    rack->addCable(cw);
+    return cw;
+  };
+  auto* first = wire(b, 0);
+  auto* second = wire(b, 1);
+  auto* lower = wire(outside, 0);
+  rack->select(a, true);
+  rack->select(b, true);
+  owner->collapse();
+  PortFace face;
+  face.owner = owner;
+  face.source = source;
+  face.input = false;
+  auto& plugs = rack->getPlugContainer()->children;
+  auto& cables = rack->getCableContainer()->children;
+  auto raise = [](std::list<widget::Widget*>& list, widget::Widget* w) {
+    list.splice(list.end(), list, std::find(list.begin(), list.end(), w));
+  };
+  auto checkMenu = [&](app::PortWidget* port, bool protectedStack) {
+    face.source = port;
+    widget::EventContext ctx;
+    widget::Widget::ButtonEvent press;
+    press.context = &ctx;
+    press.action = GLFW_PRESS;
+    press.button = GLFW_MOUSE_BUTTON_RIGHT;
+    press.mods = 0;
+    face.onButton(press);
+    auto* overlay = dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
+    require(overlay, "Expected a jack menu");
+    auto* menu = dynamic_cast<ui::Menu*>(overlay->children.front());
+    require(menu, "Expected a Rack port menu");
+    bool custom = false, clone = false;
+    for (auto* child : menu->children)
+      if (auto* item = dynamic_cast<ui::MenuItem*>(child)) {
+        custom |= item->text == "Plugin disconnect";
+        clone |= item->text == string::translate("PortWidget.cloneTopCable");
+      }
+    require(custom == !protectedStack, "Only ordinary jacks may offer appended disconnect");
+    require(clone, "Filtering must preserve Rack's clone command");
+    APP->scene->removeChild(overlay);
+    delete overlay;
+  };
+  checkMenu(b->getOutput(0), false);
+  checkMenu(source, true);
+  enum Gesture { ShiftDelete, Cancel, Drop, Fallback };
+  for (auto gesture : {ShiftDelete, Cancel, Drop, Fallback}) {
+    auto* top = wire(outside, 1);
+    auto id = top->cable->id;
+    // Consecutive private plugs on both sides of the public plug.
+    raise(plugs, first->inputPlug);
+    raise(plugs, second->inputPlug);
+    raise(plugs, top->outputPlug);
+    raise(plugs, first->outputPlug);
+    raise(plugs, second->outputPlug);
+    raise(plugs, lower->inputPlug);
+    auto expectedPlugs = plugs, expectedCables = cables;
+    if (gesture == Drop)
+      raise(expectedPlugs, top->outputPlug);
+    else {
+      expectedPlugs.remove(top->inputPlug);
+      expectedPlugs.remove(top->outputPlug);
+      expectedCables.remove(top);
+    }
+    if (gesture == Fallback) {
+      ui::Menu menu;
+      menu.addChild(createMenuItem("Unknown command", "",
+                                   [&] { source->deleteTopCableAction(); }));
+      {
+        ScopedVisiblePortCables scope(owner, source, true);
+        protectPortMenu(&menu, owner, source, false, true);
+      }
+      require(menu.children.size() == 1,
+              "Unknown protected commands must be removed");
+      auto* item = dynamic_cast<VisiblePortDeleteItem*>(menu.children.front());
+      require(item && !item->disabled && item->expected.get() == top,
+              "Fallback must bind the public cable");
+      widget::Widget::ActionEvent action;
+      item->onAction(action);
+    } else {
+      widget::EventContext ctx;
+      widget::Widget::ButtonEvent press;
+      press.context = &ctx;
+      press.action = GLFW_PRESS;
+      press.button = GLFW_MOUSE_BUTTON_LEFT;
+      press.mods = gesture == ShiftDelete ? GLFW_MOD_SHIFT : 0;
+      face.onButton(press);
+      if (gesture != ShiftDelete) {
+        require(rack->getIncompleteCable() == top,
+                "Drag must grab the top public output");
+        if (gesture == Drop) {
+          widget::Widget::DragDropEvent drop;
+          drop.origin = source;
+          drop.button = GLFW_MOUSE_BUTTON_LEFT;
+          outside->getOutput(1)->onDragDrop(drop);
+        }
+        APP->event->setDraggedWidget(nullptr, GLFW_MOUSE_BUTTON_LEFT);
+      }
+    }
+    require(plugs == expectedPlugs && cables == expectedCables,
+            "Gesture changed unrelated cable or plug order");
+    require(rack->getCable(id) == (gesture == Drop ? top : nullptr),
+            "Gesture affected the wrong cable");
+    if (gesture == Drop) {
+      require(top->outputPort == outside->getOutput(1),
+              "Drop must retain the new endpoint");
+      rack->removeCable(top);
+      delete top;
+    }
+  }
+  owner->editSubpatch();
+  auto* session = static_cast<RackEditSession*>(owner->editSession.get());
+  auto click = [&](widget::Widget* control) {
+    widget::EventContext ctx;
+    widget::Widget::ButtonEvent press;
+    press.context = &ctx;
+    press.action = GLFW_PRESS;
+    press.button = GLFW_MOUSE_BUTTON_LEFT;
+    press.mods = 0;
+    press.pos =
+        control->getAbsoluteOffset(control->box.size * .5f) - session->box.pos;
+    session->onButton(press);
+    require(press.isConsumed(), "Overlapping control click must be handled");
+  };
+  auto* back = a->getInput(2);
+  auto* front = a->getInput(3);
+  front->box = back->box;
+  session->exposeMode = true;
+  auto id = a->module->id;
+  bool prior = owner->mappingExposed({id, 1, 3}),
+       behind = owner->mappingExposed({id, 1, 2});
+  click(front);
+  require(owner->mappingExposed({id, 1, 3}) != prior &&
+              owner->mappingExposed({id, 1, 2}) == behind,
+          "Expose must use the front jack");
+  auto* knob = a->getParam(5);
+  knob->box = a->getParam(0)->box;
+  front->box = knob->box;
+  bool mapped = owner->mappingExposed({id, 0, 5});
+  click(knob);
+  require(owner->mappingExposed({id, 0, 5}) != mapped &&
+              owner->mappingExposed({id, 1, 3}) != prior,
+          "Front knob must win over the jack");
+  session->exposeMode = false;
+  session->randomLockMode = true;
+  click(knob);
+  require(owner->randomLocked(id, 5) && !owner->randomLocked(id, 0),
+          "Lock must use the front knob");
+  session->finish(true);
+  rack->clear();
+  APP->history->clear();
+  std::puts(
+      "Protected output gestures, fallback menu and overlapping controls "
+      "passed");
+}
+
 template<class Add,class Require>
 void testBeekInputRoutes(Add add,Require require) {
   auto* rack=APP->scene->rack;rack->clear();APP->history->clear();
+  testBeekProtectedGestures(add,require);
   static_assert(beekapoo::Module::inputBase==6,"Saved exposed inputs start at port 6");
   static_assert(beekapoo::Module::ACTIONS_INPUT>=beekapoo::Module::inputBase+beekapoo::Module::routeCapacity,"Actions must not reuse saved exposed-input IDs");
   auto* model=plugin::getModel("computerscare","demo-gain");
@@ -37,21 +214,82 @@ void testBeekInputRoutes(Add add,Require require) {
   {
     auto* session=static_cast<beekapoo::RackEditSession*>(owner->editSession.get());
     widget::EventContext context;widget::Widget::ButtonEvent press;press.context=&context;press.button=GLFW_MOUSE_BUTTON_LEFT;press.action=GLFW_PRESS;press.mods=0;
-    press.pos=originalInput->getAbsoluteOffset(originalInput->box.size*.5f)-session->box.pos;
+    // The fixture jacks are 14px apart and overlap. Click the unambiguous
+    // upper half of input 0 for the exterior cable.
+    Vec local=originalInput->box.size.mult(Vec(.5f,.25f));
+    press.pos=originalInput->getAbsoluteOffset(local)-session->box.pos;
+    auto& plugs=rack->getPlugContainer()->children;
+    auto& cables=rack->getCableContainer()->children;
+    auto expectedPlugs=plugs,expectedCables=cables;
+    auto prepareStack=[&] {
+      // A bridge immediately precedes the grabbed plug. An unrelated
+      // sibling after it makes a fallback to the end observable.
+      app::CableWidget* bridge=nullptr;
+      for(auto* cw:rack->getCompleteCablesOnPort(originalInput))
+        if(owner->inputBridge(cw->cable))bridge=cw;
+      require(bridge,"Expected a private input bridge");
+      auto* top=rack->getCable(c3);
+      auto raise=[](std::list<widget::Widget*>& list,widget::Widget* child) {
+        list.splice(list.end(),list,std::find(list.begin(),list.end(),child));
+      };
+      raise(plugs,bridge->inputPlug);
+      raise(plugs,top->inputPlug);
+      raise(plugs,rack->getCable(c1)->outputPlug);
+      raise(cables,bridge);
+      raise(cables,top);
+      raise(cables,rack->getCable(c1));
+      expectedPlugs=plugs;
+      expectedCables=cables;
+    };
+    prepareStack();
+    auto* grabbed=rack->getCable(c3)->inputPlug;
+    expectedPlugs.remove(grabbed);
+    expectedPlugs.push_back(grabbed);
     session->onButton(press);
+    require(plugs==expectedPlugs && cables==expectedCables,"Drag must raise only the grabbed plug");
     require(rack->getIncompleteCables().size()==1,"Clicking the original input must start a native cable drag");
     require(!APP->engine->getCable(c3),"Clicking the original input must pick up its visible exterior cable, not the hidden bridge");
     widget::Widget::DragDropEvent drop;drop.origin=originalInput;drop.button=GLFW_MOUSE_BUTTON_LEFT;owner->find(aId)->getInput(1)->onDragDrop(drop);
     APP->event->setDraggedWidget(nullptr,GLFW_MOUSE_BUTTON_LEFT);owner->step();
+    require(plugs==expectedPlugs && cables==expectedCables,"Drop must preserve the raised plug and all other positions");
     require(rack->getCable(c3)&&(rack->getCable(c3)->getInputPos()-originalCenter(owner->find(aId)->getInput(1))).norm()<.01f,"Moving an exterior cable in Edit must use the newly selected original jack");
     APP->history->undo();owner->step();
     require((rack->getCable(c3)->getInputPos()-originalCenter(originalInput)).norm()<.01f,"Undo must restore the original visible endpoint");
+    {
+      widget::EventContext ctx;
+      auto overlap=press;
+      overlap.context=&ctx;
+      overlap.button=GLFW_MOUSE_BUTTON_RIGHT;
+      auto* top=owner->find(aId)->getInput(1);
+      overlap.pos=(originalInput->getAbsoluteOffset(originalInput->box.size*.5f)+top->getAbsoluteOffset(top->box.size*.5f))*.5f;
+      APP->scene->onButton(overlap);
+      require(ctx.target==top,"Overlapping jacks must use Rack's frontmost input");
+      auto* overlay=dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
+      require(overlay,"Overlapping input must have a menu");
+      auto* menu=dynamic_cast<ui::Menu*>(overlay->children.front());
+      auto* item=dynamic_cast<beekapoo::VisiblePortDeleteItem*>(*std::next(menu->children.begin()));
+      require(item && item->disabled,"Bridge-only jack cannot delete a cable from the jack behind it");
+      APP->scene->removeChild(overlay);
+      delete overlay;
+    }
+    prepareStack();
+    expectedPlugs.remove(rack->getCable(c3)->inputPlug);
+    expectedPlugs.remove(rack->getCable(c3)->outputPlug);
+    expectedCables.remove(rack->getCable(c3));
     widget::EventContext menuContext;press.context=&menuContext;press.button=GLFW_MOUSE_BUTTON_RIGHT;
-    session->onButton(press);
-    beekapoo::EditedInputDeleteItem* remove=nullptr;ui::MenuOverlay* overlay=nullptr;
-    for(auto* child:APP->scene->children)if(auto* candidate=dynamic_cast<ui::MenuOverlay*>(child))for(auto* sub:candidate->children)if(auto* menu=dynamic_cast<ui::Menu*>(sub))for(auto* item:menu->children)if(auto* safe=dynamic_cast<beekapoo::EditedInputDeleteItem*>(item)){remove=safe;overlay=candidate;}
-    require(remove&&!remove->disabled,"Original input context menu must include the exterior cables");
+    press.pos=originalInput->getAbsoluteOffset(local);
+    APP->scene->onButton(press);
+    require(menuContext.target==originalInput,"Rack must target the routed original input");
+    beekapoo::VisiblePortDeleteItem* remove=nullptr;ui::MenuOverlay* overlay=nullptr;
+    for(auto* child:APP->scene->children)if(auto* candidate=dynamic_cast<ui::MenuOverlay*>(child))for(auto* sub:candidate->children)if(auto* menu=dynamic_cast<ui::Menu*>(sub))for(auto* item:menu->children)if(auto* safe=dynamic_cast<beekapoo::VisiblePortDeleteItem*>(item)){remove=safe;overlay=candidate;}
+    require(remove,"Original input must have a protected Rack delete action");
+    for(auto* child:remove->parent->children)
+      if(auto* item=dynamic_cast<ui::MenuItem*>(child))
+        require(item->text!="Plugin disconnect","Routed Edit inputs must exclude appended disconnect");
+    require(remove->expected.get()==rack->getCable(c3),"Delete action must retain the original top exterior cable");
+    require(!remove->disabled,"Original input context menu must include the exterior cables");
     widget::Widget::ActionEvent action;remove->onAction(action);owner->step();
+    require(plugs==expectedPlugs && cables==expectedCables,"Delete must preserve all surviving plug and cable positions");
     require(!APP->engine->getCable(c3),"Context-menu deletion must remove the exterior cable");
     APP->scene->removeChild(overlay);delete overlay;APP->history->undo();owner->step();
     APP->engine->stepBlock(64);require(owner->find(bId)->module->outputs[0].getVoltage()==expected,"Undo of context-menu deletion must restore the signal");

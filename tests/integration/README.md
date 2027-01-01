@@ -162,6 +162,18 @@ Audible Instruments and Stoermelder binaries. The runner copies the latter three
 into its ignored build directory and supplies a device-free MIDI driver. It does
 not open hardware or a user patch. It renders `everything-tested-patch.png`.
 
+`RACK_TEST_ASAN=1 BEEKAPOO_CABLE_FUZZ=256 scripts/test-rack.sh beekapoo`
+runs seeded patch and menu sequences in a separate AddressSanitizer build
+of the runner. The runner includes Beekapoo's source directly. Rack and
+external plugin binaries retain their original build flags. To replay one
+case set `BEEKAPOO_SEED` to the reported seed and `BEEKAPOO_CABLE_FUZZ=1`.
+The normal Beekapoo suite also runs the first seed.
+
+`BEEKAPOO_INPUT_ROUTES=1 scripts/test-rack.sh beekapoo --renderer glfw` checks
+overlapping controls, the protected menu fallback, and input routing. It
+compares plug and cable order after Shift-click deletion, menu deletion,
+completed drops and cancelled drags on mixed stacks.
+
 `BEEKAPOO_CABLE_STATE=1 scripts/test-rack.sh beekapoo --no-build` checks
 merge/absorb wiring in both directions, native plug positions and visibility,
 stacked polyphonic signals, Edit/Near/Far, Eject, Undo/Redo and reload.

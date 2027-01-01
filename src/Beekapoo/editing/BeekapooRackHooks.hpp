@@ -227,6 +227,7 @@ struct BeekapooRackHooks : widget::Widget {
   WeakPtr<ui::Menu> inspectedMenu;
   size_t inspectedChildren = 0;
   void wrapMenus(widget::Widget* root) {
+    // Stable Rack command IDs would avoid matching an entire selection menu.
     // Compare against Rack's actual menu, including its native labels and
     // shortcuts. This also works with older SDKs and translated Rack builds.
     auto* menu = dynamic_cast<ui::Menu*>(root);

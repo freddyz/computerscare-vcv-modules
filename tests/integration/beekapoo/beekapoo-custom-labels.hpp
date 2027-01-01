@@ -136,7 +136,7 @@ void testBeekCustomLabels(const std::string& output, float scale, Add add, Requi
     if(mode==2)owner->toggleRandomLock(id,-1);
     bool locked=owner->randomLocked(id,source->paramId);
     widget::EventContext context;widget::Widget::ButtonEvent event;event.context=&context;event.pos=point;event.button=GLFW_MOUSE_BUTTON_RIGHT;event.action=GLFW_PRESS;event.mods=0;
-    session->onButton(event);
+    event.pos += session->box.pos; APP->scene->onButton(event);
     require(event.isConsumed(),"Edit must forward right-click to the original parameter");
     bool hasRename=false,hasMenu=false,hasValueField=false;std::vector<widget::Widget*> overlays;
     ui::MenuItem* toggle=nullptr;
@@ -153,20 +153,8 @@ void testBeekCustomLabels(const std::string& output, float scale, Add add, Requi
       }
     }
     require(hasMenu&&hasValueField,"Native parameter menu must retain its value field in every edit mode");
-    require(hasRename,"Native controls retain the Beekapoo control menu in all edit modes");
-    require(toggle,"Edit menu must offer the appropriate lock or unlock action");
-    if(mode==0) {
-      auto* native = static_cast<ui::Menu*>(toggle->parent);
-      auto* overlay = native->parent;
-      native->step();
-      overlay->removeChild(native);
-      native->box.pos = Vec();
-      capture(native, output + "/edit-parameter-lock-menu.png", scale, false);
-      overlay->addChild(native);
-    }
-    toggle->onAction(action);
-    require(owner->randomLocked(id,source->paramId)!=locked,"Edit context action must toggle the clicked parameter");
-    if(mode==2)require(owner->randomLocked(id,0),"Unlocking a parameter must preserve other locks inherited from its module");
+    require(!hasRename && !toggle,"Original controls must have no injected rename or lock actions");
+    require(owner->randomLocked(id,source->paramId)==locked,"Native menu must preserve existing locks");
     owner->unlockRandomization();
     for(auto* overlay:overlays){APP->scene->removeChild(overlay);delete overlay;}
   }

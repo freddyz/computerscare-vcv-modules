@@ -10,6 +10,11 @@ if [[ ! -f "$REPO_DIR/plugin.dylib" ]]; then
 fi
 PREVIEW_BIN="$BUILD_DIR/bin/$RUNNER"
 PREVIEW_SRC="$SOURCE_DIR/$RUNNER.cpp"
+RUNNER_FLAGS=(-O2)
+if [[ "${RACK_TEST_ASAN:-0}" == 1 ]]; then
+  PREVIEW_BIN="$PREVIEW_BIN-asan"
+  RUNNER_FLAGS=(-O0 -gline-tables-only -fsanitize=address -fno-omit-frame-pointer)
+fi
 RACK_STAMP="$PREVIEW_BIN.rack-dir"
 REBUILD_PREVIEW=0
 if [[ ! -f "$RACK_STAMP" || "$(cat "$RACK_STAMP" 2>/dev/null)" != "$RACK_PREVIEW_DIR" ||
@@ -25,7 +30,7 @@ fi
 if [[ $REBUILD_PREVIEW == 1 ]]; then
   echo "Building $RUNNER..."
   python3 "$REPO_DIR/scripts/rack/prepare-render-window.py" "$RACK_PREVIEW_DIR" "$PREVIEW_BIN-window.cpp"
-  c++ -std=c++11 -O2 -DARCH_MAC -Wno-deprecated-declarations -I"$RACK_PREVIEW_DIR/include" \
+  c++ -std=c++11 "${RUNNER_FLAGS[@]}" -DARCH_MAC -Wno-deprecated-declarations -I"$RACK_PREVIEW_DIR/include" \
   -I"$RACK_PREVIEW_DIR/dep/include" -I"$REPO_DIR/src" \
   "$PREVIEW_SRC" "$PREVIEW_BIN-window.cpp" "$REPO_DIR/plugin.dylib" \
   -L"$RACK_PREVIEW_DIR" -lRack -framework OpenGL -framework CoreFoundation \

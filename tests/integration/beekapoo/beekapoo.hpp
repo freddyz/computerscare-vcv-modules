@@ -51,12 +51,40 @@ struct Mapper : Gain {
     Gain::process(args);
   }
 };
+// Like third-party jacks that query the current stack only on menu action.
+template<class Jack>
+struct DisconnectJack : Jack {
+  void onButton(const widget::Widget::ButtonEvent& e) override {
+    if(e.button!=GLFW_MOUSE_BUTTON_RIGHT || e.action!=GLFW_PRESS) return Jack::onButton(e);
+    auto* menu=createMenu();
+    menu->addChild(createMenuLabel("Custom"));
+    menu->addChild(createMenuItem("Disconnect","",[this]{this->deleteTopCableAction();}));
+    e.consume(this);
+  }
+};
+template<class Jack>
+struct AppendingJack : Jack {
+  void appendContextMenu(ui::Menu* menu) override {
+    menu->addChild(new ui::MenuSeparator);
+    menu->addChild(createMenuItem("Plugin disconnect","",[this]{this->deleteTopCableAction();}));
+  }
+};
 struct Face : app::ModuleWidget {
   std::function<void()> beforeStep;
   void step() override { if(beforeStep)beforeStep();app::ModuleWidget::step(); }
   Face(Gain* m) {
     setModule(m); box.size = Vec(90,380);
     for(int i=0;i<24;++i) {
+      if(i==0) {
+        addInput(createInputCentered<AppendingJack<JackLargePointingDown>>(Vec(25,20),m,i));
+        addOutput(createOutputCentered<AppendingJack<JackLargePointingUp>>(Vec(65,20),m,i));
+        continue;
+      }
+      if(i==7) {
+        addInput(createInputCentered<DisconnectJack<JackLargePointingDown>>(Vec(25,20+i*14),m,i));
+        addOutput(createOutputCentered<DisconnectJack<JackLargePointingUp>>(Vec(65,20+i*14),m,i));
+        continue;
+      }
       if(i==23)addInput(createInputCentered<ThemedPJ301MPort>(Vec(25,20+i*14),m,i));
       else addInput(createInputCentered<JackLargePointingDown>(Vec(25,20+i*14),m,i));
       addOutput(createOutputCentered<JackLargePointingUp>(Vec(65,20+i*14),m,i));
@@ -88,6 +116,7 @@ inline void routeBeekInput(beekapoo::Beekapoo* owner, beekapoo::Beekapoo::Port& 
 #include "beekapoo-clear-exposures.hpp"
 #include "beekapoo-combine.hpp"
 #include "beekapoo-inputs.hpp"
+#include "beekapoo-cable-fuzz.hpp"
 #include "beekapoo-context.hpp"
 #include "beekapoo-menus.hpp"
 #include "beekapoo-selection-defaults.hpp"
@@ -313,6 +342,11 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     auto* m=model->createModule();APP->engine->addModule(m);
     auto* w=model->createModuleWidget(m);w->box.pos=pos;rack->addModule(w);return w;
   };
+  if (std::getenv("BEEKAPOO_INPUT_ROUTES")) {testBeekInputRoutes(add,require);return;}
+  if (const char* count=std::getenv("BEEKAPOO_CABLE_FUZZ")) {
+    testBeekCableFuzz(gainModel,add,require,std::stoi(count));
+    return;
+  }
   if(std::getenv("BEEKAPOO_CLEAR_EXPOSURES")) {
     testBeekClearExposures(gainModel,add,require);return;
   }
@@ -616,6 +650,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     rack->clear();
     std::puts("Three Beekapoos: selection-driven Add layout, empty/populated adoption and Undo passed");
   }
+  testBeekCableFuzz(gainModel,add,require,1);
   testBeekInputRoutes(add,require);
   auto* a=add(gainModel,Vec(0,0));
   auto* sink=add(gainModel,Vec(90,0));
@@ -654,7 +689,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
   require(!internal->visible && external->visible,"Internal cable must hide; external cable must stay visible");
   require(cableIds()==ids,"Collapse changed cable identities");
   {
-    beekapoo::PortFace frontOutput;frontOutput.source=a->getOutput(0);frontOutput.input=false;
+    beekapoo::PortFace frontOutput;frontOutput.owner=host;frontOutput.source=a->getOutput(0);frontOutput.input=false;
     auto click=[&](int mods=0) {
       widget::EventContext context;widget::Widget::ButtonEvent e;
       e.context=&context;e.action=GLFW_PRESS;e.button=GLFW_MOUSE_BUTTON_LEFT;e.mods=mods;
@@ -675,10 +710,23 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
         }
       }
       require(remove && remove->disabled==!expectVisible,"Jack menu Delete must only consider visible cables");
-      widget::Widget::ActionEvent action;remove->onAction(action);
+      widget::Widget::ActionEvent action;
+      if (expectVisible) {
+        auto* newer=connect(a,guard,1);
+        auto newerId=newer->cable->id;
+        remove->onAction(action);
+        require(rack->getCable(newerId)==newer,"An open menu must never delete a newly stacked cable");
+        rack->removeCable(newer);
+        delete newer;
+      }
+      remove->onAction(action);
       for(auto* overlay:overlays){APP->scene->removeChild(overlay);delete overlay;}
     };
-    menuDelete(false);require(cableIds()==ids,"Jack menu must not delete hidden-only wiring");
+    // A cable renderer can change draw flags independently of routing.
+    internal->visible=true;
+    menuDelete(false);
+    internal->visible=false;
+    require(cableIds()==ids,"Jack menu must not delete hidden-only wiring");
     for(int attempt=0;attempt<2;++attempt) {
       click();auto loose=rack->getIncompleteCables();
       require(loose.size()==1 && loose[0]->visible && loose[0]->outputPort==a->getOutput(0),"First exposed-output click must immediately start a visible native cable");
@@ -691,12 +739,16 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
     click();widget::Widget::DragDropEvent drop;drop.origin=a->getOutput(0);drop.button=GLFW_MOUSE_BUTTON_LEFT;
     guard->getInput(0)->onDragDrop(drop);APP->event->setDraggedWidget(nullptr,GLFW_MOUSE_BUTTON_LEFT);
     require(cableIds().size()==ids.size()+1 && internal->cable,"An exposed output must patch externally while keeping its internal route");
-    menuDelete(true);require(cableIds()==ids,"Mixed jack menu must only delete its visible cable");
+    rack->getTopCable(a->getOutput(0))->visible=false;
+    internal->visible=true;
+    menuDelete(true);
+    internal->visible=false;
+    require(cableIds()==ids,"Mixed jack menu must only delete its visible cable");
     APP->history->undo();require(cableIds().size()==ids.size()+1,"Undo jack-menu deletion must restore the visible cable");
     click();require(internal->cable && APP->engine->getCable(internalId),"Grabbing a visible external cable must leave the hidden route intact");
     APP->event->setDraggedWidget(nullptr,GLFW_MOUSE_BUTTON_LEFT);
     require(cableIds()==ids,"Cancelling a visible cable move must only remove that visible cable");
-    beekapoo::PortFace frontInput;frontInput.source=b->getInput(0);frontInput.input=true;
+    beekapoo::PortFace frontInput;frontInput.owner=host;frontInput.source=b->getInput(0);frontInput.input=true;
     widget::EventContext context;widget::Widget::ButtonEvent inputClick;inputClick.context=&context;inputClick.button=GLFW_MOUSE_BUTTON_LEFT;inputClick.action=GLFW_PRESS;inputClick.mods=0;
     frontInput.onButton(inputClick);
     require(cableIds()==ids && rack->getIncompleteCables().size()==1,"An exposed input must not pick up its hidden internal cable");

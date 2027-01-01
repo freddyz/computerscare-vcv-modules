@@ -309,6 +309,7 @@ bool Beekapoo::importContents(json_t* root, const std::string& storageRoot,
       json_object_del(copy, "id");
       json_object_del(copy, "leftModuleId");
       json_object_del(copy, "rightModuleId");
+      // With Rack's paste ID map, each mapper could rebind its own references.
       // Rack MIDI Map, stoermelder's MapModuleBase and PatchMaster all use
       // data.maps entries with explicit moduleId/paramId pairs. Only remap
       // this known schema and targets inside the copied subpatch.

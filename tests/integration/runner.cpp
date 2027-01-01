@@ -8,6 +8,11 @@
 #include "../../src/Blunch/ComputerscareBlunch.cpp"
 #undef modelComputerscareBlunch
 
+// C++11 requires storage when unoptimized builds bind these by reference.
+constexpr int beekapoo::Module::ACTION_CHANNEL_COUNT;
+constexpr int ComputerscareBlunch::MAX_POLY_CHANNELS;
+constexpr float ComputerscareBlunch::MIN_WIDTH;
+
 
 #define modelComputerscareVolyPector modelVolyMultiPreview
 #include "../../src/ComputerscareVolyPector.cpp"

@@ -1,17 +1,6 @@
 #pragma once
 // A nonmodal session over the actual Rack. No proxy modules or cable aliases.
 struct RackEditSession;
-struct EditedInputDeleteItem : ui::MenuItem {
-  WeakPtr<Beekapoo> owner;
-  WeakPtr<app::PortWidget> port;
-  void onAction(const ActionEvent&) override {
-    if (!owner || !port) return;
-    owner->withInputCablePresentation(port.get(), [&] {
-      ScopedVisiblePortCables hidden(owner->homeRack, port.get(), true);
-      port->deleteTopCableAction();
-    });
-  }
-};
 struct RackEditHighlight : widget::TransparentWidget {
   WeakPtr<RackEditSession> session;
   WeakPtr<app::ModuleWidget> sourceModule;
@@ -343,18 +332,41 @@ struct RackEditSession : widget::Widget {
   template <class F>
   void forControls(F visit) {
     if (!owner) return;
-    float zoom = APP->scene->rackScroll->getZoom();
     for (auto& member : owner->members)
       if (auto* w = member.widget.get()) {
         for (auto* p : w->getPorts())
-          visit(Rect(p->getAbsoluteOffset(Vec()) - box.pos, p->box.size * zoom),
+          visit(Rect(p->getAbsoluteOffset(Vec()) - box.pos,
+                     p->box.size * p->getAbsoluteZoom()),
                 p, static_cast<app::ParamWidget*>(nullptr));
         for (auto* p : w->getParams())
           if (p->module && p->paramId >= 0)
-            visit(
-                Rect(p->getAbsoluteOffset(Vec()) - box.pos, p->box.size * zoom),
-                static_cast<app::PortWidget*>(nullptr), p);
+            visit(Rect(p->getAbsoluteOffset(Vec()) - box.pos,
+                       p->box.size * p->getAbsoluteZoom()),
+                  static_cast<app::PortWidget*>(nullptr), p);
       }
+  }
+  // Follow Rack's front-to-back traversal, including mixed port/parameter
+  // siblings. Reject hidden or clipped subtrees before inspecting children.
+  widget::Widget* controlAt(widget::Widget* w, Vec point) {
+    if (!w || !w->isVisible()) return nullptr;
+    Rect bounds(w->getAbsoluteOffset(Vec()) - box.pos,
+                w->box.size * (w->parent ? w->parent->getAbsoluteZoom() : 1.f));
+    if (!bounds.contains(point)) return nullptr;
+    for (auto it = w->children.rbegin(); it != w->children.rend(); ++it)
+      if (auto* hit = controlAt(*it, point)) return hit;
+    if (auto* port = dynamic_cast<app::PortWidget*>(w))
+      if (port->module && port->portId >= 0) return port;
+    if (auto* param = dynamic_cast<app::ParamWidget*>(w))
+      if (param->module && param->paramId >= 0) return param;
+    return nullptr;
+  }
+  widget::Widget* controlAt(Vec point) {
+    auto& modules = owner->homeRack->getModuleContainer()->children;
+    for (auto it = modules.rbegin(); it != modules.rend(); ++it)
+      if (auto* w = dynamic_cast<app::ModuleWidget*>(*it))
+        if (w->module && owner->contains(w->module))
+          if (auto* hit = controlAt(w, point)) return hit;
+    return nullptr;
   }
   computerscare::shortcuts::HelpKeys helpKeys;
   void onHoverKey(const HoverKeyEvent& e) override {
@@ -424,98 +436,51 @@ struct RackEditSession : widget::Widget {
          e.button != GLFW_MOUSE_BUTTON_RIGHT) ||
         e.pos.y < toolbarHeight)
       return;
-    if (e.button == GLFW_MOUSE_BUTTON_RIGHT) {
-      bool modified = e.mods & RACK_MOD_MASK;
-      forControls([&](Rect r, app::PortWidget*, app::ParamWidget* param) {
-        if (modified || e.isConsumed() || !param || !param->isVisible() ||
-            !r.contains(e.pos))
+    if (e.button == GLFW_MOUSE_BUTTON_RIGHT ||
+        (!exposeMode && !randomLockMode)) {
+      if (std::none_of(owner->ports.begin(), owner->ports.end(),
+                       [](const Beekapoo::Port& p) { return p.route >= 0; }))
+        return;
+      auto* port = dynamic_cast<app::PortWidget*>(controlAt(e.pos));
+      if (!port || port->type != engine::Port::INPUT || !port->module) return;
+      if (std::none_of(owner->ports.begin(), owner->ports.end(),
+                       [&](const Beekapoo::Port& p) {
+                         return p.route >= 0 &&
+                                p.targets(port->module->id, port->portId);
+                       }))
+        return;
+      owner->withInputCablePresentation(port, [&] {
+        ScopedVisiblePortCables hidden(owner.get(), port, true);
+        if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
+          auto* scroll = APP->scene->rackScroll;
+          auto click = e;
+          click.pos = e.pos + box.pos - scroll->getAbsoluteOffset(Vec());
+          scroll->onButton(click);
+          if (e.context && e.context->target == port)
+            APP->event->setDraggedWidget(port, e.button);
           return;
-        // Let the original parameter build its menu, including plugin items.
+        }
+        // A plugin-defined Disconnect can look up the private bridge once
+        // the proxy cables have been returned. Use Rack's menu for this input.
         auto& children = APP->scene->children;
         auto* previous = children.back();
-        auto click = e;
-        click.pos = (e.pos - r.pos) / APP->scene->rackScroll->getZoom();
-        param->onButton(click);
+        port->createContextMenu();
+        e.consume(port);
         if (children.back() == previous) return;
         if (auto* overlay = dynamic_cast<ui::MenuOverlay*>(children.back()))
           for (auto* child : overlay->children)
-            if (auto* menu = dynamic_cast<ui::Menu*>(child)) {
-              owner->appendLabelMenu(
-                  menu, {param->module->id, 0, param->paramId}, true);
-              break;
-            }
-      });
-      if (e.isConsumed()) return;
-      forControls([&](Rect r, app::PortWidget* port, app::ParamWidget*) {
-        if (e.isConsumed() || !port || !port->isVisible() || !r.contains(e.pos))
-          return;
-        bool exposed = owner->exposed(port);
-        bool input = port->type == engine::Port::INPUT;
-        if (modified ? (!input || !exposed || exposeMode || randomLockMode)
-                     : false)
-          return;
-        auto open = [&] {
-          auto& children = APP->scene->children;
-          auto* previous = children.back();
-          port->onButton(e);
-          if (children.back() == previous) return;
-          if (auto* overlay = dynamic_cast<ui::MenuOverlay*>(children.back()))
-            for (auto* child : overlay->children)
-              if (auto* menu = dynamic_cast<ui::Menu*>(child)) {
-                if (input && exposed && menu->children.size() > 1) {
-                  if (auto* item = dynamic_cast<ui::MenuItem*>(
-                          *std::next(menu->children.begin()))) {
-                    auto* safe = new EditedInputDeleteItem;
-                    safe->owner = owner;
-                    safe->port = port;
-                    safe->text = item->text;
-                    safe->rightText = item->rightText;
-                    safe->disabled = item->disabled;
-                    menu->addChildAbove(safe, item);
-                    menu->removeChild(item);
-                    delete item;
-                  }
-                }
-                owner->appendLabelMenu(
-                    menu, {port->module->id, input ? 1 : 2, port->portId});
-                break;
-              }
-        };
-        if (input && exposed)
-          owner->withInputCablePresentation(port, [&] {
-            ScopedVisiblePortCables hidden(owner->homeRack, port, true);
-            open();
-          });
-        else
-          open();
-      });
-      if (e.isConsumed()) return;
-    }
-    if (e.button != GLFW_MOUSE_BUTTON_LEFT) return;
-    if (!exposeMode && !randomLockMode) {
-      forControls([&](Rect r, app::PortWidget* port, app::ParamWidget*) {
-        if (e.isConsumed() || !port || !r.contains(e.pos) ||
-            port->type != engine::Port::INPUT || !owner->exposed(port))
-          return;
-        // Only visible musical cables belong in Rack's native plug stack.
-        // The invisible shared-input bridge must never be picked up by this
-        // gesture.
-        owner->withInputCablePresentation(port, [&] {
-          ScopedVisiblePortCables hidden(owner->homeRack, port, true);
-          port->onButton(e);
-          if (e.context && e.context->target == port)
-            APP->event->setDraggedWidget(port, e.button);
-        });
+            if (auto* menu = dynamic_cast<ui::Menu*>(child))
+              protectPortMenu(menu, owner.get(), port, true, true);
       });
       return;
     }
+    auto* hit = controlAt(e.pos);
+    auto* param = dynamic_cast<app::ParamWidget*>(hit);
     if (randomLockMode) {
-      forControls([&](Rect r, app::PortWidget*, app::ParamWidget* param) {
-        if (!e.isConsumed() && param && r.contains(e.pos)) {
-          owner->toggleParameterLock(param->module->id, param->paramId);
-          e.consume(this);
-        }
-      });
+      if (param) {
+        owner->toggleParameterLock(param->module->id, param->paramId);
+        e.consume(this);
+      }
       if (!e.isConsumed()) {
         float zoom = APP->scene->rackScroll->getZoom();
         for (const auto& member : owner->members)
@@ -529,16 +494,15 @@ struct RackEditSession : widget::Widget {
       }
       return;
     }
-    forControls([&](Rect r, app::PortWidget* port, app::ParamWidget* param) {
-      if (e.isConsumed() || !r.contains(e.pos)) return;
-      if (port)
-        owner->toggleMapping({port->module->id,
-                              port->type == engine::Port::INPUT ? 1 : 2,
-                              port->portId});
-      else if (param)
-        owner->toggleMapping({param->module->id, 0, param->paramId});
-      e.consume(this);
-    });
+    if (auto* port = dynamic_cast<app::PortWidget*>(hit))
+      owner->toggleMapping({port->module->id,
+                            port->type == engine::Port::INPUT ? 1 : 2,
+                            port->portId});
+    else if (param)
+      owner->toggleMapping({param->module->id, 0, param->paramId});
+    else
+      return;
+    e.consume(this);
   }
   void step() override {
     if (finished) return;
