@@ -11,15 +11,16 @@ Commands work from any directory. The repository defaults to the checkout contai
 
 ## Installed Rack (macOS)
 
-| Command           | Package                                                                      |
-| ----------------- | ---------------------------------------------------------------------------- |
-| `vcv dist`        | Build the current working tree with the Rack SDK                             |
-| `vcv dist 2.4.3`  | Download the specified computerscare release (also accepts `v2.4.3`)         |
-| `vcv dist latest` | Resolve GitHub's latest published release, print its version and download it |
+| Command            | Package                                                                      |
+| ------------------ | ---------------------------------------------------------------------------- |
+| `vcv dist`         | Build the current working tree with the Rack SDK                             |
+| `vcv dist 2.4.3`   | Download the specified computerscare release (also accepts `v2.4.3`)         |
+| `vcv dist latest`  | Resolve GitHub's latest published release, print its version and download it |
+| `vcv dist library` | Install the GitHub release matching the current VCV Library version          |
 
-Each command prepares the package, asks installed Rack to quit, stages the package in its plugin directory, opens Rack and returns. Rack extracts the package on startup and replaces computerscare without a backup. Other installed plugins stay in place. There is no watcher or toolbar in this session. If Rack is waiting on a dialog, dismiss it and retry.
+Each command prepares the package, asks installed Rack to quit, stages the package in its plugin directory, opens Rack through macOS and checks that the process starts. Rack extracts the package on startup and replaces computerscare without a backup. Other installed plugins stay in place. There is no watcher or toolbar in this session. If Rack is waiting on a dialog, dismiss it and retry.
 
-Release installs require `gh` with GitHub API access, `jq` and a compatible Mac Rack 2 package. They verify the GitHub SHA-256 digest when published and check the archive and manifest before quitting Rack. They skip the SDK build. Rack 1 ZIPs are incompatible. `vcvmon dist` forwards to the same one-shot command.
+Release installs require `gh` with GitHub API access, `jq` and a compatible Mac Rack 2 package. They verify the GitHub SHA-256 digest when published and check the archive and manifest before quitting Rack. They skip the SDK build. `library` reads the public Rack 2 manifest and stops if the matching GitHub release is unavailable. Rack 1 ZIPs are incompatible. `vcvmon dist` forwards to the same one-shot command.
 
 ## Development plugins
 

@@ -116,11 +116,18 @@ jobs:
         id: version
         uses: ./.github/actions/build-version
 
+      # Keep the cross-compilers, but use the same SDK as validation and Mac.
       - name: Build plugin
+        env:
+          SDK_VERSION: ${{ env.rack-sdk-version }}
+          PLATFORM: ${{ matrix.platform }}
         run: |
-          export PLUGIN_DIR=$GITHUB_WORKSPACE
-          pushd ${{ env.rack-plugin-toolchain-dir }}
-          make plugin-build-${{ matrix.platform }}
+          sdk=$(mktemp -d)
+          curl -fsSL --retry 3 "https://vcvrack.com/downloads/Rack-SDK-$SDK_VERSION-$PLATFORM.zip" -o "$sdk/sdk.zip"
+          unzip -q "$sdk/sdk.zip" -d "$sdk"
+          export PLUGIN_DIR="$GITHUB_WORKSPACE"
+          cd ${{ env.rack-plugin-toolchain-dir }}
+          make "plugin-build-$PLATFORM" RACK_DIR="$sdk/Rack-SDK"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v7

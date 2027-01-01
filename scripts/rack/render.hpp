@@ -26,6 +26,8 @@ inline void initializeRack(const char* assets, const char* output) {
   asset::systemDir = assets;
   asset::userDir = std::string(output) + "/runtime";
   system::createDirectories(asset::userDir);
+  // Scene autosaves settings during long integration runs.
+  settings::settingsPath = asset::user("settings.json");
   settings::devMode = true;
   system::init();
   random::init();

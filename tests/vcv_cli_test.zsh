@@ -11,7 +11,13 @@ VCVMON_PAUSE="$root/pause"
 export VCV_CONFIG_DIR="$root/config"
 export VCVMON_CONTROL=should-not-be-inherited
 uname () { print arm64 }
-ps () { return 0 }
+ps () {
+  [[ "$1" == -axww ]] || return 1
+  if [[ -s "$VCVMON_USER_DIR/log" ]]; then print -r -- "123 $VCVMON_APP/Contents/MacOS/Rack"; fi
+}
+_vcvmon_open_dist () {
+  RACK_USER_DIR="$VCVMON_USER_DIR" "$VCVMON_APP/Contents/MacOS/Rack"
+}
 cd "$root"
 active="$VCVMON_RACK/plugins"
 installed="$VCVMON_USER_DIR/plugins-mac-arm64"
@@ -85,9 +91,40 @@ gh () {
     *) return 1 ;;
   esac
 }
-for version in 2.4.3 latest; do
+# AppleScript can report -128 while Rack finishes quitting. Simulate both
+# a real cancellation and a delayed exit without touching the installed app.
+(
+  ps () {
+    [[ -f "$root/exited" ]] || print -r -- "123 $VCVMON_APP/Contents/MacOS/Rack"
+  }
+  _vcvmon_request_dist_quit () { print cancelled }
+  sleep () { return 0 }
+  if vcv dist latest > "$root/report" 2>&1; then exit 1; fi
+  grep -q 'Rack quit cancelled' "$root/report"
+  pending=("$installed"/computerscare-*.vcvplugin(N) "$installed"/.vcv-dist.*(N))
+  [[ $#pending == 0 && ! -e "$VCVMON_USER_DIR/log" ]]
+  ps () { return 1 }
+  if _vcvmon_close_dist; then exit 1; fi
+)
+curl () {
+  [[ "${argv[-1]}" == 'https://api.vcvrack.com/library/manifests?version=2' ]] || return 1
+  print '{"manifests":{"computerscare":{"version":"2.4.3"}}}'
+}
+(
+  sleep () { return 0 }
+  _vcvmon_open_dist () { return 0 }
+  if _vcvmon_launch_dist; then exit 1; fi
+)
+for version in 2.4.3 library latest; do
+  if [[ $version == latest ]]; then
+    ps () {
+      [[ -f "$root/exited" && ! -s "$VCVMON_USER_DIR/log" ]] || print -r -- "123 $VCVMON_APP/Contents/MacOS/Rack"
+    }
+    _vcvmon_request_dist_quit () { print cancelled }
+    sleep () { touch "$root/exited"; unfunction sleep; }
+  fi
   vcv dist "$version" > "$root/report" 2>&1
-  for attempt in {1..60}; do [[ -s "$VCVMON_USER_DIR/log" ]] && break; sleep .05; done
+  grep -q "vcv: opened Rack.app" "$root/report"
   [[ $(<"$VCVMON_USER_DIR/log") == started: ]]
   rm "$VCVMON_USER_DIR/log"
   [[ $(<"$VCVMON_PAUSE.command") == rebuild && ! -e "$VCVMON_PAUSE.status" ]]

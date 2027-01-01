@@ -4,6 +4,8 @@
 - **Oh Peas!, Laundry Soup, I Love Cookies** — Undo formula edits.
 - **Laundry Soup** — Add Gate Toggle, Trigger and Invert per channel.
 - **Oh Peas!** — Mix Mode and knob ranges.
+- **Beekapoo** — Protect hidden wiring and preserve cable order when dragging or deleting.
+- **Beekapoo** — Remove Beekapoo commands from original param and jack menus in Edit mode. Hide plugin-added commands on jacks with hidden wiring.
 - Add module manuals to the VCV Library.
 
 # 2.4.7

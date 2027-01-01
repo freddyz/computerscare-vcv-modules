@@ -202,6 +202,7 @@ void Beekapoo::withInputCablePresentation(app::PortWidget* target,
       borrowed.push_back(cw);
       cw->inputPort = target;
     }
+  // Rack display endpoints could handle gestures without borrowing plugs.
   // Lend the visible plugs to the original jack only for its native gesture.
   // Persistent aliases break Rack's module deletion and disconnect traversal.
   DEFER({

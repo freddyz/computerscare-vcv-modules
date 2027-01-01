@@ -1,4 +1,5 @@
 #pragma once
+// Rack support for copying dependent modules could avoid temporary slots.
 // Selection endpoint lifecycle:
 // Rack saves cables only between selected engine modules, and its selection
 // importer remaps only those modules' IDs. Beek's exposed jacks can belong to

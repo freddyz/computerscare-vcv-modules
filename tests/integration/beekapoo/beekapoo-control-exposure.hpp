@@ -82,7 +82,8 @@ void testBeekControlExposure(const std::string& output, float scale, Add add,
     click.button = GLFW_MOUSE_BUTTON_RIGHT;
     click.action = GLFW_PRESS;
     click.mods = 0;
-    session->onButton(click);
+    click.pos += session->box.pos;
+    APP->scene->onButton(click);
     require(click.isConsumed(), "Native menu click is consumed");
     auto* overlay = dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
     auto* menu =
@@ -95,29 +96,122 @@ void testBeekControlExposure(const std::string& output, float scale, Add add,
     APP->scene->removeChild(overlay);
     delete overlay;
   };
+  // Like a custom voltage-range jack, this menu has a label followed by
+  // an action that has nothing to do with cables.
+  {
+    struct RangePort : app::PortWidget {
+      int presses = 0, changes = 0;
+      Vec local;
+      void onButton(const ButtonEvent& e) override {
+        ++presses;
+        local = e.pos;
+        auto* menu = createMenu();
+        menu->addChild(createMenuLabel("CV"));
+        menu->addChild(
+            createMenuItem("Output voltage", "", [this] { ++changes; }));
+        e.consume(this);
+      }
+    };
+    auto* original = source->getInput(0);
+    auto* jack = createInput<RangePort>(Vec(), source->module, 0);
+    jack->box = original->box;
+    original->parent->addChild(jack);
+    auto* menu = nativeMenu({id, 1, 0});
+    auto checkRange = [&](ui::Menu* m, int count) {
+      auto* voltage =
+          dynamic_cast<ui::MenuItem*>(*std::next(m->children.begin()));
+      require(voltage && voltage->text == "Output voltage",
+              "Custom jack action remains available");
+      voltage->onAction(action);
+      require(jack->changes == count && jack->presses == count,
+              "Custom voltage action must run once without becoming cable "
+              "deletion");
+      require((jack->local - jack->box.size * .5f).norm() < .1f,
+              "Custom jack receives local coordinates");
+      closeMenu(m);
+    };
+    checkRange(menu, 1);
+    PortFace face;
+    face.owner = owner;
+    face.source = jack;
+    face.box.size = Vec(40, 40);
+    widget::EventContext ctx;
+    event::Button click;
+    click.context = &ctx;
+    click.action = GLFW_PRESS;
+    click.button = GLFW_MOUSE_BUTTON_RIGHT;
+    click.pos = Vec(20, 20);
+    face.onButton(click);
+    auto* overlay = dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
+    require(overlay, "Front jack opens original custom menu");
+    checkRange(dynamic_cast<ui::Menu*>(overlay->children.front()), 2);
+    jack->parent->removeChild(jack);
+    delete jack;
+  }
+  // Variable-width modules can retain whole stages of live child controls
+  // behind a hidden panel. Put such a stage first in the lookup order.
+  {
+    auto* first = owner->members.front().widget.get();
+    auto* next = first == source ? other : source;
+    auto* stage = new widget::Widget;
+    stage->box.size = first->box.size;
+    first->addChildBottom(stage);
+    auto* nested = new widget::Widget;
+    nested->box.size = stage->box.size;
+    stage->addChild(nested);
+    auto* knob = createParam<app::ParamWidget>(Vec(), first->module, 0);
+    auto* jack = createInput<app::PortWidget>(Vec(), first->module, 1);
+    nested->addChild(knob);
+    nested->addChild(jack);
+    auto check = [&](app::ModuleWidget* target) {
+      auto* expected = target->getParam(2);
+      auto* input = target->getInput(0);
+      Vec offset = target->box.pos - first->box.pos;
+      knob->box = Rect(offset + expected->getRelativeOffset(Vec(), target),
+                       expected->box.size);
+      jack->box = Rect(offset + input->getRelativeOffset(Vec(), target),
+                       input->box.size);
+      for (auto* control : std::vector<widget::Widget*>{expected, input}) {
+        widget::EventContext ctx;
+        event::Button click;
+        click.context = &ctx;
+        click.pos = control->getAbsoluteOffset(control->box.size.div(2)) -
+                    session->box.pos;
+        click.button = GLFW_MOUSE_BUTTON_RIGHT;
+        click.action = GLFW_PRESS;
+        click.mods = 0;
+        click.pos += session->box.pos;
+        APP->scene->onButton(click);
+        require(ctx.target == control,
+                "Hidden or clipped control intercepted the native menu");
+        auto* overlay =
+            dynamic_cast<ui::MenuOverlay*>(APP->scene->children.back());
+        require(overlay, "Missing native control menu");
+        APP->scene->removeChild(overlay);
+        delete overlay;
+      }
+    };
+    stage->hide();
+    check(first);
+    check(next);
+    stage->show();
+    stage->box.size.x = nested->box.size.x =
+        first->box.size.x + next->box.size.x + 500;
+    check(next);
+    first->removeChild(stage);
+    delete stage;
+  }
   for (int mode = 0; mode < 3; ++mode) {
     session->exposeMode = mode == 1;
     session->randomLockMode = mode == 2;
     for (LabelKey key :
          std::vector<LabelKey>{{id, 0, 2}, {id, 1, 0}, {id, 2, 0}}) {
       auto* menu = nativeMenu(key);
-      auto* remove = menuItem(menu, "Unexpose");
-      require(!remove->disabled,
-              "Unpatched original exposes Unexpose in every edit mode");
-      if (mode == 0) {
-        remove->onAction(action);
-        require(!owner->mappingExposed(key), "Native Unexpose removes mapping");
+      for (auto* child : menu->children) {
+        if (auto* label = dynamic_cast<ui::MenuLabel*>(child))
+          require(label->text != "Beekapoo", "Source menus remain native");
       }
       closeMenu(menu);
-      if (mode == 0) {
-        menu = nativeMenu(key);
-        auto* expose = menuItem(menu, "Expose");
-        require(!expose->disabled,
-                "Original menu offers Expose after Unexpose");
-        expose->onAction(action);
-        closeMenu(menu);
-        require(owner->mappingExposed(key), "Native Expose restores mapping");
-      }
     }
   }
   session->exposeMode = session->randomLockMode = false;
@@ -235,10 +329,6 @@ void testBeekControlExposure(const std::string& output, float scale, Add add,
     auto* cw = new app::CableWidget;
     cw->setCable(cable);
     rack->addCable(cw);
-    auto* menu = nativeMenu(key);
-    require(menuItem(menu, "Unexpose")->disabled,
-            "Wired jacks disable native Unexpose");
-    closeMenu(menu);
     ui::Menu direct;
     owner->appendLabelMenu(&direct, key);
     require(menuItem(&direct, "Unexpose")->disabled,
