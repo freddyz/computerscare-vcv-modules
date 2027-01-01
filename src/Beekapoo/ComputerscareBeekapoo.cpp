@@ -1289,58 +1289,62 @@ struct MappedPortTooltip : ui::Tooltip {
     if (parent) box = box.nudge(parent->box.zeroPos());
   }
 };
-struct ScopedVisiblePortCables {
-  widget::Widget* container = nullptr;
-  std::list<widget::Widget*> hidden, hiddenCables;
-  widget::Widget* cableContainer;
-  ScopedVisiblePortCables(app::RackWidget* rack, app::PortWidget* source,
-                          bool filterCables = false) {
-    cableContainer = rack->getCableContainer();
-    std::set<void*> omit;
-    for (auto* cable : rack->getCompleteCablesOnPort(source))
-      if (!cable->visible) {
-        omit.insert(static_cast<void*>(cable->inputPlug));
-        omit.insert(static_cast<void*>(cable->outputPlug));
-      }
-    if (filterCables)
-      for (auto it = cableContainer->children.begin();
-           it != cableContainer->children.end();) {
-        auto current = it++;
-        if (auto* cable = dynamic_cast<app::CableWidget*>(*current))
-          if (!cable->visible &&
-              (cable->inputPort == source || cable->outputPort == source))
-            hiddenCables.splice(hiddenCables.end(), cableContainer->children,
-                                current);
-      }
-    // PlugWidget is opaque in released Rack SDKs. Find its public parent
-    // by identity, as the panel's plug-visibility code already does.
-    for (auto* child : rack->children)
-      for (auto* plug : child->children)
-        if (omit.count(static_cast<void*>(plug))) container = child;
-    if (!container) return;
-    for (auto it = container->children.begin();
-         it != container->children.end();) {
+bool protectCable(Beekapoo* owner, const engine::Cable* cable);
+// If Rack skipped private cables in port lookups, we could leave both lists
+// intact. Rack deletes widgets or raises grabbed plugs to the end of the list.
+// Merge hidden widgets back around the surviving, stationary siblings.
+struct ScopedHiddenWidgets {
+  using Widget = widget::Widget;
+  std::list<Widget*> hidden;
+  std::vector<Widget*> original;
+  Widget* container = nullptr;
+
+  void hide(Widget* parent, const std::set<void*>& omit) {
+    container = parent;
+    auto& children = parent->children;
+    original.assign(children.begin(), children.end());
+    for (auto it = children.begin(); it != children.end();) {
       auto current = it++;
-      if (omit.count(static_cast<void*>(*current)))
-        hidden.splice(hidden.end(), container->children, current);
+      if (!omit.count(*current)) continue;
+      hidden.splice(hidden.end(), children, current);
     }
   }
-  ~ScopedVisiblePortCables() {
-    cableContainer->children.splice(cableContainer->children.begin(),
-                                    hiddenCables);
-    // Keep hidden plugs below visible ones; their ownership never changes.
-    if (container)
-      container->children.splice(container->children.begin(), hidden);
+  ~ScopedHiddenWidgets() {
+    if (hidden.empty()) return;
+    auto& children = container->children;
+    auto pos = children.begin();
+    for (auto* child : original) {
+      if (child == hidden.front()) {
+        children.splice(pos, hidden, hidden.begin());
+        if (hidden.empty()) break;
+      } else if (pos != children.end() && *pos == child) {
+        // Only inspect live widgets. A detached plug stays on top even
+        // when it was already last among the visible siblings.
+        auto* plug = dynamic_cast<app::PlugWidget*>(*pos);
+        if (!plug || plug->getCable()->getPort(plug->getType())) ++pos;
+      }
+    }
   }
 };
-struct VisiblePortDeleteItem : ui::MenuItem {
-  WeakPtr<app::PortWidget> source;
-  void onAction(const ActionEvent&) override {
-    if (!source) return;
-    ScopedVisiblePortCables scope(APP->scene->rack, source.get());
-    source->deleteTopCableAction();
+struct ScopedVisiblePortCables {
+  ScopedHiddenWidgets plugs, cables;
+  ScopedVisiblePortCables(Beekapoo* owner, app::PortWidget* source,
+                          bool filterCables = false) {
+    auto* rack = APP->scene->rack;
+    std::set<void*> omit;
+    for (auto* cable : rack->getCompleteCablesOnPort(source))
+      if (protectCable(owner, cable->cable)) {
+        omit.insert(cable);
+        omit.insert(cable->inputPlug);
+        omit.insert(cable->outputPlug);
+      }
+    if (omit.empty()) return;
+    plugs.hide(rack->getPlugContainer(), omit);
+    if (filterCables) cables.hide(rack->getCableContainer(), omit);
   }
 };
+void protectPortMenu(ui::Menu* menu, Beekapoo* owner, app::PortWidget* port,
+                     bool editing, bool protectedStack);
 // Private cached copies preserve the shared jack assets used by other modules.
 inline std::shared_ptr<Svg> monochromeJack(const std::string& name) {
   static std::map<std::string, std::shared_ptr<Svg>> cache;
@@ -1371,6 +1375,7 @@ inline std::shared_ptr<Svg> monochromeJack(const std::string& name) {
   return svg;
 }
 struct PortFace : widget::OpaqueWidget {
+  Beekapoo* owner = nullptr;
   std::function<void(ui::Menu*)> extendMenu;
   bool compact = true, input = true;
   JackSmallPointingDown tinyDown;
@@ -1510,32 +1515,26 @@ struct PortFace : widget::OpaqueWidget {
     if (e.button == GLFW_MOUSE_BUTTON_RIGHT && e.action == GLFW_PRESS) {
       std::set<widget::Widget*> before(APP->scene->children.begin(),
                                        APP->scene->children.end());
-      ScopedVisiblePortCables scope(APP->scene->rack, source.get(), true);
-      source->onButton(e);
+      ScopedVisiblePortCables scope(owner, source.get(), true);
+      auto click = e;
+      if (box.size.x > 0 && box.size.y > 0)
+        click.pos = e.pos.div(box.size).mult(source->box.size);
+      // Custom disconnect actions can query the stack after this scope
+      // ends. Use Rack's own menu whenever that would expose private wiring.
+      if (!scope.plugs.hidden.empty()) {
+        source->createContextMenu();
+        e.consume(source.get());
+      } else {
+        source->onButton(click);
+      }
       for (auto* child : APP->scene->children)
         if (!before.count(child))
           for (auto* sub : child->children)
-            if (auto* menu = dynamic_cast<ui::Menu*>(sub))
-              if (menu->children.size() > 1 &&
-                  dynamic_cast<ui::MenuLabel*>(menu->children.front()))
-                if (auto* item = dynamic_cast<ui::MenuItem*>(
-                        *std::next(menu->children.begin()))) {
-                  // Native port menus start with the port name and Delete top
-                  // cable.
-                  auto* safe = new VisiblePortDeleteItem;
-                  safe->source = source;
-                  safe->text = item->text;
-                  safe->rightText = item->rightText;
-                  safe->disabled = item->disabled;
-                  menu->addChildAbove(safe, item);
-                  menu->removeChild(item);
-                  delete item;
-                }
-      if (extendMenu)
-        for (auto* child : APP->scene->children)
-          if (!before.count(child))
-            for (auto* sub : child->children)
-              if (auto* menu = dynamic_cast<ui::Menu*>(sub)) extendMenu(menu);
+            if (auto* menu = dynamic_cast<ui::Menu*>(sub)) {
+              protectPortMenu(menu, owner, source.get(), false,
+                              !scope.plugs.hidden.empty());
+              if (extendMenu) extendMenu(menu);
+            }
       return;
     }
     if (e.button != GLFW_MOUSE_BUTTON_LEFT || e.action != GLFW_PRESS) {
@@ -1545,7 +1544,7 @@ struct PortFace : widget::OpaqueWidget {
     // Rack's getTopPlug() includes invisible plugs. Temporarily omit hidden
     // internal plugs while it handles this click and starts the native drag,
     // so a front-panel gesture cannot pick up an invisible internal cable.
-    ScopedVisiblePortCables hidden(APP->scene->rack, source.get());
+    ScopedVisiblePortCables hidden(owner, source.get());
     source->onButton(e);
     if (e.context && e.context->target == source.get())
       APP->event->setDraggedWidget(source.get(), e.button);
@@ -2594,6 +2593,7 @@ struct Beekapoo : app::ModuleWidget {
     const bool parking = std::isfinite(browserParkingRow);
     const bool draggingModule = dynamic_cast<app::ModuleWidget*>(
                                     APP->event->getDraggedWidget()) != nullptr;
+    // A logical Rack grid could preserve expander links without parking.
     // Park the whole group clear of browser drops. A temporary neighbor change
     // can interrupt expander audio or reset state before placement is repaired.
     // Rack hides the browser on selection, before the new module is dropped.
@@ -4117,6 +4117,7 @@ struct Beekapoo : app::ModuleWidget {
       if (!source) return;
     }
     auto* face = new PortFace;
+    face->owner = this;
     face->source = source;
     face->input = source->type == engine::Port::INPUT;
     face->patched = [this](app::CableWidget* cable) {
@@ -4793,6 +4794,7 @@ struct Beekapoo : app::ModuleWidget {
     }
     for (auto& pulse : actionPulse)
       pulse = std::max(0.f, pulse - float(APP->window->getLastFrameDuration()));
+    // A Rack load-complete hook would avoid deferring restore to step().
     if (auto* m = getModule<Module>())
       if (auto* saved = m->takeRestore()) {
         restore(saved);
@@ -4870,6 +4872,7 @@ struct Beekapoo : app::ModuleWidget {
         Vec desired =
             controls->getRelativeOffset(p.face->box.getCenter(), homeRack);
         Vec parentOrigin = source->parent->getRelativeOffset(Vec(), homeRack);
+        // Rack display endpoints would let the original jack stay put.
         source->box.pos = desired - source->box.size * .5f - parentOrigin;
       }
     }
@@ -5106,6 +5109,7 @@ struct Beekapoo : app::ModuleWidget {
   void appendContextMenu(ui::Menu* menu) override {
     if (!module) return;
     wrapPresetMenu(menu);
+    // Stable Rack command IDs would replace these label and shortcut checks.
     // Keep Rack's item labels, shortcuts and order while routing group-aware
     // actions through Beekapoo.
     for (auto next = menu->children.begin(); next != menu->children.end();) {

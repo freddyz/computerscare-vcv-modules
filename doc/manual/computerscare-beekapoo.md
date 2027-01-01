@@ -27,7 +27,9 @@ To return specific modules to the main rack, select them in Edit mode, right-cli
 
 ## Exposing Controls
 
-In Edit mode, turn on **Expose** and click a param or jack to toggle its exposure on the front panel. Jacks connected to the rest of the rack stay exposed. **Expose** and **Unexpose** are also in each control's Beekapoo menu.
+In Edit mode, turn on **Expose** and click a param or jack to toggle its exposure on the front panel. Jacks connected to the rest of the rack stay exposed. You can also right-click a front-panel control and choose **Unexpose**.
+
+When a jack has hidden wiring, Beekapoo omits extra commands from the original module’s jack menu to protect those connections.
 
 Use **+** to expose another control, **−** to remove one, and dice to re-roll the exposed controls. Patched jacks stay exposed.
 
@@ -37,7 +39,7 @@ Use **Clear exposed...** in the three-dot menu to clear **Params**, **Inputs**, 
 
 Use **Lock exposure** in the three-dot menu to hide the front-panel section controls that appear on hover. You can still expose controls in Edit mode.
 
-Right-click an exposed param or jack and choose **Rename control** to change its front-panel label. In a layout grouped by module, the param and jack menus also offer **Rename module** on the front panel and in Edit mode.
+Right-click a param or jack on the front panel and choose **Rename control** to change its front-panel label. In a layout grouped by module, the param and jack menus also offer **Rename module**.
 
 ## Use with modules that map parameters
 

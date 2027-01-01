@@ -1,13 +1,14 @@
 #pragma once
+#include "beekapoo-cable-integrity.hpp"
 // In addition to the normalized graph, assert native widget identities,
 // actual plug visibility/position and voltages at the original child inputs.
 template<class Require>
 void checkBeekCablePresentation(Require require) {
+  checkBeekCableIntegrity(require);
   auto* rack=APP->scene->rack;
   for(auto* w:rack->getModules()) if(auto* owner=dynamic_cast<beekapoo::Beekapoo*>(w)) {
     for(auto* cw:rack->getCompleteCables()) {
       auto* c=cw->cable;
-      require(cw->inputPort && cw->outputPort && cw->inputPort->module==c->inputModule && cw->inputPort->portId==c->inputId && cw->outputPort->module==c->outputModule && cw->outputPort->portId==c->outputId,"CableWidget endpoints must match the native engine cable");
       auto role=owner->cableRole(c);
       if(role==beekapoo::Beekapoo::CableRole::Unrelated)continue;
       bool expected=role!=beekapoo::Beekapoo::CableRole::Bridge && (owner->expanded||role==beekapoo::Beekapoo::CableRole::Panel);

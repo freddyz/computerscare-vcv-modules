@@ -28,6 +28,131 @@ Beekapoo::CableRole Beekapoo::cableRole(const engine::Cable* cable) const {
              ? CableRole::Panel
              : CableRole::Internal;
 }
+// Cable drawing can be overridden by other plugins. Only Beekapoo's own
+// routing decides which cables a gesture is allowed to pick up.
+bool protectCable(Beekapoo* owner, const engine::Cable* cable) {
+  if (!owner || !cable) return false;
+  auto role = owner->cableRole(cable);
+  return role == Beekapoo::CableRole::Bridge ||
+         (!owner->expanded && role == Beekapoo::CableRole::Internal);
+}
+
+struct VisiblePortDeleteItem : ui::MenuItem {
+  WeakPtr<Beekapoo> owner;
+  WeakPtr<app::PortWidget> source;
+  WeakPtr<app::CableWidget> expected;
+  int64_t cableId = -1;
+  bool editing = false;
+  void onAction(const ActionEvent&) override {
+    if (disabled || !owner || !source || !expected || !expected->cable ||
+        expected->cable->id != cableId)
+      return;
+    // An undoable Rack delete-by-ID action could target the saved cable
+    // directly.
+    auto remove = [&] {
+      ScopedVisiblePortCables scope(owner.get(), source.get(), true);
+      if (owner->homeRack->getTopCable(source.get()) == expected.get())
+        source->deleteTopCableAction();
+    };
+    if (editing)
+      owner->withInputCablePresentation(source.get(), remove);
+    else
+      remove();
+  }
+};
+
+// A Rack option to skip plugin extensions would avoid parsing the menu.
+// PortWidget::createContextMenu() calls the plugin's appendContextMenu()
+// even when we bypass its onButton(). Keep only Rack's native prefix while
+// the public stack is still isolated. Reject unexpected layouts.
+bool keepRackPortCommands(ui::Menu* menu, app::PortWidget* port) {
+  auto it = menu->children.begin();
+  auto next = [&]() -> widget::Widget* {
+    return it == menu->children.end() ? nullptr : *it++;
+  };
+  auto command = [&](const char* key) {
+    auto* item = dynamic_cast<ui::MenuItem*>(next());
+    return item && item->text == string::translate(key);
+  };
+  if (!dynamic_cast<ui::MenuLabel*>(next()) ||
+      !command("PortWidget.deleteTopCable") ||
+      !command("PortWidget.cloneTopCable") ||
+      !command("PortWidget.createCableTop") ||
+      !dynamic_cast<ui::MenuSeparator*>(next()))
+    return false;
+  for (size_t i = 0; i < settings::cableColors.size(); ++i)
+    if (!dynamic_cast<ui::MenuItem*>(next())) return false;
+  auto count = APP->scene->rack->getCompleteCablesOnPort(port).size();
+  if (count) {
+    if (!dynamic_cast<ui::MenuSeparator*>(next()) ||
+        !dynamic_cast<ui::MenuLabel*>(next()))
+      return false;
+    for (size_t i = 0; i < count; ++i)
+      if (!dynamic_cast<ui::ColorDotMenuItem*>(next())) return false;
+    if (count > 1 && !command("PortWidget.allCables")) return false;
+  }
+  while (it != menu->children.end()) {
+    auto* child = *it++;
+    menu->removeChild(child);
+    delete child;
+  }
+  return true;
+}
+
+void protectPortMenu(ui::Menu* menu, Beekapoo* owner, app::PortWidget* port,
+                     bool editing, bool protectedStack) {
+  if (!owner || !port) return;
+  // Stable Rack command IDs would remove the need to match translated text.
+  // Rack looks up the top plug again when the action runs. Identify the
+  // localized Rack commands together. Plugins can supply entirely different
+  // menus (e.g. Macro's second item changes the output voltage).
+  const auto deleteText = string::translate("PortWidget.deleteTopCable");
+  const auto cloneText = string::translate("PortWidget.cloneTopCable");
+  const auto shortcut = widget::getKeyCommandName(0, RACK_MOD_SHIFT) +
+                        string::translate("key.click");
+  // Trim extensions before retaining pointers to any menu items.
+  if (protectedStack && !keepRackPortCommands(menu, port))
+    menu->clearChildren();
+  ui::MenuItem* remove = nullptr;
+  int deletes = 0, clones = 0;
+  for (auto* child : menu->children) {
+    auto* item = dynamic_cast<ui::MenuItem*>(child);
+    if (!item) continue;
+    if (item->text == deleteText && item->rightText == shortcut) {
+      ++deletes;
+      remove = item;
+    }
+    if (item->text == cloneText) ++clones;
+  }
+  // Only replace an unknown menu when we explicitly asked Rack to build
+  // one for private wiring. Leave third-party menus on ordinary jacks alone.
+  if (deletes != 1 || clones != 1) {
+    if (!protectedStack) return;
+    menu->clearChildren();
+    remove = nullptr;
+  }
+  auto* safe = new VisiblePortDeleteItem;
+  safe->owner = owner;
+  safe->source = port;
+  safe->editing = editing;
+  safe->expected = owner->homeRack->getTopCable(port);
+  if (safe->expected && safe->expected->cable)
+    safe->cableId = safe->expected->cable->id;
+  if (!remove) {
+    safe->text = deleteText;
+    safe->rightText = shortcut;
+    safe->disabled = !safe->expected || safe->cableId < 0;
+    menu->addChild(safe);
+    return;
+  }
+  safe->text = remove->text;
+  safe->rightText = remove->rightText;
+  safe->disabled = remove->disabled || !safe->expected;
+  menu->addChildAbove(safe, remove);
+  menu->removeChild(remove);
+  delete remove;
+}
+
 bool Beekapoo::reconcileCablePresentation() {
   if (cableMutationDepth()) return false;
   uint64_t topology = cableTopologyHash(homeRack);
