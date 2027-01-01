@@ -1,26 +1,38 @@
 _vcvmon_dist_pids () {
-	local pid executable
+	local pid executable processes
+	processes=$(ps -axww -o pid= -o comm=) || return 1
 	while read -r pid executable; do
 		[[ "$executable" == "$VCVMON_APP/Contents/MacOS/Rack" ]] && print -r -- "$pid"
-	done < <(ps -ax -o pid= -o comm=)
+	done <<< "$processes"
 	return 0
 }
 
-_vcvmon_close_dist () {
-	local pids=$(_vcvmon_dist_pids) attempt
-	[[ -z "$pids" ]] && return 0
-	# Quit through the app so Rack can save its session. Never force-kill
-	# an installed Rack that is waiting for a dialog.
+_vcvmon_request_dist_quit () {
 	/usr/bin/osascript -e 'on run argv' \
-		-e 'with timeout of 10 seconds' \
+		-e 'try' -e 'with timeout of 10 seconds' \
 		-e 'tell application (item 1 of argv) to quit' \
-		-e 'end timeout' -e 'end run' \
-		"$VCVMON_APP" || return 1
+		-e 'end timeout' -e 'on error number -128' \
+		-e 'return "cancelled"' -e 'end try' -e 'end run' \
+		"$VCVMON_APP"
+}
+
+_vcvmon_close_dist () {
+	local pids attempt reply
+	pids=$(_vcvmon_dist_pids) || return 1
+	[[ -z "$pids" ]] && return 0
+	# Rack can report Apple event cancellation even as it exits. Wait for
+	# confirmed shutdown in either case. Never force quit over a save dialog.
+	reply=$(_vcvmon_request_dist_quit) || return 1
 	for attempt in {1..50}; do
-		[[ -z "$(_vcvmon_dist_pids)" ]] && return 0
+		pids=$(_vcvmon_dist_pids) || return 1
+		[[ -z "$pids" ]] && return 0
 		sleep 0.2
 	done
-	print -u2 "vcvmon: Rack has not quit; close its dialog and retry"
+	if [[ "$reply" == cancelled ]]; then
+		print -u2 "vcv: Rack quit cancelled. No package installed."
+	else
+		print -u2 "vcv: Rack is still running. Close its dialog and retry."
+	fi
 	return 1
 }
 
@@ -28,14 +40,25 @@ _vcvmon_close_dist () {
 _vcv_release () {
 	local repo=freddyz/computerscare-vcv-modules
 	local requested=$1 arch=$2 dir=$3 endpoint=latest metadata tag asset digest actual
+	if [[ $requested == library ]]; then
+		requested=$(curl -fsSL --retry 2 'https://api.vcvrack.com/library/manifests?version=2' |
+			jq -er '.manifests.computerscare.version | strings | select(startswith("2."))') || {
+			print -u2 'vcv: unable to resolve the VCV Library version'
+			return 1
+		}
+		print -u2 "vcv: VCV Library version $requested"
+	fi
 	if [[ $requested != latest ]]; then
 		[[ $requested =~ '^v?[0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9.-]*$' ]] || {
-			print -u2 'Usage: vcv dist [latest|2.4.3]'
+			print -u2 'Usage: vcv dist [latest|library|2.4.3]'
 			return 1
 		}
 		endpoint=tags/v${requested#v}
 	fi
-	metadata=$(gh api "repos/$repo/releases/$endpoint") || return 1
+	metadata=$(gh api "repos/$repo/releases/$endpoint") || {
+		print -u2 "vcv: could not fetch the GitHub release for $requested"
+		return 1
+	}
 	tag=$(jq -er '.tag_name' <<< "$metadata") || return 1
 	[[ $tag =~ '^v?[0-9]+\.[0-9]+\.[0-9]+[a-zA-Z0-9.-]*$' ]] || return 1
 	local base="computerscare-${tag#v}-mac"
@@ -80,11 +103,26 @@ _vcv_arch () {
 	esac
 }
 
+_vcvmon_open_dist () {
+	/usr/bin/open -a "$VCVMON_APP" --env "RACK_USER_DIR=$VCVMON_USER_DIR"
+}
+
+_vcvmon_launch_dist () {
+	local attempt pids
+	(unset VCVMON_CONTROL; _vcvmon_open_dist) || return 1
+	for attempt in {1..50}; do
+		pids=$(_vcvmon_dist_pids) || return 1
+		[[ -n "$pids" ]] && return 0
+		sleep 0.2
+	done
+	return 1
+}
+
 _vcv_dist () {
 	emulate -L zsh
 	unsetopt BG_NICE
 	setopt pipefail
-	(( $# <= 1 )) || { print -u2 'Usage: vcv dist [latest|VERSION]'; return 1; }
+	(( $# <= 1 )) || { print -u2 'Usage: vcv dist [latest|library|VERSION]'; return 1; }
 	local app="$VCVMON_APP/Contents/MacOS/Rack" arch package plugins_dir tmp staged
 	[[ -x $app ]] || { print -u2 "vcv: Rack executable missing at $app"; return 1; }
 	arch=$(_vcv_arch) || return 1
@@ -117,7 +155,11 @@ _vcv_dist () {
 		_vcvmon_close_dist || return 1
 		mv -f "$staged" "$plugins_dir/${package:t}" || return 1
 		print -r -- "vcv: staged ${package:t} for Rack startup"
-		(unset VCVMON_CONTROL; cd "${app:h}" && RACK_USER_DIR="$VCVMON_USER_DIR" exec ./Rack </dev/null >/dev/null 2>&1) &!
+		_vcvmon_launch_dist || {
+			print -u2 "vcv: could not confirm Rack started. Check $VCVMON_USER_DIR/log.txt"
+			return 1
+		}
+		print -r -- "vcv: opened ${VCVMON_APP:t}"
 	} always {
 		[[ -z "$staged" ]] || rm -f "$staged"
 		rm -rf "$tmp"

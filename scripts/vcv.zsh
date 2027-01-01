@@ -38,7 +38,8 @@ vcv () {
 		preview) (cd "$VCVMON_REPO" && scripts/preview-module.sh "$@") ;;
 		help|-h|--help)
 			print -r -- 'vcv dev                       Build, launch and watch dev Rack
-vcv dist [latest|VERSION]     Install once and open Rack (default: local build)
+vcv dist [latest|library|VERSION]  Build locally or install a release and open Rack
+  latest uses GitHub, library matches the VCV Library version
 vcv plugins [list|reset]      List plugins or disable CLI-managed links
 vcv plugins on|off NAME...    Enable or disable dev plugins
 vcv plugins build NAME        Clone if configured and build a source plugin
@@ -58,7 +59,7 @@ vcvmon () {
 	elif [[ ${1:-dev} == dev && $# -le 1 ]]; then
 		_vcvmon_dev
 	else
-		print -u2 'Usage: vcvmon [dev|dist [latest|VERSION]]'
+		print -u2 'Usage: vcvmon [dev|dist [latest|library|VERSION]]'
 		return 1
 	fi
 }
@@ -75,7 +76,7 @@ _vcv_complete () {
 		candidates=(${(f)"$(_vcv_plugins complete "$action")"})
 		compadd -a candidates
 	elif [[ $words[2] == dist ]]; then
-		compadd latest ${(f)"$(git -C "$VCVMON_REPO" tag --list 'v2.*' | sed 's/^v//')"}
+		compadd latest library ${(f)"$(git -C "$VCVMON_REPO" tag --list 'v2.*' | sed 's/^v//')"}
 	fi
 }
 if (( $+functions[compdef] )); then compdef _vcv_complete vcv; fi

@@ -28,7 +28,13 @@ make () {
   return 0
 }
 uname () { print arm64; }
-ps () { return 0; }
+ps () {
+  [[ "$1" == -axww ]] || return 1
+  if [[ -s "$VCVMON_TEST_LOG" ]]; then print -r -- "123 $VCVMON_APP/Contents/MacOS/Rack"; fi
+}
+_vcvmon_open_dist () {
+  RACK_USER_DIR="$VCVMON_USER_DIR" "$VCVMON_APP/Contents/MacOS/Rack"
+}
 read () {
   if [[ "$*" == *-sk1* ]]; then sleep .2;key=q;return 0;fi
   builtin read "$@"
