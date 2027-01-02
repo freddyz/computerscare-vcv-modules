@@ -19,7 +19,7 @@ vcv () {
 			;;
 	esac
 	case $action in
-		worktrees) git -C "$VCVMON_REPO" worktree list ;;
+		worktrees) _vcv_list_trees ;;
 		dev)
 			if (( $# == 0 )); then
 				_vcvmon_dev
@@ -48,6 +48,7 @@ vcv () {
 			[[ -s "$VCVMON_PAUSE.active" ]] && active=$(<"$VCVMON_PAUSE.active")
 			print -r -- "Repo: $active"
 			[[ -s "$VCVMON_PAUSE.use" ]] && print -r -- "Requested: $(<"$VCVMON_PAUSE.use")"
+			[[ -s "$VCVMON_PAUSE.next" ]] && print -r -- "Next launch: $(<"$VCVMON_PAUSE.next")"
 			print -r -- "Rack: $VCVMON_RACK"
 			;;
 		logs) tail -n 60 -F "${VCVMON_DEV_LOG:-$VCVMON_RACK/vcvmon.log}" ;;
@@ -57,7 +58,7 @@ vcv () {
 		help|-h|--help)
 			print -r -- 'vcv dev                       Build, launch and watch dev Rack
 vcv worktrees                 List local worktrees and branches
-vcv dev use WORKTREE          Switch the live watcher by branch, folder or main
+vcv dev use WORKTREE          Select main, alpha, bravo, charlie or delta
 vcv dist [latest|library|VERSION]  Build locally or install a release and open Rack
   latest uses GitHub, library matches the VCV Library version
 vcv plugins [list|reset]      List plugins or disable CLI-managed links
@@ -89,6 +90,8 @@ _vcv_complete () {
 		compadd dev worktrees dist plugins preset pause resume rebuild status logs build check preview docs help
 	elif [[ $words[2] == dev && CURRENT -eq 3 ]]; then
 		compadd use
+	elif [[ $words[2] == dev && $words[3] == use && CURRENT -eq 4 ]]; then
+		compadd -a VCV_WORKTREE_SLOTS
 	elif [[ $words[2] == plugins && CURRENT -eq 3 ]]; then
 		compadd list on off reset build
 	elif [[ $words[2] == plugins || $words[2] == preset ]]; then

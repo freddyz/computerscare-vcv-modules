@@ -30,6 +30,17 @@ void checkWatcher(Context& context, const std::string& output, float scale) {
   if (minimize) minimize->onAction(event::Action{});
   if (!rebuild->visible || !findButton("Expand toolbar"))
     throw std::runtime_error("Minimized toolbar must retain Rebuild");
+  auto checkIdentity = [&]() {
+    toolbar->onEnter(widget::Widget::EnterEvent{});
+    const std::string expected = std::string("Worktree: ") + std::getenv("VCVMON_WORKTREE") + "\nBranch: master";
+    int matches = 0;
+    for (auto* child : context.scene->children)
+      if (auto* tip = dynamic_cast<ui::Tooltip*>(child))
+        if (tip->text == expected && !tip->requestedDelete) ++matches;
+    toolbar->onLeave(widget::Widget::LeaveEvent{});
+    if (matches != 1) throw std::runtime_error("Missing worktree and branch tooltip");
+  };
+  checkIdentity();
   const auto control = asset::user("isolated-watcher");
   std::ofstream(control + ".status") << "running " << std::time(nullptr);
   std::ofstream(control + ".command").close();
@@ -50,6 +61,7 @@ void checkWatcher(Context& context, const std::string& output, float scale) {
   toolbar->box.pos = Vec();
   capture(toolbar, output + "/toolbar-expanded.png", scale, false);
   context.scene->addChild(toolbar);
+  checkIdentity();
   std::puts("Watcher toolbar attaches without module panels after deferred UI startup, exactly once");
   auto require = [](bool value, const char* message) {
     if (!value) throw std::runtime_error(message);

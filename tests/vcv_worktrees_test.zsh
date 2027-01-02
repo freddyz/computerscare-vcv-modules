@@ -8,8 +8,8 @@ VCVMON_REPO="$root/main"
 VCVMON_RACK="$root/Rack"
 VCVMON_PAUSE="$root/control"
 VCVMON_DEV_LOG="$root/dev.log"
-feature="$root/feature folder"
-mkdir -p "$VCVMON_REPO/scripts" "$VCVMON_RACK/plugins/Other"
+feature="$root/work trees/alpha"
+mkdir -p "$VCVMON_REPO/scripts" "$VCVMON_RACK/plugins/Other" "$root/work trees"
 print '{}' > "$VCVMON_REPO/plugin.json"
 print '#!/bin/sh\npwd' > "$VCVMON_REPO/scripts/dev.sh"
 chmod +x "$VCVMON_REPO/scripts/dev.sh"
@@ -18,15 +18,18 @@ git -C "$VCVMON_REPO" add .
 git -C "$VCVMON_REPO" -c user.name=test -c user.email=test@example.org commit -qm fixture
 git -C "$VCVMON_REPO" worktree add -qb topic/one "$feature"
 ln -s "$VCVMON_REPO" "$VCVMON_RACK/plugins/computerscare"
-print '#!/bin/zsh\nprint -r -- "$*" >> "$VCVMON_RACK/starts"' > "$VCVMON_RACK/Rack"
+print '#!/bin/zsh\nprint -r -- "$VCVMON_BRANCH|$VCVMON_WORKTREE" >> "$VCVMON_RACK/identity"\nprint -r -- "$*" >> "$VCVMON_RACK/starts"' > "$VCVMON_RACK/Rack"
 chmod +x "$VCVMON_RACK/Rack"
 export VCVMON_RACK
 
 [[ $(vcv worktrees) == *topic/one* ]]
 [[ $(cd "$feature/scripts" && vcv check) == "$feature" ]]
 [[ $(cd "$root" && vcv build) == "$VCVMON_REPO" ]]
-[[ $(_vcv_tree "$VCVMON_REPO" "feature folder") == "$feature" ]]
-if vcv dev use main 2>/dev/null; then exit 1; fi
+[[ $(_vcv_tree "$VCVMON_REPO" alpha) == "$feature" ]]
+if vcv dev use topic/one 2>/dev/null; then exit 1; fi
+if vcv dev use "$feature" 2>/dev/null; then exit 1; fi
+vcv dev use main
+[[ $(vcv status) == *"Next launch: $root/main"* ]]
 make () {
   if [[ $1 == -C ]]; then
     print -r -- "$2" >> "$root/builds"
@@ -52,7 +55,7 @@ read () {
       [[ $(<"$root/builds") == "$root/main" ]] || exit 1
       if vcv dev use "$root" 2>/dev/null; then exit 1; fi
       vcv pause
-      (vcv dev use topic/one) || exit 1
+      (vcv dev use alpha) || exit 1
       if (vcv dev use main) 2>/dev/null; then exit 1; fi
       ;;
     2)
@@ -87,4 +90,24 @@ read () {
 }
 vcv dev
 [[ ! -e "$VCVMON_PAUSE.active" && ! -e "$VCVMON_PAUSE.use" ]]
+# Selecting while stopped must start the requested checkout directly.
+git -C "$feature" switch -qc bravo
+if vcv dev use bravo 2>/dev/null; then exit 1; fi
+vcv dev use alpha
+[[ $(vcv status) == *"Next launch: $feature"* ]]
+read () {
+  if [[ "$*" != *-sk1* ]]; then builtin read "$@"; return; fi
+  local attempts=0
+  until [[ $(wc -l < "$VCVMON_RACK/starts") -ge 4 ]]; do
+    (( ++attempts < 100 )) || exit 1
+    sleep .02
+  done
+  [[ $(<"$VCVMON_PAUSE.active") == "$feature" ]] || exit 1
+  [[ $(tail -1 "$VCVMON_RACK/identity") == "bravo|alpha" ]] || exit 1
+  [[ $(tail -1 "$VCVMON_RACK/starts") == "-d -u $feature/.vcv-rack" ]] || exit 1
+  key=q
+  return 0
+}
+vcv dev
+[[ ! -e "$VCVMON_PAUSE.next" ]]
 print 'Worktree CLI, isolated launch, failed switch and return to primary passed'

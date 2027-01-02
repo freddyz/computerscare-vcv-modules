@@ -53,30 +53,22 @@ synthesis = ["Bogaudio"]
 
 ## Parallel worktrees
 
-Use one checkout per feature. From the main checkout, choose a base commit containing the tooling and create a sibling worktree.
+The five worktree names stay fixed when branches change. The primary checkout is `main` (blue). The others are folders under `~/dev/vcv-worktrees/` named `alpha` (gold), `bravo` (coral), `charlie` (green) and `delta` (purple). Use `vcv worktrees` to see each branch and path. An asterisk marks the active checkout.
+
+Load the CLI from the primary checkout in each terminal. Quit an older watcher with Q before starting the updated one.
 
 ```zsh
-git worktree add -b feature/columns ~/dev/vcv-worktrees/columns HEAD
-cd ~/dev/vcv-worktrees/columns
-npm ci
-vcv check
-vcv preview blunch
-```
-
-`vcv build`, `check`, `preview`, `docs` and local `dist` follow the current registered checkout, including subdirectories. Elsewhere they use the configured checkout. Each checkout has its own build products. Run one build at a time per checkout. Distribution installs into the shared Rack Pro profile and changes the running app.
-
-Start one `vcv dev` in the primary checkout. After updating the scripts, quit the old watcher with Q, reload `source scripts/vcvmon.zsh` in each terminal and restart it. From a second terminal:
-
-```zsh
+source ~/dev/computerscare-vcv-modules/scripts/vcvmon.zsh
 vcv worktrees
-vcv dev use columns
-vcv status
-vcv dev use main
+vcv dev use alpha
+vcv dev
 ```
 
-Use a branch, folder name or absolute checkout path. `main` selects the primary checkout regardless of branch. Save before switching. A switch is queued and rebuilds even when paused. A failed build leaves the previous Rack running. The watcher keeps its pause state. Check the active path with `vcv status` and watch the monitor terminal for build errors.
+With the watcher stopped, `vcv dev use` selects the next launch only. The default is `main`. While running, use another terminal to switch immediately, for example `vcv dev use bravo` or `vcv dev use main`. Save first. Rack restarts on a successful build and retains the watcher pause state. A failed build leaves the previous Rack running. Check `vcv status` for the active checkout. Hover over the colored computerscare logo to see the loaded worktree and branch even when minimized.
 
-The primary Rack plugin link must point to the primary checkout. Secondary sessions use `Rack -d -u` with a private `.vcv-rack/` in the selected checkout for settings and autosave. The watcher maintains links to the enabled plugins there and substitutes the selected computerscare checkout. Switch back to main and save any wanted patches outside the checkout before removing it. The watcher starts on primary again next time.
+Keep the primary Rack plugin link pointing to the primary checkout. Each secondary checkout has its own `.vcv-rack/` for settings and autosaves. The watcher links the enabled plugins there and substitutes the selected computerscare checkout.
+
+Run `npm ci` once per checkout. `vcv build`, `check`, `preview`, `docs` and local `dist` follow the current registered checkout, including subdirectories. Elsewhere they use the configured checkout. Run one build at a time per checkout. Distribution installs into the shared Rack Pro profile and changes the running app.
 
 For standalone UI fixtures use [the preview runner](preview/README.md). In a runner with a Rack scene, include `scripts/rack/patch.hpp` and use `testpatch::add(model, position)`, `testpatch::connect(outputPort, inputPort)` and `testpatch::clear()`. The helpers register both engine objects and widgets. Clearing also resets history.
 

@@ -105,8 +105,96 @@ struct WatcherButton : ui::Button {
     nvgRestore(args.vg);
   }
 };
+// Match the web app's assets/app-icons/icon-config.json.
+NVGcolor worktreeColor(const std::string& slot) {
+  if (slot == "alpha") return nvgRGB(240, 210, 130);
+  if (slot == "bravo") return nvgRGB(230, 140, 140);
+  if (slot == "charlie") return nvgRGB(140, 200, 140);
+  if (slot == "delta") return nvgRGB(180, 150, 210);
+  return nvgRGB(130, 170, 230);
+}
+
+// The web favicon's face in its original SVG coordinates. Draw it directly
+// so small toolbar icons stay sharp across zoom and window changes.
+void drawWorktreeLogo(NVGcontext* vg, NVGcolor color, float size) {
+  nvgSave(vg);
+  nvgTranslate(vg, 3, (28 - size) / 2);
+  nvgBeginPath(vg);
+  nvgRoundedRect(vg, 0, 0, size, size, size / 8);
+  nvgFillColor(vg, color);
+  nvgFill(vg);
+  float scale = size * .8f / 32.765f;
+  nvgTranslate(vg, (size - 27.678f * scale) / 2, size * .1f);
+  nvgScale(vg, scale, scale);
+  nvgTransform(vg, 1.47915f, -.4683f, 0, 1.84479f, -17.683f, -3.468f);
+  nvgBeginPath(vg);
+  auto polygon = [&](std::initializer_list<Vec> points) {
+    bool first = true;
+    for (Vec pt : points) {
+      if (first)
+        nvgMoveTo(vg, pt.x, pt.y);
+      else
+        nvgLineTo(vg, pt.x, pt.y);
+      first = false;
+    }
+    nvgClosePath(vg);
+  };
+  polygon({{19.35, 9.2}, {11.99, 9.32}, {11.99, 13.32}, {19.98, 13.32}});
+  polygon({{18.66, 10.66}, {18.66, 11.99}, {14.67, 11.99}, {14.67, 10.66}});
+  nvgPathWinding(vg, NVG_HOLE);
+  polygon({{29.32, 9.32}, {21.33, 9.32}, {21.33, 13.32}, {29.32, 13.32}});
+  polygon({{26.64, 10.66}, {27.23, 12.11}, {23.47, 12.2}, {23.47, 10.87}});
+  nvgPathWinding(vg, NVG_HOLE);
+  polygon({{21.33, 14.67},
+           {20, 14.67},
+           {20, 18.66},
+           {23.47, 18.7},
+           {23.47, 16.68},
+           {21.33, 16.56}});
+  polygon({{30.22, 19.9},
+           {11.95, 20.01},
+           {11.95, 22.68},
+           {14.65, 22.68},
+           {14.65, 21.34},
+           {27.97, 21.34},
+           {27.97, 22.68},
+           {30.67, 22.68}});
+  nvgFillColor(vg, nvgRGB(14, 14, 5));
+  nvgFill(vg);
+  nvgRestore(vg);
+}
+
 struct WatcherToolbar : widget::OpaqueWidget {
   std::string control, state = "offline";
+  // Identify the loaded build even while a different checkout is compiling.
+  static std::string environment(const char* key) {
+    const char* value = std::getenv(key);
+    return value ? value : "";
+  }
+  const std::string branch = environment("VCVMON_BRANCH");
+  const std::string worktree = environment("VCVMON_WORKTREE");
+  const NVGcolor accent = worktreeColor(worktree);
+  WeakPtr<ui::Tooltip> identityTip;
+  bool hasIdentity() const {
+    return !control.empty() && !branch.empty() && !worktree.empty();
+  }
+  void clearIdentityTip() {
+    if (identityTip) identityTip->requestDelete();
+    identityTip = nullptr;
+  }
+  ~WatcherToolbar() override { clearIdentityTip(); }
+  void onEnter(const EnterEvent& e) override {
+    widget::OpaqueWidget::onEnter(e);
+    if (!hasIdentity() || identityTip) return;
+    auto* tip = new ui::Tooltip;
+    tip->text = "Worktree: " + worktree + "\nBranch: " + branch;
+    identityTip = tip;
+    APP->scene->addChild(tip);
+  }
+  void onLeave(const LeaveEvent& e) override {
+    clearIdentityTip();
+    widget::OpaqueWidget::onLeave(e);
+  }
   double nextPoll = 0.;
   WatcherButton* pause = nullptr;
   WatcherButton* rebuild = nullptr;
@@ -343,12 +431,12 @@ struct WatcherToolbar : widget::OpaqueWidget {
   }
   void layout() {
     box.size = Vec(minimal ? 118 : 663, 28);
-    pause->box = Rect(Vec(minimal ? 22 : 205, 4), Vec(minimal ? 20 : 75, 20));
-    rebuild->box = Rect(Vec(minimal ? 46 : 285, 4), Vec(minimal ? 20 : 78, 20));
+    pause->box = Rect(Vec(minimal ? 25 : 205, 4), Vec(minimal ? 20 : 75, 20));
+    rebuild->box = Rect(Vec(minimal ? 48 : 285, 4), Vec(minimal ? 20 : 78, 20));
     rebuild->icon = minimal ? 6 : 0;
     rebuild->clearTip();
     saveNext->box =
-        Rect(Vec(minimal ? 70 : 368, 4), Vec(minimal ? 20 : 95, 20));
+        Rect(Vec(minimal ? 71 : 368, 4), Vec(minimal ? 20 : 95, 20));
     sizeToggle->box = Rect(Vec(minimal ? 94 : 635, 4), Vec(20, 20));
     sizeToggle->icon = minimal ? 5 : 4;
     sizeToggle->text = minimal ? "Expand toolbar" : "Minimize toolbar";
@@ -360,6 +448,9 @@ struct WatcherToolbar : widget::OpaqueWidget {
     pause->icon =
         minimal ? (state == "paused" || state == "queued" ? 2 : 1) : 0;
     saveNext->icon = minimal ? 3 : 0;
+    if (hasIdentity() && !minimal) {
+      box.size.y += 18.f;
+    }
     if (parent)
       box.pos.x = std::max(4.f, parent->box.size.x - box.size.x - 10.f);
   }
@@ -416,8 +507,15 @@ struct WatcherToolbar : widget::OpaqueWidget {
                         : state == "failed"   ? "Build failed"
                         : state == "stopped"  ? "Stopped"
                                               : "Offline";
+    if (hasIdentity()) drawWorktreeLogo(args.vg, accent, minimal ? 19 : 22);
     nvgBeginPath(args.vg);
-    nvgCircle(args.vg, 12, 14, 3);
+    nvgCircle(args.vg, hasIdentity() ? (minimal ? 20 : 34) : 12,
+              hasIdentity() && minimal ? 23 : 14, 3);
+    if (minimal && hasIdentity()) {
+      nvgStrokeWidth(args.vg, 2);
+      nvgStrokeColor(args.vg, nvgRGB(25, 29, 31));
+      nvgStroke(args.vg);
+    }
     nvgFillColor(args.vg, state == "watching" ? nvgRGB(36, 201, 166)
                           : state == "failed" ? nvgRGB(245, 93, 86)
                                               : nvgRGB(238, 202, 105));
@@ -428,7 +526,23 @@ struct WatcherToolbar : widget::OpaqueWidget {
     nvgTextAlign(args.vg, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
     nvgFillColor(args.vg, nvgRGB(230, 233, 232));
     std::string caption = std::string("vcvmon  ") + label;
-    if (!minimal) nvgText(args.vg, 22, 14, caption.c_str(), nullptr);
+    if (!minimal)
+      nvgText(args.vg, hasIdentity() ? 43 : 22, 14, caption.c_str(), nullptr);
+    if (hasIdentity() && !minimal) {
+      nvgSave(args.vg);
+      nvgIntersectScissor(args.vg, 6, 27, box.size.x - 12, 18);
+      nvgFontSize(args.vg, 11);
+      float x = 8;
+      auto field = [&](const char* name, const char* value) {
+        nvgFillColor(args.vg, nvgRGB(160, 177, 181));
+        x = nvgText(args.vg, x, 35, name, nullptr);
+        nvgFillColor(args.vg, accent);
+        x = nvgText(args.vg, x, 35, value, nullptr) + 14;
+      };
+      field("Worktree  ", worktree.c_str());
+      field("Branch  ", branch.c_str());
+      nvgRestore(args.vg);
+    }
     widget::OpaqueWidget::draw(args);
   }
 };

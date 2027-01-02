@@ -1,31 +1,23 @@
-# Resolve only registered checkouts of the configured computerscare repository.
-# "main" always means the primary checkout, regardless of its branch.
+# Slot names belong to checkouts. A branch can move without moving its color.
+typeset -ga VCV_WORKTREE_SLOTS=(main alpha bravo charlie delta)
+
 _vcv_tree () {
-	local anchor=$1 selector=$2 entry tree candidate found
-	local records
+	local anchor=$1 selector=$2 entry tree found slot=main records
 	records=$(git -C "$anchor" worktree list --porcelain -z 2>/dev/null) || return 1
-	local primary=1
 	for entry in "${(@0)records}"; do
-		case $entry in
-			"worktree "*)
-				tree=${entry#worktree }
-				if [[ $selector == main && $primary == 1 ]]; then
-					found=$tree
-					break
-				fi
-				primary=0
-				candidate=${tree:t}
-				;;
-			"branch refs/heads/"*) candidate=${entry#branch refs/heads/} ;;
-			*) continue ;;
-		esac
-		if [[ "$selector" == "$candidate" || "$selector" == "$tree" ]]; then
+		[[ $entry == "worktree "* ]] || continue
+		tree=${entry#worktree }
+		# Internally we also validate absolute paths for local builds and
+		# requests already resolved by the CLI.
+		if [[ "$selector" == "$tree" || "$selector" == "${slot:-${tree:t}}" ]]; then
 			if [[ -n $found && "$found" != "$tree" ]]; then
-				print -u2 "vcv: ambiguous worktree, use its absolute path"
+				print -u2 "vcv: multiple checkouts for $selector"
 				return 1
 			fi
 			found=$tree
+			[[ $selector == main ]] && break
 		fi
+		slot=""
 	done
 	[[ -n $found && -f "$found/plugin.json" && -e "$found/.git" ]] || return 1
 	# A prunable worktree path could have been replaced by a different repo.
@@ -33,6 +25,21 @@ _vcv_tree () {
 	local selected=$(git -C "$found" rev-parse --path-format=absolute --git-common-dir)
 	[[ -n $common && "$selected" -ef "$common" ]] || return 1
 	print -r -- "$found"
+}
+
+_vcv_list_trees () {
+	local slot tree branch marker active=""
+	[[ -s "$VCVMON_PAUSE.active" ]] && active=$(<"$VCVMON_PAUSE.active")
+	for slot in $VCV_WORKTREE_SLOTS; do
+		if ! tree=$(_vcv_tree "$VCVMON_REPO" "$slot"); then
+			printf '  %-8s %s\n' "$slot" "not set up"
+			continue
+		fi
+		branch=$(git -C "$tree" symbolic-ref --short -q HEAD || git -C "$tree" rev-parse --short HEAD)
+		marker=" "
+		[[ $tree == "$active" ]] && marker="*"
+		printf '%s %-8s %-20s %s\n' "$marker" "$slot" "$branch" "$tree"
+	done
 }
 
 _vcv_local_repo () {
@@ -43,22 +50,32 @@ _vcv_local_repo () {
 
 _vcv_request_tree () {
 	local target
+	(( ${VCV_WORKTREE_SLOTS[(Ie)$1]} )) || {
+		print -u2 "vcv: choose a worktree: $VCV_WORKTREE_SLOTS"
+		return 1
+	}
 	target=$(_vcv_tree "$VCVMON_REPO" "$1") || {
 		print -u2 "vcv: unknown worktree '$1'. See vcv worktrees."
 		return 1
 	}
 	# Publish the whole request at once, separately from toolbar commands.
-	[[ -s "$VCVMON_PAUSE.active" ]] || {
-		print -u2 "vcv: start or restart the worktree-aware watcher with vcv dev"
-		return 1
-	}
 	local probe
 	zmodload zsh/system || return 1
+	touch "$VCVMON_PAUSE.lock" || return 1
 	if zsystem flock -t 0 -f probe "$VCVMON_PAUSE.lock" 2>/dev/null; then
-		zsystem flock -u "$probe"
-		print -u2 "vcv: watcher is offline"
-		return 1
+		# Serialize the next launch selection with watcher startup.
+		{
+			print -r -- "$target" > "$VCVMON_PAUSE.next" || return 1
+			print -r -- "Next vcv dev: $target"
+		} always {
+			zsystem flock -u "$probe"
+		}
+		return 0
 	fi
+	[[ -s "$VCVMON_PAUSE.active" ]] || {
+		print -u2 "vcv: watcher starting or outdated. Check vcv status."
+		return 1
+	}
 	local request
 	request=$(mktemp "$VCVMON_PAUSE.use.XXXXXX") || return 1
 	if ! print -r -- "$target" > "$request" || ! ln "$request" "$VCVMON_PAUSE.use" 2>/dev/null; then

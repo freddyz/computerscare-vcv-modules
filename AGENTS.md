@@ -2,7 +2,7 @@
 
 ## Parallel development
 
-- Use one branch per checkout. Keep worktrees outside the main repository, for example in `~/dev/vcv-worktrees/<feature>`. Check `git status -sb` and `git worktree list` before editing. Run `npm ci` in a fresh checkout.
+- Keep the five worktree names fixed. The primary checkout is `main`. Reuse `~/dev/vcv-worktrees/{alpha,bravo,charlie,delta}` for feature branches. Check `git status -sb` and `git worktree list` before editing. Keep each assigned branch and its pending edits in place unless asked to switch. Run `npm ci` in a fresh checkout.
 - Run project scripts from your assigned checkout. Keep builds, tests and previews under its ignored `build/` directory. Use unique temporary directories for scratch files. Serialize builds within one checkout.
 - The interactive Rack watcher is shared. Leave it and its plugin links alone unless asked to switch or restart it. Use `scripts/preview-module.sh` and `scripts/test-rack.sh` for independent work. See [worktree commands](scripts/README.md#parallel-worktrees).
 - Use `scripts/rack/patch.hpp` for Rack test and preview fixtures that add modules or connect ports.

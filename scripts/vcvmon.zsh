@@ -15,7 +15,7 @@
 
 : ${VCVMON_PAUSE:=/tmp/vcvmon.pause}
 : ${VCVMON_RACK:=$HOME/dev/VCV-Rack/Rack}
-VCVMON_VERSION=worktrees-v1
+VCVMON_VERSION=worktrees-v2
 : ${VCVMON_REPO:=${${(%):-%x}:A:h:h}}
 : ${VCVMON_SDK:=$HOME/dev/VCV-Rack/Rack-SDK}
 : ${VCVMON_APP:=/Applications/VCV Rack 2 Pro.app}
@@ -50,6 +50,7 @@ _vcvmon_stamp () {
 		\( -name '*.cpp' -o -name '*.hpp' -o -name '*.svg' -o -name 'plugin.json' -o -name 'Makefile' \) -print0 \
 		| xargs -0 stat -f '%m %z %N' 2>/dev/null \
 		| cksum
+	git -C "$VCVMON_REPO" symbolic-ref --short -q HEAD 2>/dev/null || true
 }
 
 # Rack's `make plugins` also tries to build archives and installed binaries.
@@ -161,6 +162,16 @@ _vcvmon_dev () {
 		zsystem flock -u "$watcher_lock_fd"
 		return 1
 	fi
+	if [[ -f "$VCVMON_PAUSE.next" ]]; then
+		local selected=$(<"$VCVMON_PAUSE.next")
+		rm -f "$VCVMON_PAUSE.next"
+		if [[ -z $main_link ]] || ! VCVMON_REPO=$(_vcv_tree "$main_repo" "$selected"); then
+			print -u2 "vcvmon: selected worktree unavailable: $selected"
+			zsystem flock -u "$watcher_lock_fd"
+			return 1
+		fi
+		[[ $VCVMON_REPO == "$main_repo" ]] || tree_user="$VCVMON_REPO/.vcv-rack"
+	fi
 	local quitting=0
 	trap 'quitting=1' INT TERM HUP
 	rm -f "$VCVMON_PAUSE" "$VCVMON_PAUSE.command" "$VCVMON_PAUSE.use" "$VCVMON_PAUSE.active"
@@ -181,6 +192,10 @@ _vcvmon_dev () {
 			# skips that temporary link. Resolve against this checkout instead.
 			local -a args=(-d)
 			[[ -n $tree_user ]] && args+=(-u "$tree_user")
+			export VCVMON_BRANCH="$(git -C "$VCVMON_REPO" symbolic-ref --short -q HEAD 2>/dev/null || git -C "$VCVMON_REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)"
+			export VCVMON_WORKTREE="${VCVMON_REPO:t}"
+			[[ -n $tree_user ]] || export VCVMON_WORKTREE=main
+			print -r -- "vcvmon: launching $VCVMON_BRANCH from $VCVMON_REPO"
 			VCVMON_CONTROL="$VCVMON_PAUSE" \
 				DYLD_LIBRARY_PATH="$VCVMON_RACK${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
 				exec ./Rack "${args[@]}" 2> >(tee -a -- "$dev_log" >&2)
