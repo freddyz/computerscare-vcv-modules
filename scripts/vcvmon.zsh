@@ -15,7 +15,7 @@
 
 : ${VCVMON_PAUSE:=/tmp/vcvmon.pause}
 : ${VCVMON_RACK:=$HOME/dev/VCV-Rack/Rack}
-VCVMON_VERSION=toolbar-v7
+VCVMON_VERSION=worktrees-v1
 : ${VCVMON_REPO:=${${(%):-%x}:A:h:h}}
 : ${VCVMON_SDK:=$HOME/dev/VCV-Rack/Rack-SDK}
 : ${VCVMON_APP:=/Applications/VCV Rack 2 Pro.app}
@@ -43,6 +43,7 @@ _vcvmon_banner () {
 _vcvmon_stamp () {
 	find "$VCVMON_REPO" \
 		\( -path "$VCVMON_REPO/.git" -o \
+		   -path "$VCVMON_REPO/.vcv-rack" -o \
 		   -path "$VCVMON_REPO/build" -o \
 		   -path "$VCVMON_REPO/dist" -o \
 		   -path "$VCVMON_REPO/scripts" \) -prune -o \
@@ -59,6 +60,10 @@ _vcvmon_build_dev () {
 		local plugin_dir
 		for plugin_dir in plugins/*(N); do
 			[[ -d "$plugin_dir" ]] || continue
+			if [[ -n ${main_link:-} && "$plugin_dir" -ef "$main_link" ]]; then
+				make -C "$VCVMON_REPO" RACK_DIR="$VCVMON_RACK" || exit $?
+				continue
+			fi
 			[[ -f "$plugin_dir/Makefile" || -f "$plugin_dir/makefile" || -f "$plugin_dir/GNUmakefile" ]] || continue
 			if [[ ${plugin_dir:A} == ${VCVMON_RACK:A:h}/plugins/* ||
 			      ( -L ".vcv-links/${plugin_dir:t}" && "$plugin_dir" -ef ".vcv-links/${plugin_dir:t}" ) ]]; then
@@ -69,7 +74,10 @@ _vcvmon_build_dev () {
 				make -C "$plugin_dir" || exit $?
 			fi
 		done
-		make all
+		make all || exit $?
+		if [[ -n ${tree_user:-} ]]; then
+			_vcv_tree_plugins "$tree_user" "$VCVMON_REPO" "$main_link" || exit 1
+		fi
 	)
 }
 
@@ -142,9 +150,20 @@ _vcvmon_dev () {
 		return 1
 	fi
 	print -r -- "vcvmon: development Rack log $dev_log"
+	local main_repo main_link="" tree_user="" plugin
+	main_repo=$(_vcv_tree "$VCVMON_REPO" main) || main_repo=$VCVMON_REPO
+	local VCVMON_REPO=$main_repo
+	for plugin in "$VCVMON_RACK"/plugins/*(N-/); do
+		if [[ "$plugin" -ef "$main_repo" ]]; then main_link=$plugin; break; fi
+	done
+	if [[ -e "$main_repo/.git" && -z $main_link ]]; then
+		print -u2 "vcvmon: expected a plugin link to $main_repo under $VCVMON_RACK/plugins"
+		zsystem flock -u "$watcher_lock_fd"
+		return 1
+	fi
 	local quitting=0
 	trap 'quitting=1' INT TERM HUP
-	rm -f "$VCVMON_PAUSE" "$VCVMON_PAUSE.command"
+	rm -f "$VCVMON_PAUSE" "$VCVMON_PAUSE.command" "$VCVMON_PAUSE.use" "$VCVMON_PAUSE.active"
 
 	local key runner_pid=0 stamp next_stamp dirty=0 failed=0 command
 	_vcvmon_status () {
@@ -160,9 +179,11 @@ _vcvmon_dev () {
 			cd "$VCVMON_RACK" || exit 1
 			# Release plugins link to /tmp/Rack2/libRack.dylib, but Rack -d
 			# skips that temporary link. Resolve against this checkout instead.
+			local -a args=(-d)
+			[[ -n $tree_user ]] && args+=(-u "$tree_user")
 			VCVMON_CONTROL="$VCVMON_PAUSE" \
 				DYLD_LIBRARY_PATH="$VCVMON_RACK${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
-				exec ./Rack -d 2> >(tee -a -- "$dev_log" >&2)
+				exec ./Rack "${args[@]}" 2> >(tee -a -- "$dev_log" >&2)
 		) &!
 		runner_pid=$!
 	}
@@ -183,7 +204,7 @@ _vcvmon_dev () {
 		[[ -n "$message" ]] && _vcvmon_banner "1;30;42" "$message"
 		_vcvmon_status building
 		failed=0
-		if ! _vcvmon_build_dev; then
+		if [[ -n $main_link && ! "$main_link" -ef "$main_repo" ]] || ! _vcvmon_build_dev; then
 			failed=1; dirty=0; _vcvmon_status failed
 			_vcvmon_banner "1;97;41" "VCVMON BUILD FAILED - Rack left running   [r] retry"
 			return 1
@@ -191,9 +212,28 @@ _vcvmon_dev () {
 		# Dev rebuilds must also clean up a stuck owned Rack, just like Ctrl+C.
 		_vcvmon_stop_rack 1 || { failed=1; dirty=0; _vcvmon_status failed; return 1; }
 		_vcvmon_start_rack || { failed=1; dirty=0; _vcvmon_status failed; return 1; }
+		print -r -- "$VCVMON_REPO" > "$VCVMON_PAUSE.active.tmp"
+		mv -f "$VCVMON_PAUSE.active.tmp" "$VCVMON_PAUSE.active"
 		stamp=$build_stamp
 		dirty=0
 		if [[ -f "$VCVMON_PAUSE" ]]; then _vcvmon_status paused; else _vcvmon_status watching; fi
+	}
+
+	_vcvmon_switch () {
+		local target old_repo=$VCVMON_REPO old_user=$tree_user old_dirty=$dirty
+		target=$(_vcv_tree "$main_repo" "$1") || { print -u2 "vcvmon: invalid worktree"; return 1; }
+		[[ -n $main_link ]] || { print -u2 "vcvmon: missing primary plugin link"; return 1; }
+		[[ $target != "$old_repo" ]] || return 0
+		VCVMON_REPO=$target
+		tree_user=""
+		[[ $target != "$main_repo" ]] && tree_user="$target/.vcv-rack"
+		if ! _vcvmon_restart_rack "VCVMON switching to $target"; then
+			print -u2 "vcvmon: switch failed. Still watching $old_repo"
+			VCVMON_REPO=$old_repo
+			tree_user=$old_user
+			dirty=$old_dirty
+			return 1
+		fi
 	}
 
 	_vcvmon_banner "1;30;42" "VCVMON $VCVMON_VERSION dev RUNNING   [space] pause/resume   [r] rebuild   [q] quit"
@@ -225,6 +265,10 @@ _vcvmon_dev () {
 					;;
 			esac
 
+			if [[ -s "$VCVMON_PAUSE.use" ]]; then
+				_vcvmon_switch "$(<"$VCVMON_PAUSE.use")" || true
+				rm -f "$VCVMON_PAUSE.use"
+			fi
 			now=$(date +%s)
 			if (( now != last_scan )); then
 				last_scan=$now
@@ -249,7 +293,7 @@ _vcvmon_dev () {
 	} always {
 		trap '' INT TERM HUP
 		_vcvmon_stop_rack 1 || true
-		rm -f "$VCVMON_PAUSE" "$VCVMON_PAUSE.command"
+		rm -f "$VCVMON_PAUSE" "$VCVMON_PAUSE.command" "$VCVMON_PAUSE.use" "$VCVMON_PAUSE.active"
 		zsystem flock -u "$watcher_lock_fd"
 		_vcvmon_status stopped
 		_vcvmon_banner "1;97;41" "VCVMON STOPPED"
@@ -261,5 +305,6 @@ alias vcvpause='touch $VCVMON_PAUSE; echo "vcvmon paused"'
 alias vcvresume='rm -f $VCVMON_PAUSE; echo "vcvmon resumed"'
 
 # Existing .zshrc files source this file directly.
+source "${${(%):-%x}:A:h}/vcv-worktrees.zsh"
 source "${${(%):-%x}:A:h}/vcv-dist.zsh"
 source "${${(%):-%x}:A:h}/vcv.zsh"

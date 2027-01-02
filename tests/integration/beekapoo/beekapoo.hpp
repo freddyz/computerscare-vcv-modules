@@ -1,3 +1,4 @@
+#include "../../../scripts/rack/patch.hpp"
 // Isolated Rack-engine integration test, not connected to a live Rack process.
 namespace beekapoofixture {
 struct ProtectedQuantity : engine::ParamQuantity {
@@ -338,10 +339,7 @@ void renderBeekapooPreview(plugin::Plugin& plugin,const std::string& output,floa
       plugin.models.remove(gain);plugin.models.remove(mapper);plugin.models.remove(modelBeekapooPreview);delete gain;delete mapper;
     }
   } cleanup{plugin,gainModel,mapperModel};
-  auto add=[&](plugin::Model* model,Vec pos){
-    auto* m=model->createModule();APP->engine->addModule(m);
-    auto* w=model->createModuleWidget(m);w->box.pos=pos;rack->addModule(w);return w;
-  };
+  auto add = testpatch::add;
   if (std::getenv("BEEKAPOO_INPUT_ROUTES")) {testBeekInputRoutes(add,require);return;}
   if (const char* count=std::getenv("BEEKAPOO_CABLE_FUZZ")) {
     testBeekCableFuzz(gainModel,add,require,std::stoi(count));

@@ -14,7 +14,22 @@ vcv () {
 	local action=${1:-help}
 	(( $# )) && shift
 	case $action in
-		dev) (( $# == 0 )) || { print -u2 "Usage: vcv dev"; return 1; }; _vcvmon_dev ;;
+		build|check|docs|preview|dist)
+			local VCVMON_REPO="$(_vcv_local_repo)"
+			;;
+	esac
+	case $action in
+		worktrees) git -C "$VCVMON_REPO" worktree list ;;
+		dev)
+			if (( $# == 0 )); then
+				_vcvmon_dev
+			elif (( $# == 2 )) && [[ $1 == use ]]; then
+				_vcv_request_tree "$2"
+			else
+				print -u2 "Usage: vcv dev [use WORKTREE]"
+				return 1
+			fi
+			;;
 		mon) vcvmon "$@" ;;
 		dist) _vcv_dist "$@" ;;
 		plugins) _vcv_plugins "$@" ;;
@@ -29,7 +44,10 @@ vcv () {
 				if [[ $state != building ]] && (( $(date +%s) - last > 5 )); then state=offline; fi
 			fi
 			print -r -- "vcv dev: $state"
-			print -r -- "Repo: $VCVMON_REPO"
+			local active=$VCVMON_REPO
+			[[ -s "$VCVMON_PAUSE.active" ]] && active=$(<"$VCVMON_PAUSE.active")
+			print -r -- "Repo: $active"
+			[[ -s "$VCVMON_PAUSE.use" ]] && print -r -- "Requested: $(<"$VCVMON_PAUSE.use")"
 			print -r -- "Rack: $VCVMON_RACK"
 			;;
 		logs) tail -n 60 -F "${VCVMON_DEV_LOG:-$VCVMON_RACK/vcvmon.log}" ;;
@@ -38,6 +56,8 @@ vcv () {
 		preview) (cd "$VCVMON_REPO" && scripts/preview-module.sh "$@") ;;
 		help|-h|--help)
 			print -r -- 'vcv dev                       Build, launch and watch dev Rack
+vcv worktrees                 List local worktrees and branches
+vcv dev use WORKTREE          Switch the live watcher by branch, folder or main
 vcv dist [latest|library|VERSION]  Build locally or install a release and open Rack
   latest uses GitHub, library matches the VCV Library version
 vcv plugins [list|reset]      List plugins or disable CLI-managed links
@@ -66,7 +86,9 @@ vcvmon () {
 
 _vcv_complete () {
 	if (( CURRENT == 2 )); then
-		compadd dev dist plugins preset pause resume rebuild status logs build check preview docs help
+		compadd dev worktrees dist plugins preset pause resume rebuild status logs build check preview docs help
+	elif [[ $words[2] == dev && CURRENT -eq 3 ]]; then
+		compadd use
 	elif [[ $words[2] == plugins && CURRENT -eq 3 ]]; then
 		compadd list on off reset build
 	elif [[ $words[2] == plugins || $words[2] == preset ]]; then

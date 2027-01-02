@@ -49,7 +49,6 @@ int main(){
   bool invalid=false; try { phlooper::readAudioIndex(dir); } catch(const std::exception&) {invalid=true;}
   check(invalid,"invalid references are rejected");
   for(auto name:{mono,stereo,erased,std::string("audio-index.txt")})std::remove((dir+"/"+name).c_str());
-  rmdir(dir.c_str());
 
   for(int i=0;i<6;++i) check(phlooper::expansionSource(i,2,1)==i%2,"Cycle repeats two source recordings into six loops");
   check(phlooper::expansionSource(5,1,0)==0,"Normal broadcasts one recording");
@@ -268,10 +267,11 @@ int main(){
   s.mode=0;s.offset=20;s.start=0;s.length=1;e.resetHeads();
   for(int i=0;i<1000;++i)e.process(in,48000,s,0,0,0,0,0,false);
   check(e.head[1]>=1000,"positive time offsets add silence beyond original length");
-  phlooper::saveWav("/tmp/phlooper-test.wav",e.audio[0].get(),e.size,false);
-  auto wav=phlooper::loadWav("/tmp/phlooper-test.wav");
+  const std::string wavPath = dir + "/test.wav";
+  phlooper::saveWav(wavPath,e.audio[0].get(),e.size,false);
+  auto wav=phlooper::loadWav(wavPath);
   check(wav.channels==1&&wav.samples.size()==1000&&std::fabs(wav.samples[50]-.2f)<1e-6,"mono float WAV roundtrip preserves audio scale");
-  std::remove("/tmp/phlooper-test.wav");
+  std::remove(wavPath.c_str());
   phlooper::Engine highRate(4800);highRate.begin(true);
   for(int i=0;i<4000;++i)highRate.process(in,192000,s,0,0,0,0,0,true);
   highRate.finish();check(highRate.size==1000,"recording duration is independent of Rack sample rate");
@@ -342,12 +342,13 @@ int main(){
     int format=variant==1||variant==3?3:1;
     int bits=variant==0?8:variant==1?64:variant==2?24:32;
     int channels=variant==3?4:variant==2?2:1;
-    wavFixture("/tmp/phlooper-format-test.wav",format,bits,channels,variant>=2);
-    auto decoded=phlooper::loadWav("/tmp/phlooper-format-test.wav");
+    wavFixture(wavPath.c_str(),format,bits,channels,variant>=2);
+    auto decoded=phlooper::loadWav(wavPath);
     check(decoded.channels==channels&&decoded.samples.size()==size_t(2*channels),"broader WAV formats preserve frame and channel counts");
     for(float value:decoded.samples)check(std::fabs(value-.5f)<1e-6,"PCM8, float64 and extensible WAV decode correctly");
   }
-  std::remove("/tmp/phlooper-format-test.wav");
+  std::remove(wavPath.c_str());
+  rmdir(dir.c_str());
   phlooper::Engine resumed(e.limit);resumed.size=e.size;
   resumed.head=e.head;resumed.activeStart=e.activeStart;
   for(int v=0;v<16;++v){

@@ -254,11 +254,12 @@ static_analysis() {
 
 build() {
   echo "==> Building..."
-  make
+  make RACK_DIR="$RACK_DIR"
 }
 
 run_tests() {
   echo "==> Tests..."
+  mkdir -p build/tests
   # Compile optimized tests with assertions enabled. Large seeded runs should
   # exercise the generator, not spend CI time in unoptimized STL operations.
   local JANSSON_FLAGS
@@ -273,51 +274,51 @@ run_tests() {
   fi
   python3 tests/test_manuals.py
   python3 tests/test_packaged_assets.py
-  g++ -O1 -std=c++11 -I src -I"$RACK_INCLUDE_DIR" -I"$RACK_DEP_INCLUDE_DIR" tests/module_history_test.cpp "${JANSSON_FLAGS[@]}" -o /tmp/cs_module_history_test
-  /tmp/cs_module_history_test
-  g++ -O1 -std=c++11 -I src -I"$RACK_DEP_INCLUDE_DIR" tests/computerscare_font_test.cpp -o /tmp/cs_font_test
-  /tmp/cs_font_test
-  g++ -O1 -std=c++11 -I src tests/control_contrast_test.cpp -o /tmp/cs_control_contrast_test
-  /tmp/cs_control_contrast_test
+  g++ -O1 -std=c++11 -I src -I"$RACK_INCLUDE_DIR" -I"$RACK_DEP_INCLUDE_DIR" tests/module_history_test.cpp "${JANSSON_FLAGS[@]}" -o build/tests/cs_module_history_test
+  build/tests/cs_module_history_test
+  g++ -O1 -std=c++11 -I src -I"$RACK_DEP_INCLUDE_DIR" tests/computerscare_font_test.cpp -o build/tests/cs_font_test
+  build/tests/cs_font_test
+  g++ -O1 -std=c++11 -I src tests/control_contrast_test.cpp -o build/tests/cs_control_contrast_test
+  build/tests/cs_control_contrast_test
   python3 scripts/generate-beekapoo-port-rules.py
   python3 tests/test_beekapoo_port_rules.py
-  g++ -O1 -std=c++11 -I src -I build/tests tests/beekapoo_patch_planner_test.cpp -o /tmp/cs_beekapoo_patch_planner_test
-  /tmp/cs_beekapoo_patch_planner_test
-  g++ -O1 -std=c++11 -I src tests/patch_save_naming_test.cpp -o /tmp/cs_patch_save_naming_test
-  /tmp/cs_patch_save_naming_test
-  g++ -O1 -std=c++11 -I src tests/voly_pector_keyboard_test.cpp -o /tmp/cs_voly_keyboard_test
-  /tmp/cs_voly_keyboard_test
-  g++ -O1 -std=c++11 -I src tests/voly_pector_layout_test.cpp -o /tmp/cs_voly_layout_test
-  /tmp/cs_voly_layout_test
-  g++ -O1 -std=c++17 -o /tmp/cs_test src/test.cpp src/dtpulse.cpp
-  /tmp/cs_test
-  g++ -O1 -std=c++11 -I src tests/polyphonic_mapping_test.cpp -o /tmp/cs_polyphonic_mapping_test
-  /tmp/cs_polyphonic_mapping_test
+  g++ -O1 -std=c++11 -I src -I build/tests tests/beekapoo_patch_planner_test.cpp -o build/tests/cs_beekapoo_patch_planner_test
+  build/tests/cs_beekapoo_patch_planner_test
+  g++ -O1 -std=c++11 -I src tests/patch_save_naming_test.cpp -o build/tests/cs_patch_save_naming_test
+  build/tests/cs_patch_save_naming_test
+  g++ -O1 -std=c++11 -I src tests/voly_pector_keyboard_test.cpp -o build/tests/cs_voly_keyboard_test
+  build/tests/cs_voly_keyboard_test
+  g++ -O1 -std=c++11 -I src tests/voly_pector_layout_test.cpp -o build/tests/cs_voly_layout_test
+  build/tests/cs_voly_layout_test
+  g++ -O1 -std=c++17 -o build/tests/cs_test src/test.cpp src/dtpulse.cpp
+  build/tests/cs_test
+  g++ -O1 -std=c++11 -I src tests/polyphonic_mapping_test.cpp -o build/tests/cs_polyphonic_mapping_test
+  build/tests/cs_polyphonic_mapping_test
   python3 scripts/generate-blunch-help.py --check
-  g++ -O1 -std=c++11 -I src tests/blunch_time_bake_test.cpp src/BlunchLanguage/Tokenizer.cpp src/BlunchLanguage/Parser.cpp src/BlunchLanguage/Evaluator.cpp -o /tmp/cs_blunch_time_bake_test
-  /tmp/cs_blunch_time_bake_test
-  g++ -O1 -std=c++11 -I src tests/phlooper_test.cpp -o /tmp/cs_phlooper_test
-  /tmp/cs_phlooper_test
-  g++ -O1 -std=c++11 -I src tests/text_editor_logic_test.cpp -o /tmp/cs_text_editor_logic_test
-  /tmp/cs_text_editor_logic_test
-  g++ -O1 -std=c++11 -I src tests/blunch_sequencer_runtime_test.cpp -o /tmp/cs_blunch_sequencer_runtime_test
-  /tmp/cs_blunch_sequencer_runtime_test
-  g++ -O1 -std=c++11 -I src tests/blunch_sequencer_engine_test.cpp src/Blunch/BlunchSequencerEngine.cpp -o /tmp/cs_blunch_sequencer_engine_test
-  /tmp/cs_blunch_sequencer_engine_test
-  g++ -O1 -std=c++11 -I src tests/blunch_program_compiler_test.cpp src/Blunch/BlunchProgramCompiler.cpp src/BlunchLanguage/Tokenizer.cpp src/BlunchLanguage/Parser.cpp src/BlunchLanguage/Evaluator.cpp -o /tmp/cs_blunch_program_compiler_test
-  /tmp/cs_blunch_program_compiler_test
-  g++ -O1 -std=c++11 -I src -I"$RACK_INCLUDE_DIR" -I"$RACK_DEP_INCLUDE_DIR" tests/blunch_keyboard_shortcuts_test.cpp src/Blunch/BlunchKeyboardShortcuts.cpp -o /tmp/cs_blunch_keyboard_shortcuts_test
-  /tmp/cs_blunch_keyboard_shortcuts_test
-  g++ -O1 -std=c++11 -I src tests/blunch_editor_views_test.cpp src/Blunch/BlunchEditorViews.cpp -o /tmp/cs_blunch_editor_views_test
-  /tmp/cs_blunch_editor_views_test
-  python3 scripts/generate-blunch-random-test-fixture.py /tmp/cs_blunch_random_fixture.hpp
-  g++ -O1 -std=c++11 -I src -include /tmp/cs_blunch_random_fixture.hpp tests/beekapoo_name_generator_test.cpp src/Blunch/BlunchRandomProgram.cpp "${JANSSON_FLAGS[@]}" -o /tmp/cs_beekapoo_name_generator_test
-  /tmp/cs_beekapoo_name_generator_test
+  g++ -O1 -std=c++11 -I src tests/blunch_time_bake_test.cpp src/BlunchLanguage/Tokenizer.cpp src/BlunchLanguage/Parser.cpp src/BlunchLanguage/Evaluator.cpp -o build/tests/cs_blunch_time_bake_test
+  build/tests/cs_blunch_time_bake_test
+  g++ -O1 -std=c++11 -I src tests/phlooper_test.cpp -o build/tests/cs_phlooper_test
+  build/tests/cs_phlooper_test
+  g++ -O1 -std=c++11 -I src tests/text_editor_logic_test.cpp -o build/tests/cs_text_editor_logic_test
+  build/tests/cs_text_editor_logic_test
+  g++ -O1 -std=c++11 -I src tests/blunch_sequencer_runtime_test.cpp -o build/tests/cs_blunch_sequencer_runtime_test
+  build/tests/cs_blunch_sequencer_runtime_test
+  g++ -O1 -std=c++11 -I src tests/blunch_sequencer_engine_test.cpp src/Blunch/BlunchSequencerEngine.cpp -o build/tests/cs_blunch_sequencer_engine_test
+  build/tests/cs_blunch_sequencer_engine_test
+  g++ -O1 -std=c++11 -I src tests/blunch_program_compiler_test.cpp src/Blunch/BlunchProgramCompiler.cpp src/BlunchLanguage/Tokenizer.cpp src/BlunchLanguage/Parser.cpp src/BlunchLanguage/Evaluator.cpp -o build/tests/cs_blunch_program_compiler_test
+  build/tests/cs_blunch_program_compiler_test
+  g++ -O1 -std=c++11 -I src -I"$RACK_INCLUDE_DIR" -I"$RACK_DEP_INCLUDE_DIR" tests/blunch_keyboard_shortcuts_test.cpp src/Blunch/BlunchKeyboardShortcuts.cpp -o build/tests/cs_blunch_keyboard_shortcuts_test
+  build/tests/cs_blunch_keyboard_shortcuts_test
+  g++ -O1 -std=c++11 -I src tests/blunch_editor_views_test.cpp src/Blunch/BlunchEditorViews.cpp -o build/tests/cs_blunch_editor_views_test
+  build/tests/cs_blunch_editor_views_test
+  python3 scripts/generate-blunch-random-test-fixture.py build/tests/cs_blunch_random_fixture.hpp
+  g++ -O1 -std=c++11 -I src -include build/tests/cs_blunch_random_fixture.hpp tests/beekapoo_name_generator_test.cpp src/Blunch/BlunchRandomProgram.cpp "${JANSSON_FLAGS[@]}" -o build/tests/cs_beekapoo_name_generator_test
+  build/tests/cs_beekapoo_name_generator_test
   python3 tests/test_beekapoo_name_json.py
-  g++ -O1 -std=c++11 -I src -include /tmp/cs_blunch_random_fixture.hpp tests/blunch_language_test.cpp src/Blunch/BlunchRandomProgram.cpp src/BlunchLanguage/Tokenizer.cpp src/BlunchLanguage/Parser.cpp src/BlunchLanguage/Evaluator.cpp "${JANSSON_FLAGS[@]}" -o /tmp/cs_blunch_language_test
-  /tmp/cs_blunch_language_test
-  g++ -O1 -std=c++11 -I src tests/text_editor_undo_test.cpp -o /tmp/cs_text_editor_undo_test
-  /tmp/cs_text_editor_undo_test
+  g++ -O1 -std=c++11 -I src -include build/tests/cs_blunch_random_fixture.hpp tests/blunch_language_test.cpp src/Blunch/BlunchRandomProgram.cpp src/BlunchLanguage/Tokenizer.cpp src/BlunchLanguage/Parser.cpp src/BlunchLanguage/Evaluator.cpp "${JANSSON_FLAGS[@]}" -o build/tests/cs_blunch_language_test
+  build/tests/cs_blunch_language_test
+  g++ -O1 -std=c++11 -I src tests/text_editor_undo_test.cpp -o build/tests/cs_text_editor_undo_test
+  build/tests/cs_text_editor_undo_test
   echo "    OK."
 }
 

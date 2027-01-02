@@ -51,6 +51,35 @@ Optional `~/.config/vcv/presets.toml` sets replace the managed plugin list. Appl
 synthesis = ["Bogaudio"]
 ```
 
+## Parallel worktrees
+
+Use one checkout per feature. From the main checkout, choose a base commit containing the tooling and create a sibling worktree.
+
+```zsh
+git worktree add -b feature/columns ~/dev/vcv-worktrees/columns HEAD
+cd ~/dev/vcv-worktrees/columns
+npm ci
+vcv check
+vcv preview blunch
+```
+
+`vcv build`, `check`, `preview`, `docs` and local `dist` follow the current registered checkout, including subdirectories. Elsewhere they use the configured checkout. Each checkout has its own build products. Run one build at a time per checkout. Distribution installs into the shared Rack Pro profile and changes the running app.
+
+Start one `vcv dev` in the primary checkout. After updating the scripts, quit the old watcher with Q, reload `source scripts/vcvmon.zsh` in each terminal and restart it. From a second terminal:
+
+```zsh
+vcv worktrees
+vcv dev use columns
+vcv status
+vcv dev use main
+```
+
+Use a branch, folder name or absolute checkout path. `main` selects the primary checkout regardless of branch. Save before switching. A switch is queued and rebuilds even when paused. A failed build leaves the previous Rack running. The watcher keeps its pause state. Check the active path with `vcv status` and watch the monitor terminal for build errors.
+
+The primary Rack plugin link must point to the primary checkout. Secondary sessions use `Rack -d -u` with a private `.vcv-rack/` in the selected checkout for settings and autosave. The watcher maintains links to the enabled plugins there and substitutes the selected computerscare checkout. Switch back to main and save any wanted patches outside the checkout before removing it. The watcher starts on primary again next time.
+
+For standalone UI fixtures use [the preview runner](preview/README.md). In a runner with a Rack scene, include `scripts/rack/patch.hpp` and use `testpatch::add(model, position)`, `testpatch::connect(outputPort, inputPort)` and `testpatch::clear()`. The helpers register both engine objects and widgets. Clearing also resets history.
+
 ## Development watcher
 
 `vcv dev` (also `vcvmon`) builds source plugins and Rack, launches dev Rack and watches computerscare. Use `vcv pause`, `vcv resume`, `vcv rebuild`, `vcv status` or `vcv logs` from another terminal. Logs append to `vcvmon.log` in the Rack checkout unless `VCVMON_DEV_LOG` is set. `vcv build`, `vcv check` and `vcv preview blunch` run the corresponding project scripts.
@@ -80,7 +109,7 @@ VCVMON_USER_DIR="$HOME/Library/Application Support/Rack2"
 
 For an older Rack installation or a custom user folder, set `VCVMON_USER_DIR` to that folder. Dist mode currently targets macOS and chooses the native CPU architecture.
 
-Run the isolated watcher tests with `zsh tests/vcvmon_test.zsh`, `zsh tests/vcv_cli_test.zsh` and `python3 tests/vcvmon_process_test.py`. These use a temporary fake Rack app and plugin folder and do not touch the installed app.
+Run the isolated watcher tests with `zsh tests/vcv_worktrees_test.zsh`, `zsh tests/vcvmon_test.zsh`, `zsh tests/vcv_cli_test.zsh` and `python3 tests/vcvmon_process_test.py`. These use a temporary fake Rack app and plugin folder and do not touch the installed app.
 
 The toolbar has **Save version**, **Save branch**, and **Options**. Both save actions switch to the new patch and add it to Recent Files.
 

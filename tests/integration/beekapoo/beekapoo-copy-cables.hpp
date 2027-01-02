@@ -5,13 +5,7 @@ void testBeekCopyCables(const std::string& output, float scale, Add add, Require
   auto* rack = APP->scene->rack;
   auto* utility = plugin::getModel("Fundamental", "8vert");
   require(utility, "Copy wiring test needs Fundamental 8vert");
-  auto connect = [&](app::PortWidget* out, app::PortWidget* in) {
-    auto* c = new engine::Cable;
-    c->outputModule = out->module; c->outputId = out->portId;
-    c->inputModule = in->module; c->inputId = in->portId;
-    APP->engine->addCable(c);
-    auto* cw = new app::CableWidget; cw->setCable(c); rack->addCable(cw); return cw;
-  };
+  using testpatch::connect;
   auto wiring = [&] {
     std::map<int64_t, std::string> result;
     for (auto* cw : rack->getCompleteCables()) {
