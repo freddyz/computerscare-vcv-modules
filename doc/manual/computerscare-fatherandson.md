@@ -62,13 +62,13 @@ With **Only Randomize Active Connections** off, each output column gets one of t
 
 ### Output Jacks:
 
-Right-click and choose **Combination mode**. This setting applies to all 10 columns, poly channel by poly channel. Only patched inputs with a button on and a signal channel present count. An empty column puts out 0V.
+Right-click and choose **Column operation**. This setting applies to all 10 columns, poly channel by poly channel. Only patched inputs with a button on and a signal channel present count. An empty column puts out 0V.
 
 - **Sum** adds the voltages together.
 - **Max** and **Min** pick the highest or lowest voltage.
 - **Average** adds them up and divides by the number of inputs.
 
-For the logic modes, 1V or more is high. Outputs are 0V or 10V.
+For **Boolean** operations, 1V or more is high. Outputs are 0V or 10V.
 
 - **AND** goes high if all the inputs are high.
 - **OR** goes high if any input is high.

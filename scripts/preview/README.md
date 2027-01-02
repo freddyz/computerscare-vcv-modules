@@ -4,6 +4,8 @@ Run from the repository checkout:
 
 ```sh
 scripts/preview-module.sh phlooper
+# Oh Peas! with columns 1–3 summed, two pairs summed, and no patched outputs
+scripts/preview-module.sh ohpeas-mix
 ```
 
 This builds the plugin and, when needed, a small development runner, then renders the **real module widget** with Rack's OpenGL/NanoVG framebuffer renderer. It does not start the Rack application, open an audio device, load a patch, or change your Rack settings. By default it uses a windowless macOS CGL context, including Apple’s software renderer when GPU access is unavailable. Rack does not need to be running, and no desktop window or display-server connection is required. Use `--renderer glfw` to select the previous hidden-window backend for graphics comparisons.

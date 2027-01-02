@@ -303,34 +303,6 @@ struct ComputerscareClockButton : ComputerscareMomentarySvgSwitch {
         pluginInstance, "res/components/computerscare-clk-btn-pressed.svg")));
   }
 };
-struct ComputerscareInvisibleButton : app::SvgSwitch {
-  ComputerscareInvisibleButton() {
-    shadow->opacity = 0.f;
-    momentary = true;
-
-    fb = new widget::FramebufferWidget;
-    addChild(fb);
-
-    addFrame(APP->window->loadSvg(asset::plugin(
-        pluginInstance, "res/components/computerscare-invisible-button.svg")));
-    addFrame(APP->window->loadSvg(asset::plugin(
-        pluginInstance,
-        "res/components/computerscare-invisible-button-frame2.svg")));
-
-    sw = new widget::SvgWidget;
-    fb->addChild(sw);
-  }
-  void addFrame(std::shared_ptr<Svg> svg) {
-    frames.push_back(svg);
-    // If this is our first frame, automatically set SVG and size
-    if (!sw->svg) {
-      sw->setSvg(svg);
-      box.size = sw->box.size;
-      fb->box.size = sw->box.size;
-    }
-  }
-};
-
 struct ComputerscareGreenLight : app::ModuleLightWidget {
   ComputerscareGreenLight() { addBaseColor(COLOR_COMPUTERSCARE_GREEN); }
 };
@@ -720,6 +692,9 @@ struct SmallLetterDisplay : Widget {
   bool doubleblink = false;
   float breakRowWidth = 80.f;
 
+  Rect backgroundBounds() const {
+    return Rect(Vec(1, -1), box.size.minus(Vec(3, 3)));
+  }
   SmallLetterDisplay() {
     value = "";
     fontPath = asset::plugin(pluginInstance, defaultFontPath);
@@ -736,7 +711,9 @@ struct SmallLetterDisplay : Widget {
     NVGcolor doubleblinkColor = COLOR_COMPUTERSCARE_YELLOW;
 
     nvgBeginPath(ctx.vg);
-    nvgRoundedRect(ctx.vg, 1.0, -1.0, box.size.x - 3, box.size.y - 3, 4.0);
+    const auto bounds = backgroundBounds();
+    nvgRoundedRect(ctx.vg, bounds.pos.x, bounds.pos.y, bounds.size.x,
+                   bounds.size.y, 4.f);
     if (doubleblink) {
       nvgFillColor(ctx.vg, doubleblinkColor);
     } else {
@@ -768,6 +745,43 @@ struct SmallLetterDisplay : Widget {
   }
 
   std::shared_ptr<Font> getFont() { return APP->window->loadFont(fontPath); }
+};
+
+struct StepResetButton : app::Switch {
+  StepResetButton() { momentary = true; }
+  void draw(const DrawArgs& args) override {
+    auto* quantity = getParamQuantity();
+    if (!quantity || quantity->getValue() <= 0.f) return;
+    nvgBeginPath(args.vg);
+    nvgRoundedRect(args.vg, 0, 0, box.size.x, box.size.y, 4.f);
+    nvgFillColor(args.vg, nvgRGBA(0, 98, 141, 112));
+    nvgFill(args.vg);
+  }
+};
+
+template <typename M>
+struct FormulaStepDisplay : SmallLetterDisplay {
+  M* module = nullptr;
+  int index;
+  explicit FormulaStepDisplay(int row) : index(row) {
+    box.size = Vec(60, 30);
+    baseColor = COLOR_COMPUTERSCARE_LIGHT_GREEN;
+  }
+  StepResetButton* createResetButton() {
+    const Rect bounds = backgroundBounds();
+    auto* button = createParam<StepResetButton>(
+        box.pos.plus(bounds.pos), module, M::INDIVIDUAL_RESET_PARAM + index);
+    button->box.size = bounds.size;
+    return button;
+  }
+  void draw(const DrawArgs& args) override {
+    if (module) {
+      value = module->getDisplayString(index);
+      blink = module->shouldChange[index];
+      doubleblink = module->changeImminent[index];
+    }
+    SmallLetterDisplay::draw(args);
+  }
 };
 
 #include "ComputerscarePolyModule.hpp"

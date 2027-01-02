@@ -787,12 +787,24 @@ void ComputerscarePatchSequencerWidget::appendContextMenu(Menu* menu) {
   menu->addChild(createIndexPtrSubmenuItem("Themes", {"Classic", "Favre"},
                                            &patchSequencer->theme));
 
-  menu->addChild(createIndexSubmenuItem(
-      "Combination mode",
-      {"Sum", "Max", "Min", "Average", "AND", "OR", "XOR", "NAND", "NOR",
-       "XNOR"},
-      [patchSequencer] { return patchSequencer->combination.load(); },
-      [patchSequencer](size_t mode) { patchSequencer->combination = mode; }));
+  using F = ComputerscarePatchSequencer;
+  static const char* const names[] = {"Sum", "Max", "Min",  "Average", "AND",
+                                      "OR",  "XOR", "NAND", "NOR",     "XNOR"};
+  menu->addChild(createSubmenuItem(
+      "Column operation", names[patchSequencer->combination.load()],
+      [patchSequencer](ui::Menu* choices) {
+        choices->addChild(createMenuLabel("Voltage"));
+        for (int i = F::SUM; i <= F::LOGIC_XNOR; ++i) {
+          if (i == F::LOGIC_AND) {
+            choices->addChild(new MenuSeparator);
+            choices->addChild(createMenuLabel("Boolean"));
+          }
+          choices->addChild(createCheckMenuItem(
+              names[i], "",
+              [=] { return patchSequencer->combination.load() == i; },
+              [=] { patchSequencer->combination = i; }));
+        }
+      }));
 
   FatherSonChannelsItem* channelsItem = new FatherSonChannelsItem;
   channelsItem->text = "Output Polyphony";

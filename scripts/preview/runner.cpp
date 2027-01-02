@@ -83,6 +83,28 @@ int main(int argc, char** argv) {
       renderDebugModes(plugin, argv[3], scale, name == "debug-volts");
       return 0;
     }
+    if (name == "ohpeas-mix") {
+      auto* model = modelComputerscareOhPeas;
+      model->plugin = &plugin;
+      auto* row = new widget::Widget;
+      for (int i = 0; i < 3; ++i) {
+        auto* m = model->createModule();
+        context.engine->addModule(m);
+        auto* data = json_pack("{s:b}", "mixMode", 1);
+        m->dataFromJson(data);
+        json_decref(data);
+        // Third raw jack, two quantized pairs, then no destination.
+        if (i == 0) m->outputs[2].channels = 1;
+        if (i == 1) m->outputs[5].channels = m->outputs[7].channels = 1;
+        auto* panel = model->createModuleWidget(m);
+        panel->step();
+        panel->box.pos.x = i * panel->box.size.x;
+        row->addChild(panel);
+        row->box.size = panel->box.getBottomRight();
+      }
+      captureRack(row, argv[3], scale);
+      return 0;
+    }
     if (name == "goly-sigmoid") {
       auto* model = modelComputerscareGolyPenerator;
       model->plugin = &plugin;

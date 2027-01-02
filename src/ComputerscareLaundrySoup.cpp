@@ -1,5 +1,6 @@
 #include <atomic>
 #include <iomanip>
+#include <memory>
 #include <sstream>
 #include <string>
 
@@ -10,7 +11,7 @@
 struct ComputerscareLaundrySoup;
 struct LaundryTextField;
 struct LaundryTF2;
-struct LaundrySmallDisplay;
+using LaundrySmallDisplay = FormulaStepDisplay<ComputerscareLaundrySoup>;
 struct ComputerscareLaundrySoupWidget;
 
 const int numFields = 6;
@@ -106,10 +107,13 @@ struct ComputerscareLaundrySoup : Module {
 
   bool shouldChange[numFields] = {false};
   bool changeImminent[numFields] = {false};
-  bool inError[numFields];
+  std::atomic<bool> inError[numFields]{};
+  std::atomic<bool> holdOnError{true};
+  // Saving can run concurrently with playback. Publish only committed rows.
+  std::shared_ptr<const std::string> lastValid[numFields];
 
   bool jsonLoaded = false;
-  bool laundryInitialized = false;
+  bool defaultsPending = false;
   int sampleCounter = 0;
 
   ComputerscareLaundrySoup() {
@@ -146,6 +150,9 @@ struct ComputerscareLaundrySoup : Module {
   json_t* dataToJson() override {
     json_t* rootJ = json_object();
 
+    const bool hold = holdOnError.load();
+    json_object_set_new(rootJ, "holdOnError", json_boolean(hold));
+    auto* fallback = json_object();
     auto* modes = json_array();
     auto* inverted = json_array();
     json_object_set_new(rootJ, "outputMode", modes);
@@ -155,18 +162,35 @@ struct ComputerscareLaundrySoup : Module {
     for (int i = 0; i < numFields; i++) {
       json_array_append_new(modes, json_integer(outputMode[i].load()));
       json_array_append_new(inverted, json_boolean(invert[i].load()));
-      json_t* sequenceJ = json_string(formulas[i].read().text.c_str());
+      const auto text = formulas[i].read().text;
+      json_t* sequenceJ = json_string(text.c_str());
+      auto playing = std::atomic_load(&lastValid[i]);
+      if (hold && playing && text != *playing)
+        json_object_set_new(fallback, std::to_string(i).c_str(),
+                            json_string(playing->c_str()));
       json_array_append_new(sequencesJ, sequenceJ);
       json_t* channelJ = json_integer(channelCountEnum[i]);
       json_array_append_new(channelCountJ, channelJ);
     }
+    if (json_object_size(fallback))
+      json_object_set_new(rootJ, "lastValid", fallback);
+    else
+      json_decref(fallback);
     json_object_set_new(rootJ, "sequences", sequencesJ);
     json_object_set_new(rootJ, "channelCount", channelCountJ);
 
     return rootJ;
   }
 
+  void fromJson(json_t* rootJ) override {
+    // A patch with no module data also predates the error policy.
+    holdOnError = false;
+    Module::fromJson(rootJ);
+  }
   void dataFromJson(json_t* rootJ) override {
+    defaultsPending = false;
+    holdOnError = json_is_true(json_object_get(rootJ, "holdOnError"));
+    auto* fallback = json_object_get(rootJ, "lastValid");
     auto rowValue = [rootJ](const char* key, int row) {
       auto* value = json_object_get(rootJ, key);
       return json_is_array(value) ? json_array_get(value, row) : value;
@@ -177,13 +201,7 @@ struct ComputerscareLaundrySoup : Module {
           mode >= FOLLOW_CLOCK && mode <= TRIGGER ? int(mode) : FOLLOW_CLOCK;
       invert[i] = json_is_true(rowValue("invert", i));
     }
-    auto* sequences = json_object_get(rootJ, "sequences");
-    if (!sequences)
-      sequences = json_object_get(json_object_get(rootJ, "data"), "sequences");
-    for (int i = 0; i < numFields; ++i) {
-      auto* value = json_array_get(sequences, i);
-      if (json_is_string(value)) formulas[i].load(json_string_value(value));
-    }
+    // Restoring a playing pattern below immediately resolves its polyphony.
     int count;
     json_t* channelCountEnumJ = json_object_get(rootJ, "channelCount");
     if (channelCountEnumJ) {
@@ -195,35 +213,74 @@ struct ComputerscareLaundrySoup : Module {
         }
       }
     }
+    auto* sequences = json_object_get(rootJ, "sequences");
+    if (!sequences)
+      sequences = json_object_get(json_object_get(rootJ, "data"), "sequences");
+    for (int i = 0; i < numFields; ++i) {
+      auto* value = json_array_get(sequences, i);
+      if (!json_is_string(value)) continue;
+      std::string text = json_string_value(value);
+      formulas[i].load(text);
+      auto* playing = json_string_value(
+          json_object_get(fallback, std::to_string(i).c_str()));
+      // A valid edit always wins over a snapshot from before the next clock.
+      if (holdOnError && playing && !validFormula(text) &&
+          validFormula(playing)) {
+        upcomingFormula[i] = playing;
+        setAbsoluteSequenceFromQueue(i);
+        shouldChange[i] = false;
+        inError[i] = true;
+      }
+    }
     jsonLoaded = true;
   }
   void process(const ProcessArgs& args) override;
 
-  void onAdd() override {}
+  void onAdd(const AddEvent&) override {
+    if (jsonLoaded || defaultsPending) return;
+    for (int i = 0; i < numFields; ++i)
+      formulas[i].initialize(i < numFields - 1 ? std::to_string(i + 1)
+                                               : randomFormula());
+    defaultsPending = true;
+  }
+
+  static bool validFormula(const std::string& text) {
+    return matchParens(text) && !LaundryPoly(text).inError;
+  }
 
   void checkTextField(int channel) {
     std::string textFieldValue;
     if (!formulas[channel].take(textFieldValue)) return;
+    const bool hold = holdOnError.load();
+    // Legacy rows accept the parser's one-pulse fallback, but still reject
+    // unmatched brackets as they always have.
+    const bool valid =
+        hold ? validFormula(textFieldValue) : matchParens(textFieldValue);
+    if (!valid) {
+      inError[channel] = true;
+      if (hold) {
+        shouldChange[channel] = false;
+        // Enabling the option can find a legacy fallback already playing.
+        if (laundryPoly[channel].inError) {
+          auto previous = std::atomic_load(&lastValid[channel]);
+          if (previous) {
+            upcomingFormula[channel] = *previous;
+            shouldChange[channel] = true;
+          }
+        }
+      }
+      return;
+    }
+    inError[channel] = false;
     if (textFieldValue == currentFormula[channel]) {
       shouldChange[channel] = false;
       upcomingFormula[channel] = currentFormula[channel];
-      inError[channel] = false;
       return;
     }
-    if (textFieldValue == upcomingFormula[channel] && shouldChange[channel]) {
-      inError[channel] = false;
+    if (textFieldValue == upcomingFormula[channel] && shouldChange[channel])
       return;
-    }
-
-    LaundryPoly lp = LaundryPoly(textFieldValue);
-    if (!lp.inError && matchParens(textFieldValue)) {
-      upcomingFormula[channel] = textFieldValue;
-      setNextAbsoluteSequence(channel);
-      inError[channel] = false;
-    } else {
-      DEBUG("Channel %i in error", channel);
-      inError[channel] = true;
-    }
+    upcomingFormula[channel] = textFieldValue;
+    setNextAbsoluteSequence(channel);
   }
 
   void onRandomize() override { randomizeAllFields(); }
@@ -256,9 +313,9 @@ struct ComputerscareLaundrySoup : Module {
     laundryPoly[index] = LaundryPoly(upcomingFormula[index]);
     currentFormula[index] = upcomingFormula[index];
     checkChannelCount(index);
-    if (laundryPoly[index].inError) {
-      DEBUG("ERROR ch:%i", index);
-    }
+    if (!laundryPoly[index].inError)
+      std::atomic_store(&lastValid[index], std::make_shared<const std::string>(
+                                               currentFormula[index]));
   }
   void checkIfShouldChange(int index) {
     // An undo can arrive between the periodic text check and the cycle
@@ -338,22 +395,14 @@ void ComputerscareLaundrySoup::process(const ProcessArgs& args) {
     sampleCounter = 0;
   }
 
-  if (checkCounter > checkCounterLimit) {
-    if (!jsonLoaded) {
-      for (int i = 0; i < numFields; i++) {
-        formulas[i].initialize(i < numFields - 1 ? std::to_string(i + 1)
-                                                 : randomFormula());
-        checkTextField(i);
-        checkChannelCount(i);
-        checkIfShouldChange(i);
-      }
-      jsonLoaded = true;
-    } else {
-      for (int i = 0; i < numFields; i++) {
-        checkTextField(i);
-        checkChannelCount(i);
-      }
+  if ((defaultsPending && holdOnError) || checkCounter > checkCounterLimit) {
+    for (int i = 0; i < numFields; ++i) {
+      checkTextField(i);
+      checkChannelCount(i);
+      if (defaultsPending) checkIfShouldChange(i);
     }
+    defaultsPending = false;
+    jsonLoaded = true;
     checkCounter = 0;
   }
   checkCounter++;
@@ -438,30 +487,8 @@ void ComputerscareLaundrySoup::process(const ProcessArgs& args) {
 struct LaundryTF2 : computerscare::FormulaField<ComputerscareLaundrySoup> {
   explicit LaundryTF2(int row) : FormulaField(row) {}
   void draw(const DrawArgs& args) override {
-    if (module)
-      inError = module->inError[rowIndex];
-    else
-      text = randomFormula();
+    if (module) inError = module->inError[rowIndex];
     ComputerscareTextField::draw(args);
-  }
-};
-
-struct LaundrySmallDisplay : SmallLetterDisplay {
-  ComputerscareLaundrySoup* module = nullptr;
-  int type = 0;
-  int index;
-  LaundrySmallDisplay(int i) {
-    index = i;
-    SmallLetterDisplay();
-  };
-  void draw(const DrawArgs& args) {
-    // this->setNumDivisionsString();
-    if (module) {
-      value = module->getDisplayString(index);
-      blink = module->shouldChange[index];
-      doubleblink = module->changeImminent[index];
-      SmallLetterDisplay::draw(args);
-    }
   }
 };
 
@@ -543,16 +570,22 @@ struct ComputerscareLaundrySoupWidget : ModuleWidget {
       smallLetterDisplay = new LaundrySmallDisplay(i);
       smallLetterDisplay->box.pos =
           mm2px(Vec(22, verticalStart - 9.2 + verticalSpacing * i));
-      smallLetterDisplay->box.size = Vec(60, 30);
-      smallLetterDisplay->value = std::to_string(3);
-      smallLetterDisplay->baseColor = COLOR_COMPUTERSCARE_LIGHT_GREEN;
+      if (!module) {
+        textFieldTemp->text = randomFormula();
+        const LaundrySoupSequence preview(textFieldTemp->text);
+        int count = preview.numSteps;
+        if (preview.inError || count <= 0) {
+          count = i + 1;
+          textFieldTemp->text = std::to_string(count);
+        }
+        smallLetterDisplay->value = std::to_string(1 + random::u32() % count) +
+                                    "\n" + std::to_string(count);
+      }
       smallLetterDisplay->module = module;
       addChild(smallLetterDisplay);
       laundrySmallDisplays[i] = smallLetterDisplay;
 
-      addParam(createParam<ComputerscareInvisibleButton>(
-          mm2px(Vec(20, verticalStart - 9.2 + verticalSpacing * i)), module,
-          ComputerscareLaundrySoup::INDIVIDUAL_RESET_PARAM + i));
+      addParam(smallLetterDisplay->createResetButton());
     }
     laundry = module;
   }
@@ -561,6 +594,18 @@ struct ComputerscareLaundrySoupWidget : ModuleWidget {
     ComputerscareLaundrySoup* module =
         dynamic_cast<ComputerscareLaundrySoup*>(this->laundry);
     if (!module) return;
+
+    menu->addChild(new MenuSeparator);
+    menu->addChild(
+        createSubmenuItem("Compatibility", "", [module](Menu* compatibility) {
+          compatibility->addChild(createBoolMenuItem(
+              "Keep last valid pattern on error", "",
+              [module] { return module->holdOnError.load(); },
+              [module](bool enabled) {
+                module->holdOnError = enabled;
+                for (auto& row : module->formulas) row.pending = true;
+              }));
+        }));
 
     static const char* modes[] = {"Follow Clock", "Gate Toggle",
                                   "Trigger (1 ms)"};

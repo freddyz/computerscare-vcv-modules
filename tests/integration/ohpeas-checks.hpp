@@ -18,6 +18,15 @@ void checkOhPeas() {
   out[3].channels = 1;
   m.process(args);
   require(out[3].getVoltage() == 8 && !m.mixMode, "New modules must not mix");
+  PeasMixBlocks blocks;
+  auto groups = [&] {
+    std::vector<std::pair<int, int>> spans;
+    blocks.forEachMix([&](int a, int b) { spans.emplace_back(a, b); });
+    return spans;
+  };
+  require(groups().empty(), "No browser mix indicator");
+  blocks.peas = &m;
+  require(groups().empty(), "Mix indicator must follow Mix Mode");
   m.mixMode = true;
   auto* saved = m.dataToJson();
   m.mixMode = false;
@@ -27,6 +36,14 @@ void checkOhPeas() {
   for (int mask = 0; mask < 256; mask++) {
     for (int j = 0; j < 8; j++) out[j].channels = (mask >> j) & 1;
     m.process(args);
+    std::vector<std::pair<int, int>> expected;
+    int start = 0;
+    for (int col = 0; col < 4; ++col) {
+      if (!(mask & (0x11 << col))) continue;
+      if (start < col) expected.emplace_back(start, col);
+      start = col + 1;
+    }
+    require(groups() == expected, "Highlight only connected multi-column sums");
     int sum = 0;
     for (int i = 0; i < 4; i++) {
       sum += 1 << i;

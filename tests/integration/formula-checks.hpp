@@ -78,7 +78,74 @@ void checkRowFormula(const std::string& pattern, char replacement) {
               m->formulas[0].read().text == pattern,
           "Undo after pattern applied");
 }
+template <class M>
+void checkStepTarget(ModuleWidget& widget, FormulaStepDisplay<M>* display) {
+  auto* button = widget.getParam(M::INDIVIDUAL_RESET_PARAM + display->index);
+  auto bounds = display->backgroundBounds();
+  if (!button || !button->box.pos.isEqual(display->box.pos.plus(bounds.pos)) ||
+      !button->box.size.isEqual(bounds.size) ||
+      display->value.find('\n') == std::string::npos)
+    throw std::runtime_error("Step counter and reset target must match");
+}
+
+void checkCookieDefaults() {
+  using C = ComputerscareILoveCookies;
+  auto require = [](bool ok, const char* reason) {
+    if (!ok) throw std::runtime_error(reason);
+  };
+  C::ProcessArgs args{48000.f, 1.f / 48000, 0};
+  C fresh;
+  APP->engine->addModule(&fresh);
+  DEFER({ APP->engine->removeModule(&fresh); });
+  auto* saved = fresh.dataToJson();
+  DEFER({ json_decref(saved); });
+  fresh.process(args);
+  const char* examples[] = {"abc", "ABAC", "{ABC}@6", "[ab,ABc]@8"};
+  ComputerscareILoveCookiesWidget browser(nullptr);
+  ComputerscareLaundrySoupWidget laundryBrowser(nullptr);
+  for (int i = 0; i < 6; ++i) {
+    checkStepTarget(browser, browser.cookiesSmallDisplays[i]);
+    checkStepTarget(laundryBrowser, laundryBrowser.laundrySmallDisplays[i]);
+    const auto& preview = browser.cookiesTextFields[i]->text;
+    require(i < 4 ? preview == examples[i] : !preview.empty(),
+            "Cookies browser starter formulas");
+    require(!browser.currentWorkingStepDisplays[i]->value.empty(),
+            "Cookies browser step displays");
+    auto text = fresh.formulas[i].read().text;
+    require(i < 4 ? text == examples[i] : !text.empty(),
+            "New Cookies defaults");
+    require(!fresh.inError[i] && fresh.currentFormula[i] == text,
+            "Cookie defaults must play immediately");
+  }
+  fresh.params[C::MANUAL_CLOCK_PARAM].setValue(1.f);
+  fresh.process(args);
+  require(fresh.newABS[0].readHead == 0 && fresh.activeKnobIndex[0] == 0,
+          "First clock must play a");
+  for (auto* data :
+       {json_incref(saved), json_object(),
+        json_pack("{s:[s,s]}", "sequences", "", "x"),
+        json_pack("{s:{s:[s,s]}}", "data", "sequences", "", "x")}) {
+    C copy;
+    copy.dataFromJson(data);
+    APP->engine->addModule(&copy);
+    DEFER({
+      APP->engine->removeModule(&copy);
+      json_decref(data);
+    });
+    copy.checkCounter = copy.checkCounterLimit + 1;
+    copy.process(args);
+    auto* rows = json_object_get(data, "sequences");
+    if (!rows)
+      rows = json_object_get(json_object_get(data, "data"), "sequences");
+    for (int i = 0; i < 6; ++i) {
+      auto* str = json_string_value(json_array_get(rows, i));
+      require(copy.formulas[i].read().text == (str ? str : ""),
+              "Restoring Cookies must not seed or reroll any rows");
+    }
+  }
+}
 void checkFormulas() {
+  checkCookieDefaults();
   checkRowFormula<ComputerscareLaundrySoup, LaundryTF2>("1234", '5');
   checkRowFormula<ComputerscareILoveCookies, CookiesTF2>("abcd", 'e');
   std::puts(

@@ -48,7 +48,7 @@ The global clock and reset go to all the rows. Plugging a clock into a row gives
 
 ## Right-click options
 
-**Knob Range** changes the voltages of a-z. An exact voltage like `<4.20>` will still be 4.20V. Try **Wiggle Knobs** if you like the pattern but want it a little different. **Randomize Text Fields** writes new patterns.
+Right-click and choose a range under **Voltage** for knobs a-z. An exact voltage like `<4.20>` will still be 4.20V. Try **Wiggle Knobs** if you like the pattern but want it a little different. **Randomize Text Fields** writes new patterns.
 
 All of the following are valid I Love Cookies programs:
 

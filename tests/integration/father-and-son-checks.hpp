@@ -62,6 +62,20 @@ void checkFatherAndSon() {
   require(m->address == 3 && m->editAddress == 15, "Step selection");
   ui::Menu context;
   panel->appendContextMenu(&context);
+  {
+    std::unique_ptr<ui::Menu> ops(
+        item(&context, "Column operation")->createChildMenu());
+    auto it = ops->children.begin();
+    require(ops->children.size() == 13,
+            "Expected ten operations in two sections");
+    auto* voltage = dynamic_cast<ui::MenuLabel*>(*it);
+    std::advance(it, 5);
+    require(voltage && voltage->text == "Voltage" &&
+                dynamic_cast<ui::MenuSeparator*>(*it),
+            "Voltage operations need a separate section");
+    auto* logic = dynamic_cast<ui::MenuLabel*>(*++it);
+    require(logic && logic->text == "Boolean", "Missing Boolean section");
+  }
   auto choose = [&](std::string group, std::string label) {
     std::unique_ptr<ui::Menu> menu(item(&context, group)->createChildMenu());
     event::Action click;
@@ -175,7 +189,7 @@ void checkFatherAndSon() {
   // Expected bits indexed by the three high/low input bits, A-166 table 1.
   const int truth[] = {0x80, 0xfe, 0x7e, 0x7f, 0x01, 0x81};
   for (int mode = F::LOGIC_AND; mode <= F::LOGIC_XNOR; ++mode) {
-    choose("Combination mode", names[mode]);
+    choose("Column operation", names[mode]);
     for (int bits = 0; bits < 8; ++bits) {
       for (int i = 0; i < 3; ++i)
         in[i].setVoltage((bits & (1 << i)) ? 1.f : .999f);
@@ -200,7 +214,7 @@ void checkFatherAndSon() {
   auto* settings = m->dataToJson();
   m->combination = F::SUM;
   m->dataFromJson(settings);
-  require(m->combination == F::LOGIC_XNOR, "Combination mode persistence");
+  require(m->combination == F::LOGIC_XNOR, "Column operation persistence");
   json_object_del(settings, "combination");
   m->dataFromJson(settings);
   require(m->combination == F::SUM, "Legacy sum");
@@ -212,7 +226,7 @@ void checkFatherAndSon() {
   in[2].channels = 0;
   const float expected[] = {-6, -2, -4, -3};
   for (int mode = 0; mode <= F::AVERAGE; mode++) {
-    choose("Combination mode", names[mode]);
+    choose("Column operation", names[mode]);
     m->process(args);
     require(out.getChannels() == 2 && out.getVoltage() == expected[mode] &&
                 out.getVoltage(1) == 6,

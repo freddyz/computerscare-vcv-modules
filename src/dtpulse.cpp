@@ -458,7 +458,6 @@ void LaundrySoupSequence::Setup(std::vector<Token> tokens) {
   workingPulseSequence = duplicateIntVector(pulseSequence);
   numSteps = (int)pulseSequence.size();
   readHead = -1;
-  inError = false;
 }
 void LaundrySoupSequence::print() {
   printf("  LaundrySoupSequence inError:%d, tokenStack:\n", inError);

@@ -8,7 +8,7 @@
 
 struct ComputerscareILoveCookies;
 struct CookiesTF2;
-struct CookiesSmallDisplay;
+using CookiesSmallDisplay = FormulaStepDisplay<ComputerscareILoveCookies>;
 struct CookiesCurrentStepDisplay;
 
 const int numFields = 6;
@@ -86,6 +86,8 @@ struct ComputerscareILoveCookies : Module {
   int checkCounterLimit = 10000;
 
   bool jsonLoaded = false;
+  bool fresh = true;
+  bool startDefaults = false;
 
   std::vector<ParamWidget*> smallLetterKnobs;
 
@@ -139,7 +141,21 @@ struct ComputerscareILoveCookies : Module {
     return rootJ;
   }
 
+  // Rack restores patch data before onAdd. Even an old patch without
+  // sequences must keep its blank rows.
+  void fromJson(json_t* rootJ) override {
+    fresh = false;
+    Module::fromJson(rootJ);
+  }
+  void onAdd(const AddEvent&) override {
+    if (!fresh) return;
+    fresh = false;
+    for (int i = 0; i < numFields; ++i) formulas[i].load(starterFormula(i));
+    startDefaults = true;
+  }
   void dataFromJson(json_t* rootJ) override {
+    fresh = false;
+    startDefaults = false;
     auto* sequences = json_object_get(rootJ, "sequences");
     if (!sequences)
       sequences = json_object_get(json_object_get(rootJ, "data"), "sequences");
@@ -166,7 +182,13 @@ struct ComputerscareILoveCookies : Module {
       }
     }
   }
-  std::string randomCookieFormula() {
+  static std::string starterFormula(int row) {
+    static const char* const examples[] = {"abc", "ABAC", "{ABC}@6",
+                                           "[ab,ABc]@8"};
+    return row < 4 ? examples[row] : randomCookieFormula();
+  }
+
+  static std::string randomCookieFormula() {
     std::string mainlookup = knoblookup;
     std::string str = "";
     std::string randchar = "";
@@ -322,12 +344,14 @@ void ComputerscareILoveCookies::process(const ProcessArgs& args) {
   float knobRawValue = 0.f;
   float inV[16] = {10.f};
 
-  if (checkCounter > checkCounterLimit) {
+  if (startDefaults || checkCounter > checkCounterLimit) {
     if (!jsonLoaded) {
       for (int i = 0; i < numFields; i++) {
         checkTextField(i);
         checkIfShouldChange(i);
+        if (startDefaults) resetOneOfThem(i);
       }
+      startDefaults = false;
       jsonLoaded = true;
     } else {
       for (int i = 0; i < numFields; i++) {
@@ -447,35 +471,11 @@ struct CookiesKnobRangeItem : MenuItem {
 struct CookiesTF2 : computerscare::FormulaField<ComputerscareILoveCookies> {
   explicit CookiesTF2(int row) : FormulaField(row) {}
   void draw(const DrawArgs& args) override {
-    if (module)
-      inError = module->inError[rowIndex];
-    else
-      text = "we,love{}@9,cook(ies)";
+    if (module) inError = module->inError[rowIndex];
     ComputerscareTextField::draw(args);
   }
 };
 
-struct CookiesSmallDisplay : SmallLetterDisplay {
-  ComputerscareILoveCookies* module = nullptr;
-  int type = 0;
-  int index;
-  CookiesSmallDisplay(int i) {
-    index = i;
-    SmallLetterDisplay();
-  };
-  void draw(const DrawArgs& args) {
-    // this->setNumDivisionsString();
-    if (module) {
-      value = module->getDisplayString(index);
-      blink = module->shouldChange[index];
-      doubleblink = module->changeImminent[index];
-      SmallLetterDisplay::draw(args);
-    } else {
-      value = "4\n20";
-      SmallLetterDisplay::draw(args);
-    }
-  }
-};
 struct CookiesCurrentStepDisplay : SmallLetterDisplay {
   ComputerscareILoveCookies* module = nullptr;
   int type = 0;
@@ -487,11 +487,8 @@ struct CookiesCurrentStepDisplay : SmallLetterDisplay {
     SmallLetterDisplay();
   };
   void draw(const DrawArgs& args) {
-    if (module) {
-      value = module->newABS[index].getWorkingStepDisplay();
-
-      SmallLetterDisplay::draw(args);
-    }
+    if (module) value = module->newABS[index].getWorkingStepDisplay();
+    SmallLetterDisplay::draw(args);
   }
 };
 
@@ -520,6 +517,8 @@ struct ComputerscareILoveCookiesWidget : ModuleWidget {
     setPanel(APP->window->loadSvg(asset::plugin(
         pluginInstance, "res/panels/ComputerscareILoveCookiesPanel.svg")));
 
+    // Choose a density once per browser widget. Redraws keep the same pose.
+    const float density = module ? 0.f : .35f + .6f * random::uniform();
     for (int i = 0; i < numKnobRows; i++) {
       for (int j = 0; j < numKnobColumns; j++) {
         knobPosX = knobXStart + j * knobRowWidth;
@@ -534,11 +533,19 @@ struct ComputerscareILoveCookiesWidget : ModuleWidget {
 
         addChild(smallLetterDisplay);
 
-        ParamWidget* knob = createParam<SmoothKnob>(
+        auto* knob = createParam<SmoothKnob>(
             mm2px(Vec(knobPosX, knobPosY)), module,
             ComputerscareILoveCookies::KNOB_PARAM + index);
 
-        // module->smallLetterKnobs.push_back(knob);
+        if (!module && random::uniform() < density) {
+          const Vec center = knob->sw->box.getCenter();
+          knob->tw->identity();
+          knob->tw->translate(center);
+          knob->tw->rotate(math::rescale(random::uniform(), 0.f, 1.f,
+                                         knob->minAngle, knob->maxAngle));
+          knob->tw->translate(center.neg());
+          knob->fb->setDirty();
+        }
         addParam(knob);
       }
     }
@@ -614,7 +621,10 @@ struct ComputerscareILoveCookiesWidget : ModuleWidget {
       textField->multiline = false;
       textField->color = nvgRGB(0xC0, 0xE7, 0xDE);
       textField->module = module;
-      textField->sync();
+      if (module)
+        textField->sync();
+      else
+        textField->text = ComputerscareILoveCookies::starterFormula(i);
       addChild(textField);
       cookiesTextFields[i] = textField;
 
@@ -622,8 +632,6 @@ struct ComputerscareILoveCookiesWidget : ModuleWidget {
       cookiesSmallDisplay = new CookiesSmallDisplay(i);
       cookiesSmallDisplay->box.pos =
           mm2px(Vec(21 + xStart, verticalStart - 9.2 + verticalSpacing * i));
-      cookiesSmallDisplay->box.size = Vec(60, 30);
-      cookiesSmallDisplay->baseColor = COLOR_COMPUTERSCARE_LIGHT_GREEN;
       cookiesSmallDisplay->value = "?\n?";
       addChild(cookiesSmallDisplay);
       cookiesSmallDisplay->module = module;
@@ -635,14 +643,30 @@ struct ComputerscareILoveCookiesWidget : ModuleWidget {
           mm2px(Vec(11 + xStart, verticalStart - 7.0 + verticalSpacing * i));
       currentWorkingStepDisplay->box.size = mm2px(Vec(2, 10));
 
-      currentWorkingStepDisplay->value = "?";
+      if (!module) {
+        Parser preview(textField->text);
+        preview.setForCookies();
+        const auto count = preview.tokenStack.size();
+        if (count) {
+          const auto step = random::u32() % count;
+          cookiesSmallDisplay->value =
+              std::to_string(step + 1) + "\n" + std::to_string(count);
+          const auto& token = preview.tokenStack[step];
+          if (token.type == "RandomSequence" && !preview.randomVector.empty()) {
+            const auto& choices = preview.randomVector.front();
+            if (!choices.empty())
+              currentWorkingStepDisplay->value =
+                  choices[random::u32() % choices.size()].value;
+          } else {
+            currentWorkingStepDisplay->value = token.value;
+          }
+        }
+      }
       currentWorkingStepDisplay->module = module;
       addChild(currentWorkingStepDisplay);
       currentWorkingStepDisplays[i] = currentWorkingStepDisplay;
 
-      addParam(createParam<ComputerscareInvisibleButton>(
-          mm2px(Vec(21 + xStart, verticalStart - 9.9 + verticalSpacing * i)),
-          module, ComputerscareILoveCookies::INDIVIDUAL_RESET_PARAM + i));
+      addParam(cookiesSmallDisplay->createResetButton());
     }
     cookies = module;
   }
@@ -719,7 +743,7 @@ void ComputerscareILoveCookiesWidget::appendContextMenu(Menu* menu) {
   menu->addChild(randomizeTextFieldsMenuItem);
 
   menu->addChild(construct<MenuLabel>());
-  menu->addChild(construct<MenuLabel>(&MenuLabel::text, "Knob Range"));
+  menu->addChild(construct<MenuLabel>(&MenuLabel::text, "Voltage"));
   menu->addChild(construct<CookiesKnobRangeItem>(
       &MenuItem::text, "  0v ... +10v", &CookiesKnobRangeItem::cookies,
       cookiesModule, &CookiesKnobRangeItem::knobRangeEnum, 0));

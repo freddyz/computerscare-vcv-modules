@@ -49,9 +49,9 @@ Right-click the panel and use **Set Knob** for a whole row or **Set Channel** fo
 
 For **10 V VCA**, center the Range knob and turn Range CV all the way up. A 0–10V envelope now takes you from silence to unity gain. Presets leave Mix Mode and Gain Mode alone.
 
-**Mix Mode:** Patch only the fourth output to mix all four columns. Patch the second output too and you get two mixes, 1 + 2 and 3 + 4. Either jack ends a mix. Use both to get the same mix before and after quantization.
+**Mix Mode** sums columns from left to right. Patch either output to end a group. Patch column 4 alone for one mix, or 2 and 4 for two mixes (1 + 2 and 3 + 4). Green blocks show the groups.
 
-Each column applies its own range and offset before mixing. Mono signals and offsets with nothing plugged into the main input add to every voice. Mix Mode is off by default.
+Each column applies its range and offset before mixing. Mono signals and unpatched columns’ offsets add to every voice.
 
 **Gain Mode:** Each column has its own setting in `Gain Mode >`.
 

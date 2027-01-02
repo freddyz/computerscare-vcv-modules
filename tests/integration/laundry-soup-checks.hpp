@@ -22,6 +22,54 @@ void checkLaundrySoup() {
     clock.setVoltage(high ? 10 : 0);
     m.process(args);
   };
+  {
+    L fresh;
+    APP->engine->addModule(&fresh);
+    DEFER({ APP->engine->removeModule(&fresh); });
+    require(fresh.holdOnError, "New Laundry modules hold on error");
+    for (int i = 0; i < numFields; ++i) {
+      auto text = fresh.formulas[i].read().text;
+      require(
+          i == numFields - 1 ? !text.empty() : text == std::to_string(i + 1),
+          "Default text must exist before the first sample");
+    }
+    fresh.process(args);
+    require(fresh.laundryPoly[2].maxSteps == 3,
+            "New pattern ready for first clock");
+    auto change = [&](const std::string& value) {
+      fresh.formulas[2].load(value);
+      fresh.checkTextField(2);
+    };
+    change("31;2");
+    fresh.checkIfShouldChange(2);
+    fresh.incrementInternalStep(2);
+    change("7");
+    change("?");
+    fresh.checkIfShouldChange(2);
+    require(fresh.inError[2] && !fresh.shouldChange[2] &&
+                fresh.currentFormula[2] == "31;2" &&
+                fresh.laundryPoly[2].lss[0].readHead == 0 &&
+                fresh.channelCount[2] == 2,
+            "Invalid edit must keep playback, phase and polyphony");
+    fresh.channelCountEnum[2] = 5;
+    auto* state = fresh.dataToJson();
+    L restored;
+    restored.dataFromJson(state);
+    json_decref(state);
+    require(restored.channelCount[2] == 5,
+            "Restore forced width before the first clock");
+    restored.checkTextField(2);
+    require(restored.holdOnError && restored.inError[2] &&
+                restored.formulas[2].read().text == "?" &&
+                restored.currentFormula[2] == "31;2" &&
+                restored.laundryPoly[2].maxSteps == 4,
+            "Reload must keep the invalid text and last valid pattern");
+    change("4");
+    fresh.checkIfShouldChange(2);
+    require(!fresh.inError[2] && fresh.laundryPoly[2].maxSteps == 4 &&
+                fresh.currentFormula[2] == "4",
+            "A corrected formula resumes normal edits");
+  }
   auto& out = m.outputs[L::TRG_OUTPUT];
   auto& eoc = m.outputs[L::FIRST_STEP_OUTPUT];
   sample(false);
@@ -129,6 +177,39 @@ void checkLaundrySoup() {
   require(all.matches(m.outputMode, L::FOLLOW_CLOCK) &&
               all.matches(m.invert, false),
           "Old patches follow clock");
+  for (bool nested : {false, true}) {
+    L legacy;
+    auto* state = json_pack("{s:[s,s]}", "sequences", "?", "");
+    if (nested) state = json_pack("{s:o}", "data", state);
+    legacy.dataFromJson(state);
+    json_decref(state);
+    APP->engine->addModule(&legacy);
+    DEFER({ APP->engine->removeModule(&legacy); });
+    legacy.checkTextField(0);
+    legacy.checkIfShouldChange(0);
+    require(!legacy.holdOnError && !legacy.inError[0] &&
+                legacy.laundryPoly[0].maxSteps == 1 &&
+                legacy.laundryPoly[0].lss[0].pulseSequence[0] == 1 &&
+                legacy.formulas[1].read().text.empty() &&
+                legacy.formulas[5].read().text.empty(),
+            "Legacy /1 fallback and blank rows must survive");
+    auto* roundTrip = legacy.dataToJson();
+    require(json_is_false(json_object_get(roundTrip, "holdOnError")),
+            "Saving an old patch keeps legacy timing");
+    json_decref(roundTrip);
+    panel.laundry = &legacy;
+    ui::Menu options;
+    panel.appendContextMenu(&options);
+    event::Action click;
+    std::unique_ptr<ui::Menu> compatibility(
+        item(&options, "Compatibility")->createChildMenu());
+    item(compatibility.get(), "Keep last valid pattern on error")
+        ->onAction(click);
+    legacy.checkTextField(0);
+    require(legacy.holdOnError && legacy.inError[0],
+            "Opt-in must recheck existing text");
+    panel.laundry = &m;
+  }
   std::puts(
       "Laundry Soup output modes, polyphony, reset, EOC and legacy loading "
       "passed");

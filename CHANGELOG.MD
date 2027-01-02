@@ -1,9 +1,10 @@
 # 2.4.8
 
-- **Father and Son** — Scan, step menus, per-step initialization, themes and combination modes.
+- **Father and Son** — Scan, step menus, per-step initialization, themes and column operations.
 - **Oh Peas!, Laundry Soup, I Love Cookies** — Undo formula edits.
-- **Laundry Soup** — Add Gate Toggle, Trigger and Invert per channel.
-- **Oh Peas!** — Mix Mode and knob ranges.
+- **Laundry Soup** — Add Gate Toggle, Trigger and Invert per channel. Compatibility mode for formula errors.
+- **Oh Peas!** — Mix Mode with highlighted groups and knob ranges.
+- **I Love Cookies** — Visual cleanup.
 - **Beekapoo** — Protect hidden wiring and preserve cable order when dragging or deleting.
 - **Beekapoo** — Remove Beekapoo commands from original param and jack menus in Edit mode. Hide plugin-added commands on jacks with hidden wiring.
 - Add module manuals to the VCV Library.

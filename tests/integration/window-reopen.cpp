@@ -62,6 +62,12 @@ static void run(Context& context, plugin::Plugin& plugin,
     auto* m = model->createModule();
     APP->engine->addModule(m);
     auto* panel = model->createModuleWidget(m);
+    if (model == modelComputerscareOhPeas) {
+      auto* state = json_pack("{s:b}", "mixMode", 1);
+      m->dataFromJson(state);
+      json_decref(state);
+      m->outputs[2].channels = 1;
+    }
     if (model == modelComputerscareBlank) {
       blankWidget = dynamic_cast<ComputerscareBlankWidget*>(panel);
       check(blankWidget, "Missing Blank widget");

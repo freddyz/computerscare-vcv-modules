@@ -394,7 +394,46 @@ void quantizationModeMenuItemAdd(ComputerscareOhPeas* peas, Menu* menu,
   menuItem->peas = peas;
   menu->addChild(menuItem);
 }
-// this->numDivisions,this->globalTranspose
+// Like Sloly Pit's route blocks, keep the skew fixed while patching.
+struct PeasMixBlocks : widget::TransparentWidget {
+  ComputerscareOhPeas* peas = nullptr;
+  Vec centers[Peas::NUM_OUTPUTS];
+
+  template <class Visit>
+  void forEachMix(Visit visit) {
+    if (!peas || !peas->mixMode.load()) return;
+    int first = 0;
+    for (int last = 0; last < numChannels; ++last) {
+      if (!peas->outputs[Peas::SCALED_OUTPUT + last].isConnected() &&
+          !peas->outputs[Peas::QUANTIZED_OUTPUT + last].isConnected())
+        continue;
+      if (last > first) visit(first, last);
+      first = last + 1;
+    }
+  }
+  void draw(const DrawArgs& args) override {
+    forEachMix([&](int first, int last) {
+      auto* vg = args.vg;
+      // Leave the printed Quantized label clear between the two rows.
+      for (int row : {Peas::SCALED_OUTPUT, Peas::QUANTIZED_OUTPUT}) {
+        const Vec a = centers[row + first];
+        const Vec b = centers[row + last];
+        const bool raw = row == Peas::SCALED_OUTPUT;
+        const float top = a.y - (raw ? 17.f : 12.f);
+        const float bottom = a.y + (raw ? 15.f : 11.f);
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, a.x - 14.5f, top);
+        nvgLineTo(vg, b.x + 12.f, top + (raw ? 1.5f : -1.f));
+        nvgLineTo(vg, b.x + 14.5f, bottom - 1.f);
+        nvgLineTo(vg, a.x - 12.5f, bottom);
+        nvgClosePath(vg);
+        nvgFillColor(vg, first ? nvgRGBA(0x24, 0x86, 0x73, 0xc8)
+                               : nvgRGBA(0x24, 0xc9, 0xa6, 0xb0));
+        nvgFill(vg);
+      }
+    });
+  }
+};
 struct ComputerscareOhPeasWidget : ModuleWidget {
   float randAmt = 0.f;
 
@@ -413,6 +452,10 @@ struct ComputerscareOhPeasWidget : ModuleWidget {
 
       addChild(panel);
     }
+    auto* blocks = new PeasMixBlocks;
+    blocks->peas = module;
+    blocks->box.size = box.size;
+    addChild(blocks);
     double x = 1;
     double y = 7;
     // double dy = 18.4;
@@ -481,13 +524,17 @@ struct ComputerscareOhPeasWidget : ModuleWidget {
       addParam(createParam<PeasKnob<SmoothKnob>>(
           mm2px(Vec(xx, y + 80)), module, ComputerscareOhPeas::OFFSET_VAL + i));
 
-      addOutput(createOutput<JackLargeOutlinePointingUp>(
+      auto* raw = createOutput<JackLargeOutlinePointingUp>(
           mm2px(Vec(xx, y + 93)), module,
-          ComputerscareOhPeas::SCALED_OUTPUT + i));
+          ComputerscareOhPeas::SCALED_OUTPUT + i);
+      addOutput(raw);
 
-      addOutput(createOutput<JackLargePointingDown>(
+      auto* pitched = createOutput<JackLargePointingDown>(
           mm2px(Vec(xx + 1, y + 108)), module,
-          ComputerscareOhPeas::QUANTIZED_OUTPUT + i));
+          ComputerscareOhPeas::QUANTIZED_OUTPUT + i);
+      addOutput(pitched);
+      blocks->centers[Peas::SCALED_OUTPUT + i] = raw->box.getCenter();
+      blocks->centers[Peas::QUANTIZED_OUTPUT + i] = pitched->box.getCenter();
     }
     peas = module;
   }
