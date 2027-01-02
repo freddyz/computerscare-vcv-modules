@@ -9,6 +9,8 @@ VCVMON_RACK="$root/Rack"
 VCVMON_PAUSE="$root/control"
 VCVMON_DEV_LOG="$root/dev.log"
 feature="$root/work trees/alpha"
+profiles="$root/vcv-rack-data"
+open () { print -r -- "$1"; }
 mkdir -p "$VCVMON_REPO/scripts" "$VCVMON_RACK/plugins/Other" "$root/work trees"
 print '{}' > "$VCVMON_REPO/plugin.json"
 print '#!/bin/sh\npwd' > "$VCVMON_REPO/scripts/dev.sh"
@@ -28,6 +30,9 @@ export VCVMON_RACK
 [[ $(_vcv_tree "$VCVMON_REPO" alpha) == "$feature" ]]
 if vcv dev use topic/one 2>/dev/null; then exit 1; fi
 if vcv dev use "$feature" 2>/dev/null; then exit 1; fi
+[[ $(vcv data) == "$profiles/main" ]]
+[[ $(vcv patches alpha) == "$profiles/alpha/patches" ]]
+if vcv data invalid 2>/dev/null; then exit 1; fi
 vcv dev use main
 [[ $(vcv status) == *"Next launch: $root/main"* ]]
 make () {
@@ -61,15 +66,18 @@ read () {
     2)
       [[ $(vcv status) == *"Repo: $feature"* && -f "$VCVMON_PAUSE" ]] || exit 1
       [[ $(tail -1 "$root/builds") == "$feature" ]] || exit 1
-      [[ $(tail -1 "$VCVMON_RACK/starts") == "-d -u $feature/.vcv-rack" ]] || exit 1
-      [[ "$feature/.vcv-rack/plugins/computerscare" -ef "$feature" ]] || exit 1
-      [[ "$feature/.vcv-rack/plugins/Other" -ef "$VCVMON_RACK/plugins/Other" ]] || exit 1
+      [[ $(tail -1 "$VCVMON_RACK/starts") == "-d -u $profiles/alpha" ]] || exit 1
+      [[ "$profiles/alpha/plugins/computerscare" -ef "$feature" ]] || exit 1
+      [[ "$profiles/alpha/plugins/Other" -ef "$VCVMON_RACK/plugins/Other" ]] || exit 1
       [[ "$VCVMON_RACK/plugins/computerscare" -ef "$root/main" ]] || exit 1
       local before=$(_vcvmon_stamp)
       touch "$root/main/inactive.cpp"
       [[ $(_vcvmon_stamp) == "$before" ]] || exit 1
       touch "$feature/active.cpp"
       [[ $(_vcvmon_stamp) != "$before" ]] || exit 1
+      [[ $(vcv data) == "$profiles/alpha" ]] || exit 1
+      [[ $(vcv patches main) == "$profiles/main/patches" ]] || exit 1
+      [[ "$profiles/main/plugins/computerscare" -ef "$root/main" ]] || exit 1
       touch "$root/main/fail"
       (vcv dev use main) || exit 1
       ;;
@@ -81,7 +89,7 @@ read () {
       ;;
     4)
       [[ $(<"$VCVMON_PAUSE.active") == "$root/main" ]] || exit 1
-      [[ $(tail -1 "$VCVMON_RACK/starts") == -d ]] || exit 1
+      [[ $(tail -1 "$VCVMON_RACK/starts") == "-d -u $profiles/main" ]] || exit 1
       key=q
       return 0
       ;;
@@ -94,6 +102,7 @@ vcv dev
 git -C "$feature" switch -qc bravo
 if vcv dev use bravo 2>/dev/null; then exit 1; fi
 vcv dev use alpha
+[[ $(vcv patches) == "$profiles/alpha/patches" ]]
 [[ $(vcv status) == *"Next launch: $feature"* ]]
 read () {
   if [[ "$*" != *-sk1* ]]; then builtin read "$@"; return; fi
@@ -104,7 +113,7 @@ read () {
   done
   [[ $(<"$VCVMON_PAUSE.active") == "$feature" ]] || exit 1
   [[ $(tail -1 "$VCVMON_RACK/identity") == "bravo|alpha" ]] || exit 1
-  [[ $(tail -1 "$VCVMON_RACK/starts") == "-d -u $feature/.vcv-rack" ]] || exit 1
+  [[ $(tail -1 "$VCVMON_RACK/starts") == "-d -u $profiles/alpha" ]] || exit 1
   key=q
   return 0
 }

@@ -1,12 +1,12 @@
 # vcvmon - watch this repo, rebuild + run Rack on changes, with keyboard pause/resume.
 # Source from ~/.zshrc, for example:
-#   source ~/dev/computerscare-vcv-modules/scripts/vcvmon.zsh
+#   source ~/dev/vcv/computerscare-vcv-modules/scripts/vcvmon.zsh
 #
 # vcv dev watches the source checkout. vcv dist installs once and returns.
 #
 # Optional overrides:
 #   VCVMON_REPO=/path/to/plugin/repo
-#   VCVMON_RACK=/path/to/VCV-Rack/Rack
+#   VCVMON_RACK=/path/to/vcv/Rack
 #   VCVMON_DEV_LOG=/path/to/vcvmon.log (default: vcvmon.log in the Rack checkout)
 #   VCVMON_PAUSE=/tmp/vcvmon.pause
 #   VCVMON_SDK=/path/to/Rack-SDK
@@ -14,12 +14,18 @@
 #   VCVMON_USER_DIR="$HOME/Library/Application Support/Rack2"
 
 : ${VCVMON_PAUSE:=/tmp/vcvmon.pause}
-: ${VCVMON_RACK:=$HOME/dev/VCV-Rack/Rack}
-VCVMON_VERSION=worktrees-v2
+: ${VCV_ROOT:=$HOME/dev/vcv}
+: ${VCVMON_RACK:=$VCV_ROOT/Rack}
+VCVMON_VERSION=worktrees-v3
 : ${VCVMON_REPO:=${${(%):-%x}:A:h:h}}
-: ${VCVMON_SDK:=$HOME/dev/VCV-Rack/Rack-SDK}
+: ${VCVMON_SDK:=$VCV_ROOT/Rack-SDK}
 : ${VCVMON_APP:=/Applications/VCV Rack 2 Pro.app}
 : ${VCVMON_USER_DIR:=${RACK_USER_DIR:-$HOME/Library/Application Support/Rack2}}
+
+# Re-sourcing in an existing terminal can retain pre-move symlink paths.
+VCVMON_REPO=${VCVMON_REPO:A}
+VCVMON_RACK=${VCVMON_RACK:A}
+VCVMON_SDK=${VCVMON_SDK:A}
 
 # full-width 3-line colored banner so state is visible through Rack's log spew
 # usage: _vcvmon_banner <ansi-colors> <message>
@@ -151,7 +157,7 @@ _vcvmon_dev () {
 		return 1
 	fi
 	print -r -- "vcvmon: development Rack log $dev_log"
-	local main_repo main_link="" tree_user="" plugin
+	local main_repo main_link="" tree_user="" plugin slot=main
 	main_repo=$(_vcv_tree "$VCVMON_REPO" main) || main_repo=$VCVMON_REPO
 	local VCVMON_REPO=$main_repo
 	for plugin in "$VCVMON_RACK"/plugins/*(N-/); do
@@ -170,7 +176,10 @@ _vcvmon_dev () {
 			zsystem flock -u "$watcher_lock_fd"
 			return 1
 		fi
-		[[ $VCVMON_REPO == "$main_repo" ]] || tree_user="$VCVMON_REPO/.vcv-rack"
+		[[ $VCVMON_REPO == "$main_repo" ]] || slot=${VCVMON_REPO:t}
+	fi
+	if [[ -n $main_link ]]; then
+		tree_user=$(_vcv_profile "$slot") || { zsystem flock -u "$watcher_lock_fd"; return 1; }
 	fi
 	local quitting=0
 	trap 'quitting=1' INT TERM HUP
@@ -193,8 +202,7 @@ _vcvmon_dev () {
 			local -a args=(-d)
 			[[ -n $tree_user ]] && args+=(-u "$tree_user")
 			export VCVMON_BRANCH="$(git -C "$VCVMON_REPO" symbolic-ref --short -q HEAD 2>/dev/null || git -C "$VCVMON_REPO" rev-parse --short HEAD 2>/dev/null || echo unknown)"
-			export VCVMON_WORKTREE="${VCVMON_REPO:t}"
-			[[ -n $tree_user ]] || export VCVMON_WORKTREE=main
+			export VCVMON_WORKTREE="$slot"
 			print -r -- "vcvmon: launching $VCVMON_BRANCH from $VCVMON_REPO"
 			VCVMON_CONTROL="$VCVMON_PAUSE" \
 				DYLD_LIBRARY_PATH="$VCVMON_RACK${DYLD_LIBRARY_PATH:+:$DYLD_LIBRARY_PATH}" \
@@ -235,16 +243,20 @@ _vcvmon_dev () {
 	}
 
 	_vcvmon_switch () {
-		local target old_repo=$VCVMON_REPO old_user=$tree_user old_dirty=$dirty
+		local target old_repo=$VCVMON_REPO old_user=$tree_user old_slot=$slot old_dirty=$dirty
 		target=$(_vcv_tree "$main_repo" "$1") || { print -u2 "vcvmon: invalid worktree"; return 1; }
 		[[ -n $main_link ]] || { print -u2 "vcvmon: missing primary plugin link"; return 1; }
 		[[ $target != "$old_repo" ]] || return 0
+		local next_slot=${target:t} next_user
+		[[ $target == "$main_repo" ]] && next_slot=main
+		next_user=$(_vcv_profile "$next_slot") || return 1
+		slot=$next_slot
+		tree_user=$next_user
 		VCVMON_REPO=$target
-		tree_user=""
-		[[ $target != "$main_repo" ]] && tree_user="$target/.vcv-rack"
 		if ! _vcvmon_restart_rack "VCVMON switching to $target"; then
 			print -u2 "vcvmon: switch failed. Still watching $old_repo"
 			VCVMON_REPO=$old_repo
+			slot=$old_slot
 			tree_user=$old_user
 			dirty=$old_dirty
 			return 1

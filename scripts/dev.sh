@@ -5,7 +5,7 @@ SCRIPT_START=$(date +%s)
 SRC_FILES=$(find src -name "*.cpp" -o -name "*.hpp")
 CPP_FILES=$(find src -name "*.cpp")
 CMD=${1:-fast}
-RACK_DIR=${RACK_DIR:-$HOME/dev/VCV-Rack/Rack}
+RACK_DIR=${RACK_DIR:-${VCV_ROOT:-$HOME/dev/vcv}/Rack}
 RACK_INCLUDE_DIR=${RACK_INCLUDE_DIR:-$RACK_DIR/include}
 RACK_DEP_INCLUDE_DIR=${RACK_DEP_INCLUDE_DIR:-$RACK_DIR/dep/include}
 CLANG_TIDY_CHECKS=${CLANG_TIDY_CHECKS:-clang-analyzer-*}
@@ -268,7 +268,7 @@ run_tests() {
   else
     local JANSSON_ROOT=${JANSSON_PREFIX:-$RACK_DIR/dep}
     if [ ! -f "$JANSSON_ROOT/lib/libjansson.a" ]; then
-      JANSSON_ROOT="$HOME/dev/VCV-Rack/Rack/dep"
+      JANSSON_ROOT="${VCV_ROOT:-$HOME/dev/vcv}/Rack/dep"
     fi
     JANSSON_FLAGS=("-I$JANSSON_ROOT/include" "$JANSSON_ROOT/lib/libjansson.a")
   fi

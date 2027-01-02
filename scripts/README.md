@@ -3,7 +3,7 @@
 Source the CLI in zsh after completion is initialized. Existing profiles that source `vcvmon.zsh` already load it. Start a new shell or reload with:
 
 ```zsh
-source ~/dev/computerscare-vcv-modules/scripts/vcvmon.zsh
+source ~/dev/vcv/computerscare-vcv-modules/scripts/vcvmon.zsh
 vcv help
 ```
 
@@ -35,9 +35,9 @@ vcv preset                    # list named sets
 vcv preset minimal            # fixed plugins only
 ```
 
-Plugin management uses Python 3.11+ and its standard library. It looks for compiled checkouts in `~/dev/VCV-Rack/plugins/` (the `plugins/` folder beside the Rack source directory), then falls back to the installed Mac library. Enabling creates a link in dev Rack's `plugins/` through `.vcv-links/` in the Rack checkout. Existing directories and manual links are fixed. Turning plugins off leaves checkouts, builds and the installed library alone. Changes take effect on the next launch or `vcv rebuild`.
+Plugin management uses Python 3.11+ and its standard library. It looks for compiled checkouts in `~/dev/vcv/plugins/` (the `plugins/` folder beside the Rack source directory), then falls back to the installed Mac library. Enabling creates a link in dev Rack's `plugins/` through `.vcv-links/` in the Rack checkout. Existing directories and manual links are fixed. Turning plugins off leaves checkouts, builds and the installed library alone. Changes take effect on the next launch or `vcv rebuild`.
 
-Optional `~/.config/vcv/plugins.toml` entries use plugin slugs. New checkouts default to `~/dev/VCV-Rack/plugins/<slug>/`. Set `path` for an existing checkout, `git` for a repository to clone on explicit build, and `subdir` for plugins inside larger repositories. Only build code you trust. The build runs the plugin's Makefile with `RACK_DIR` set to your Rack source checkout. Any additional project-specific dependencies must already be available.
+Optional `~/.config/vcv/plugins.toml` entries use plugin slugs. New checkouts default to `~/dev/vcv/plugins/<slug>/`. Set `path` for an existing checkout, `git` for a repository to clone on explicit build, and `subdir` for plugins inside larger repositories. Only build code you trust. The build runs the plugin's Makefile with `RACK_DIR` set to your Rack source checkout. Any additional project-specific dependencies must already be available.
 
 ```toml
 [plugins]
@@ -53,12 +53,12 @@ synthesis = ["Bogaudio"]
 
 ## Parallel worktrees
 
-The five worktree names stay fixed when branches change. The primary checkout is `main` (blue). The others are folders under `~/dev/vcv-worktrees/` named `alpha` (gold), `bravo` (coral), `charlie` (green) and `delta` (purple). Use `vcv worktrees` to see each branch and path. An asterisk marks the active checkout.
+The five worktree names stay fixed when branches change. The primary checkout is `main` (blue). The others are folders under `~/dev/vcv/computerscare-worktrees/` named `alpha` (gold), `bravo` (coral), `charlie` (green) and `delta` (purple). Use `vcv worktrees` to see each branch and path. An asterisk marks the active checkout.
 
 Load the CLI from the primary checkout in each terminal. Quit an older watcher with Q before starting the updated one.
 
 ```zsh
-source ~/dev/computerscare-vcv-modules/scripts/vcvmon.zsh
+source ~/dev/vcv/computerscare-vcv-modules/scripts/vcvmon.zsh
 vcv worktrees
 vcv dev use alpha
 vcv dev
@@ -66,7 +66,9 @@ vcv dev
 
 With the watcher stopped, `vcv dev use` selects the next launch only. The default is `main`. While running, use another terminal to switch immediately, for example `vcv dev use bravo` or `vcv dev use main`. Save first. Rack restarts on a successful build and retains the watcher pause state. A failed build leaves the previous Rack running. Check `vcv status` for the active checkout. Hover over the colored computerscare logo to see the loaded worktree and branch even when minimized.
 
-Keep the primary Rack plugin link pointing to the primary checkout. Each secondary checkout has its own `.vcv-rack/` for settings and autosaves. The watcher links the enabled plugins there and substitutes the selected computerscare checkout.
+Each slot has a visible Rack profile under `~/dev/vcv/vcv-rack-data/<slot>/`, including `main`. Run `vcv data` or `vcv patches` to open its profile or patches folder in Finder. Add a slot to choose another folder, e.g. `vcv patches alpha`. With no slot the commands use the active watcher, then the next launch selection, then main.
+
+Keep the plugin link in `Rack/plugins` pointing to the primary checkout. The watcher mirrors the enabled plugins in each profile and substitutes the selected computerscare checkout. Set `VCV_ROOT` before sourcing the CLI to change the default `~/dev/vcv` root. The installed Rack Pro profile is independent.
 
 Run `npm ci` once per checkout. `vcv build`, `check`, `preview`, `docs` and local `dist` follow the current registered checkout, including subdirectories. Elsewhere they use the configured checkout. Run one build at a time per checkout. Distribution installs into the shared Rack Pro profile and changes the running app.
 
@@ -93,8 +95,8 @@ For diagnosis, Rack’s log records `vcvmon toolbar attached`, `waiting for Rack
 Defaults can be overridden before running:
 
 ```zsh
-VCVMON_RACK="$HOME/dev/VCV-Rack/Rack"
-VCVMON_SDK="$HOME/dev/VCV-Rack/Rack-SDK"
+VCVMON_RACK="$HOME/dev/vcv/Rack"
+VCVMON_SDK="$HOME/dev/vcv/Rack-SDK"
 VCVMON_APP="/Applications/VCV Rack 2 Pro.app"
 VCVMON_USER_DIR="$HOME/Library/Application Support/Rack2"
 ```

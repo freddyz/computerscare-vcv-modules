@@ -87,8 +87,33 @@ _vcv_request_tree () {
 	print -r -- "Switch queued: $target"
 }
 
-# Secondary sessions share the enabled plugins, but never the main Rack
-# autosave, settings, or computerscare symlink. Only manage our own links.
+_vcv_profile () {
+	(( ${VCV_WORKTREE_SLOTS[(Ie)$1]} )) || {
+		print -u2 "vcv: choose a worktree: $VCV_WORKTREE_SLOTS"
+		return 1
+	}
+	print -r -- "${VCVMON_DATA_DIR:-${VCVMON_RACK:h}/vcv-rack-data}/$1"
+}
+
+_vcv_open_folder () {
+	(( $# <= 2 )) || { print -u2 "Usage: vcv $1 [WORKTREE]"; return 1; }
+	local slot=${2:-main} selected folder
+	if (( $# == 1 )); then
+		if [[ -s "$VCVMON_PAUSE.active" ]]; then
+			selected=$(<"$VCVMON_PAUSE.active")
+		elif [[ -s "$VCVMON_PAUSE.next" ]]; then
+			selected=$(<"$VCVMON_PAUSE.next")
+		fi
+		if [[ -n $selected && "$selected" != "$(_vcv_tree "$VCVMON_REPO" main)" ]]; then
+			slot=${selected:t}
+		fi
+	fi
+	folder=$(_vcv_profile "$slot") || return 1
+	[[ $1 == patches ]] && folder+=/patches
+	mkdir -p "$folder" && open "$folder"
+}
+
+# Each dev profile mirrors enabled plugin links from the Rack checkout.
 _vcv_tree_plugins () {
 	local user_dir=$1 repo=$2 main_link=$3 plugin link
 	local plugins="$user_dir/plugins"

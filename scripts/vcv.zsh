@@ -20,6 +20,7 @@ vcv () {
 	esac
 	case $action in
 		worktrees) _vcv_list_trees ;;
+		data|patches) _vcv_open_folder "$action" "$@" ;;
 		dev)
 			if (( $# == 0 )); then
 				_vcvmon_dev
@@ -58,6 +59,8 @@ vcv () {
 		help|-h|--help)
 			print -r -- 'vcv dev                       Build, launch and watch dev Rack
 vcv worktrees                 List local worktrees and branches
+vcv data [WORKTREE]           Open the Rack data folder in Finder
+vcv patches [WORKTREE]        Open the patches folder in Finder
 vcv dev use WORKTREE          Select main, alpha, bravo, charlie or delta
 vcv dist [latest|library|VERSION]  Build locally or install a release and open Rack
   latest uses GitHub, library matches the VCV Library version
@@ -87,7 +90,9 @@ vcvmon () {
 
 _vcv_complete () {
 	if (( CURRENT == 2 )); then
-		compadd dev worktrees dist plugins preset pause resume rebuild status logs build check preview docs help
+		compadd dev worktrees data patches dist plugins preset pause resume rebuild status logs build check preview docs help
+	elif [[ $words[2] == (data|patches) && CURRENT -eq 3 ]]; then
+		compadd -a VCV_WORKTREE_SLOTS
 	elif [[ $words[2] == dev && CURRENT -eq 3 ]]; then
 		compadd use
 	elif [[ $words[2] == dev && $words[3] == use && CURRENT -eq 4 ]]; then
