@@ -14,13 +14,22 @@ vcv () {
 	local action=${1:-help}
 	(( $# )) && shift
 	case $action in
+		build|check|docs|preview|dist)
+			local VCVMON_REPO="$(_vcv_local_repo)"
+			;;
+	esac
+	case $action in
+		worktrees) _vcv_list_trees ;;
+		data|patches) _vcv_open_folder "$action" "$@" ;;
 		dev)
 			if (( $# == 0 )); then
 				_vcvmon_dev
 			elif (( $# == 1 )) && [[ $1 == --once ]]; then
 				_vcvmon_build_dev && _vcv_open_dev
+			elif (( $# == 2 )) && [[ $1 == use ]]; then
+				_vcv_request_tree "$2"
 			else
-				print -u2 'Usage: vcv dev [--once]'
+				print -u2 "Usage: vcv dev [--once|use WORKTREE]"
 				return 1
 			fi
 			;;
@@ -42,7 +51,11 @@ vcv () {
 				if [[ $state != building ]] && (( $(date +%s) - last > 5 )); then state=offline; fi
 			fi
 			print -r -- "vcv dev: $state"
-			print -r -- "Repo: $VCVMON_REPO"
+			local active=$VCVMON_REPO
+			[[ -s "$VCVMON_PAUSE.active" ]] && active=$(<"$VCVMON_PAUSE.active")
+			print -r -- "Repo: $active"
+			[[ -s "$VCVMON_PAUSE.use" ]] && print -r -- "Requested: $(<"$VCVMON_PAUSE.use")"
+			[[ -s "$VCVMON_PAUSE.next" ]] && print -r -- "Next launch: $(<"$VCVMON_PAUSE.next")"
 			print -r -- "Rack: $VCVMON_RACK"
 			;;
 		logs) tail -n 60 -F "${VCVMON_DEV_LOG:-$VCVMON_RACK/vcvmon.log}" ;;
@@ -53,6 +66,10 @@ vcv () {
 			print -r -- 'vcv dev                       Build, launch and watch dev Rack
 vcv dev --once                Build and open dev Rack without watching
 vcv open                      Open existing dev Rack without building or watching
+vcv worktrees                 List local worktrees and branches
+vcv data [WORKTREE]           Open the Rack data folder in Finder
+vcv patches [WORKTREE]        Open the patches folder in Finder
+vcv dev use WORKTREE          Select main, alpha, bravo, charlie or delta
 vcv dist [latest|library|VERSION]  Build locally or install a release and open Rack
   latest uses GitHub, library matches the VCV Library version
 vcv plugins [list|reset]      List plugins or disable CLI-managed links
@@ -81,9 +98,13 @@ vcvmon () {
 
 _vcv_complete () {
 	if (( CURRENT == 2 )); then
-		compadd dev open dist plugins preset pause resume rebuild status logs build check preview docs help
+		compadd dev open worktrees data patches dist plugins preset pause resume rebuild status logs build check preview docs help
+	elif [[ $words[2] == (data|patches) && CURRENT -eq 3 ]]; then
+		compadd -a VCV_WORKTREE_SLOTS
 	elif [[ $words[2] == dev && CURRENT -eq 3 ]]; then
-		compadd -- --once
+		compadd -- use --once
+	elif [[ $words[2] == dev && $words[3] == use && CURRENT -eq 4 ]]; then
+		compadd -a VCV_WORKTREE_SLOTS
 	elif [[ $words[2] == plugins && CURRENT -eq 3 ]]; then
 		compadd list on off reset build
 	elif [[ $words[2] == plugins || $words[2] == preset ]]; then

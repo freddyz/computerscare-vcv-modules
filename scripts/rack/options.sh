@@ -1,4 +1,4 @@
-RACK_PREVIEW_DIR=${RACK_SOURCE_DIR:-${RACK_DIR:-$HOME/dev/VCV-Rack/Rack}}
+RACK_PREVIEW_DIR=${RACK_SOURCE_DIR:-${RACK_DIR:-${VCV_ROOT:-$HOME/dev/vcv}/Rack}}
 # The build environment often points RACK_DIR at the SDK, which lacks assets.
 if [[ ! -d "$RACK_PREVIEW_DIR/res" && -d "$(dirname "$RACK_PREVIEW_DIR")/Rack/res" ]]; then
   RACK_PREVIEW_DIR="$(dirname "$RACK_PREVIEW_DIR")/Rack"

@@ -3,8 +3,7 @@ template <class Add, class Require>
 void testBeekProtectedGestures(Add add, Require require) {
   using namespace beekapoo;
   auto* rack = APP->scene->rack;
-  rack->clear();
-  APP->history->clear();
+  testpatch::clear();
   auto* model = plugin::getModel("computerscare", "demo-gain");
   auto* a = add(model, Vec());
   auto* b = add(model, Vec(90, 0));
@@ -12,16 +11,7 @@ void testBeekProtectedGestures(Add add, Require require) {
   auto* owner = static_cast<Beekapoo*>(add(modelBeekapooPreview, Vec(300, 0)));
   auto* source = a->getOutput(0);
   auto wire = [&](app::ModuleWidget* target, int input) {
-    auto* c = new engine::Cable;
-    c->outputModule = a->module;
-    c->outputId = 0;
-    c->inputModule = target->module;
-    c->inputId = input;
-    APP->engine->addCable(c);
-    auto* cw = new app::CableWidget;
-    cw->setCable(c);
-    rack->addCable(cw);
-    return cw;
+    return testpatch::connect(source, target->getInput(input));
   };
   auto* first = wire(b, 0);
   auto* second = wire(b, 1);
@@ -183,8 +173,7 @@ void testBeekInputRoutes(Add add,Require require) {
   static_assert(beekapoo::Module::ACTIONS_INPUT>=beekapoo::Module::inputBase+beekapoo::Module::routeCapacity,"Actions must not reuse saved exposed-input IDs");
   auto* model=plugin::getModel("computerscare","demo-gain");
   auto wire=[&](app::ModuleWidget* from,int out,app::ModuleWidget* to,int in) {
-    auto* c=new engine::Cable;c->outputModule=from->module;c->outputId=out;c->inputModule=to->module;c->inputId=in;
-    APP->engine->addCable(c);auto* cw=new app::CableWidget;cw->setCable(c);rack->addCable(cw);return c->id;
+    return testpatch::connect(from->getOutput(out), to->getInput(in))->cable->id;
   };
   auto* a=add(model,Vec());auto* b=add(model,Vec(90,0));
   auto* s1=add(model,Vec(300,0));auto* s2=add(model,Vec(390,0));auto* s3=add(model,Vec(480,0));

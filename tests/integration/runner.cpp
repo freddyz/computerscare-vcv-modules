@@ -137,6 +137,8 @@ int main(int argc, char** argv) {
       // Always isolate commands from the user's watcher, even if inherited.
       auto control = asset::user("isolated-watcher");
       setenv("VCVMON_CONTROL", control.c_str(), 1);
+      setenv("VCVMON_BRANCH", "master", 1);
+      setenv("VCVMON_WORKTREE", "main", 0);
       installDevWatcherToolbar();installDevWatcherToolbar();
       if (!window::previewHeadless()) glfwPollEvents();
     }
